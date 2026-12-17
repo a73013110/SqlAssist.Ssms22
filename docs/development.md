@@ -9,7 +9,7 @@
 - PowerShell 7+
 - SQL Server Management Studio 22.9.x
 - Visual Studio 18／2026 或相容的 MSBuild
-- .NET SDK 10.0.400
+- .NET SDK 11.0.100
 
 ## 建置與測試
 
@@ -26,7 +26,7 @@ src\SqlAssist.Ssms22\bin\x64\Release\net48\SqlAssist.Ssms22.vsix
 ```
 
 測試執行器由 `global.json` 的 `test.runner` 指定為 Microsoft.Testing.Platform
-（.NET 10 SDK 不再支援 VSTest 轉接層）。
+（.NET 10 起的 SDK 不再支援 VSTest 轉接層）。
 
 方案也包含 net48 的 `SqlAssist.Ssms22.Tests`，直接編譯產品的純 WPF 元件並在 STA
 執行主題回歸測試；不需要啟動 SSMS。實機驗收範圍見[主題連動](themes.md)。
