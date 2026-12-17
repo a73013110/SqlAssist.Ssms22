@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.PlatformUI.Packages.FileColor;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
@@ -32,6 +33,7 @@ internal sealed class SqlDatabaseTabGroupProvider : IFileGroupProvider
         // 沒有編輯器時事件也要接上：連線事件比第一份中繼資料服務早發的話，
         // 那個頁籤問的當下還沒連線，之後也沒有人叫它重問，就一直沒有顏色。
         SqlEditorConnectionWatcher.EnsureSubscribed(serviceProvider);
+        DocumentRenameListener.BeginAdvise(serviceProvider, () => OnGroupingInputChanged(this, EventArgs.Empty));
     }
 
     /// <remarks>殼層拿這句對顯示名稱做 <c>string.Format</c>，所以佔位符要原樣留成 {0}。</remarks>
@@ -59,7 +61,8 @@ internal sealed class SqlDatabaseTabGroupProvider : IFileGroupProvider
     public async Task<int?> GetFileGroupIdAsync(string filePath, IVsHierarchy hierarchy, uint itemId, CancellationToken token)
     {
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(token);
-        return SqlAssistPlatformGuard.Probe<int?>("查詢頁籤所屬的資料庫", () => GroupIdOf(filePath), null);
+        return SqlAssistPlatformGuard.Probe<int?>(
+            "查詢頁籤所屬的資料庫", () => GroupIdOf(CurrentMoniker(filePath, hierarchy, itemId)), null);
     }
 
     public string GetFileGroupDisplayName(int groupId)
@@ -68,6 +71,23 @@ internal sealed class SqlDatabaseTabGroupProvider : IFileGroupProvider
         {
             return _groups?.DisplayName(groupId) ?? string.Empty;
         }
+    }
+
+    /// <summary>這個頁籤的文件現在叫什麼；問不到就用殼層給的路徑。</summary>
+    /// <remarks>
+    /// 殼層給的 <paramref name="filePath"/> 是頁籤建立時的路徑，另存新檔之後仍是舊的暫存檔名，
+    /// 而 SSMS 已經改用新路徑認這個視窗，拿舊名字去問永遠沒有連線，F5 重問也一樣。
+    /// 階層項目跟著改名走，所以每次都從它問出目前的文件名稱，不另記改名前後的對照。
+    /// </remarks>
+    private static string CurrentMoniker(string filePath, IVsHierarchy? hierarchy, uint itemId)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        return hierarchy is IVsProject project &&
+            ErrorHandler.Succeeded(project.GetMkDocument(itemId, out var current)) &&
+            !string.IsNullOrEmpty(current)
+                ? current
+                : filePath;
     }
 
     /// <returns>沒有連線的查詢視窗與不是查詢視窗的文件都是 null，殼層就不著色。</returns>
@@ -104,4 +124,49 @@ internal sealed class SqlDatabaseTabGroupProvider : IFileGroupProvider
     /// </remarks>
     private void OnGroupingInputChanged(object? sender, EventArgs eventArgs) =>
         GroupingChanged?.Invoke(this, new GroupingChangedEventArgs(0, GroupingChangedAction.Update));
+
+    /// <summary>文件改名（另存新檔）時讓殼層重問，否則要等到下一次連線事件才換回顏色。</summary>
+    /// <remarks>
+    /// 提供者的生命週期跟著殼層走、不會被釋放，所以與連線事件一樣訂閱到程序結束。
+    /// 只看改名這一種屬性：存檔、鎖定與顯示都不會換資料庫，每次都叫全部頁籤重問只是白花。
+    /// </remarks>
+    private sealed class DocumentRenameListener : IVsRunningDocTableEvents
+    {
+        private readonly Action _renamed;
+
+        private DocumentRenameListener(Action renamed) => _renamed = renamed;
+
+        public static void BeginAdvise(IServiceProvider serviceProvider, Action renamed) =>
+            SqlAssistPlatformGuard.BeginProbe("接上文件改名事件", async () =>
+            {
+                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+
+                if (serviceProvider.GetService(typeof(SVsRunningDocumentTable)) is IVsRunningDocumentTable table)
+                {
+                    table.AdviseRunningDocTableEvents(new DocumentRenameListener(renamed), out _);
+                }
+            });
+
+        public int OnAfterAttributeChange(uint docCookie, uint grfAttribs)
+        {
+            if ((grfAttribs & (uint)__VSRDTATTRIB.RDTA_MkDocument) != 0)
+            {
+                SqlAssistPlatformGuard.Run("文件改名後重算頁籤顏色", _renamed);
+            }
+
+            return VSConstants.S_OK;
+        }
+
+        public int OnAfterFirstDocumentLock(uint docCookie, uint dwRDTLockType, uint dwReadLocksRemaining, uint dwEditLocksRemaining) =>
+            VSConstants.S_OK;
+
+        public int OnBeforeLastDocumentUnlock(uint docCookie, uint dwRDTLockType, uint dwReadLocksRemaining, uint dwEditLocksRemaining) =>
+            VSConstants.S_OK;
+
+        public int OnAfterSave(uint docCookie) => VSConstants.S_OK;
+
+        public int OnBeforeDocumentWindowShow(uint docCookie, int fFirstShow, IVsWindowFrame pFrame) => VSConstants.S_OK;
+
+        public int OnAfterDocumentWindowHide(uint docCookie, IVsWindowFrame pFrame) => VSConstants.S_OK;
+    }
 }
