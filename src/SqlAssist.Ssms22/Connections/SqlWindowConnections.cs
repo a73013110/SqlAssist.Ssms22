@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using Microsoft.SqlServer.Management.UI.VSIntegration;
+using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
 using SqlAssist.Core.Connections;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.Completion;
@@ -73,6 +75,28 @@ internal static class SqlWindowConnections
         return Package.GetGlobalService(typeof(SSqlEditorService)) is ISqlEditorService editorService
             ? Describe(editorService.GetConnectionForSpecificQueryEditor(moniker))
             : null;
+    }
+
+    /// <summary>直接問開著這份文件的查詢視窗；不是查詢視窗、沒有連線或認不出是哪個視窗的文件回 null。</summary>
+    /// <remarks>
+    /// 不拿文件名稱當識別去問：SSMS 認查詢視窗用的是建立時的名稱，另存新檔之後文件換了名字，
+    /// 拿新名字問永遠沒有連線。改由文件視窗的標題，在 SSMS 自己列出的「標題＋識別」裡找。
+    /// </remarks>
+    public static SqlConnectionLabel? ReadDocument(IServiceProvider services, string documentPath)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (Package.GetGlobalService(typeof(SSqlEditorService)) is not ISqlEditorService editorService ||
+            !VsShellUtilities.IsDocumentOpen(services, documentPath, Guid.Empty, out _, out _, out var frame) ||
+            frame is null ||
+            ErrorHandler.Failed(frame.GetProperty((int)__VSFPROPID.VSFPROPID_Caption, out var caption)) ||
+            caption is not string text ||
+            SqlEditorMonikers.ByCaption(editorService.ListOpenedQueryEditorCaptionsWithMonikers(false), text) is not { } moniker)
+        {
+            return null;
+        }
+
+        return Describe(editorService.GetConnectionForSpecificQueryEditor(moniker));
     }
 
     /// <summary>視窗關掉之後不必再留；識別碼會被 SSMS 重複使用。</summary>
