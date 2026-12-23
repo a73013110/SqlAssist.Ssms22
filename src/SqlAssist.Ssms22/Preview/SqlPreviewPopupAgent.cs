@@ -42,9 +42,9 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
     /// 看得見的表面與鄰居之間已經隔著那一圈；再加就是兩份間距。
     /// </remarks>
     private const double LayoutGap = 0;
-    private const double BoundsPadding = 4;
 
     private readonly IWpfTextView _view;
+    private readonly PreviewScreenGeometry _geometry;
     private readonly PreviewSurface _surface;
     private readonly ContentControl _container;
     private readonly ExactPopup _popup;
@@ -96,21 +96,6 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
     private double _pendingVerticalChange;
     private Window? _hostWindow;
 
-    /// <summary>一輪定位只查一次的 DPI 轉換；<see cref="RefreshDeviceTransforms"/> 說明為什麼要快取。</summary>
-    private Matrix _toDevice = Matrix.Identity;
-
-    private Matrix _fromDevice = Matrix.Identity;
-
-    /// <summary>算出 <see cref="_documentColumnBottom"/> 時的編輯器矩形；沒變就沿用答案。</summary>
-    private PreviewRectangle _documentColumnEditor;
-
-    private double _documentColumnBottom;
-
-    private bool _hasDocumentColumn;
-
-    /// <summary>文件欄底界是誰算出來的；認錯了只會表現成「預覽矮了一截」，沒有別的徵兆。</summary>
-    private string _documentColumnSource = "none";
-
     /// <summary>已經回報過內容掛在別的承載視窗上；這件事會每一次重排都成立一次。</summary>
     private bool _reportedDetachedContent;
 
@@ -120,6 +105,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         PreviewSurface surface)
     {
         _view = view ?? throw new ArgumentNullException(nameof(view));
+        _geometry = new PreviewScreenGeometry(_view);
         _anchor = anchor ?? throw new ArgumentNullException(nameof(anchor));
         _surface = surface ?? throw new ArgumentNullException(nameof(surface));
 
@@ -150,9 +136,9 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
     public bool HasFocus =>
         _popup.IsOpen && (_popup.IsKeyboardFocusWithin || _surface.HasOpenContextMenu);
 
-    public double CurrentWidth => ToLogicalSize(_bounds.Width, _bounds.Height).Width;
+    public double CurrentWidth => _geometry.ToLogicalSize(_bounds.Width, _bounds.Height).Width;
 
-    public double CurrentHeight => ToLogicalSize(_bounds.Width, _bounds.Height).Height;
+    public double CurrentHeight => _geometry.ToLogicalSize(_bounds.Width, _bounds.Height).Height;
 
     public bool IsPinned => _pinned is not null;
 
@@ -219,9 +205,9 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
 
         if (_hasLayout && !_bounds.IsEmpty)
         {
-            RefreshDeviceTransforms();
-            _pinned = ToEditorRect(_bounds);
-            _availableBounds = GetPinnedBounds(_bounds.Left, _bounds.Top);
+            _geometry.RefreshDeviceTransforms();
+            _pinned = _geometry.ToEditorRect(_bounds);
+            _availableBounds = _geometry.GetPinnedBounds(_hostWindow, _bounds.Left, _bounds.Top);
         }
     }
 
@@ -347,8 +333,8 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
             return Geometry.Empty;
         }
 
-        RefreshDeviceTransforms();
-        _layoutOrigin = _view.VisualElement.PointToScreen(new Point(0, 0));
+        _geometry.RefreshDeviceTransforms();
+        _layoutOrigin = _geometry.EditorOrigin;
         if (_relocation is not null && _hasLayout)
         {
             Display(_bounds);
@@ -365,9 +351,9 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
     {
         if (_dragHandle is null)
         {
-            var screen = FromEditorRect(pinned);
-            _availableBounds = GetPinnedBounds(screen.Left, screen.Top);
-            var minimum = ToDeviceSize(SqlAssistLimits.MinimumPreviewWidth, SqlAssistLimits.MinimumPreviewHeight);
+            var screen = _geometry.FromEditorRect(pinned);
+            _availableBounds = _geometry.GetPinnedBounds(_hostWindow, screen.Left, screen.Top);
+            var minimum = _geometry.ToDeviceSize(SqlAssistLimits.MinimumPreviewWidth, SqlAssistLimits.MinimumPreviewHeight);
             _bounds = PreviewDragEngine.Contain(screen, _availableBounds, minimum.Width, minimum.Height);
             _hasLayout = true;
         }
@@ -381,7 +367,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
     /// <summary>錨在名稱上：擺在錨點上下，避開建議清單與提示。</summary>
     private Geometry PositionAtAnchor(Geometry reservedSpace)
     {
-        if (TryGetAnchorBounds() is not { } anchorBounds)
+        if (_geometry.TryGetAnchorBounds(_anchor) is not { } anchorBounds)
         {
             // 捲出畫面：先藏起來，要不要收交給生命週期（清單上展開的不收，清單自己也藏了）。
             Suspend();
@@ -406,7 +392,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         if (_dragHandle is null)
         {
             _obstacles = GetObstacleBounds(reservedSpace);
-            _availableBounds = GetAvailableBounds(anchorBounds.Left, anchorBounds.Top);
+            _availableBounds = _geometry.GetAvailableBounds(anchorBounds.Left, anchorBounds.Top);
             var layout = CalculateLayout(anchorBounds);
             if (layout.Bounds.IsEmpty)
             {
@@ -428,11 +414,11 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
 
     private PreviewLayout CalculateLayout(PreviewRectangle anchorBounds)
     {
-        var desiredSize = ToDeviceSize(_preferred.WidthOrDefault, _preferred.Height);
-        var minimumSize = ToDeviceSize(
+        var desiredSize = _geometry.ToDeviceSize(_preferred.WidthOrDefault, _preferred.Height);
+        var minimumSize = _geometry.ToDeviceSize(
             SqlAssistLimits.MinimumPreviewWidth,
             SqlAssistLimits.MinimumPreviewHeight);
-        var absoluteMaximumSize = ToDeviceSize(
+        var absoluteMaximumSize = _geometry.ToDeviceSize(
             SqlAssistLimits.MaximumPreviewWidth,
             SqlAssistLimits.MaximumPreviewHeight);
         return PreviewPlacementEngine.Calculate(
@@ -450,7 +436,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
                 // 不必先跟可用高度取小；引擎本來就會把上下限收進 AvailableBounds。
                 MaximumHeight = absoluteMaximumSize.Height,
                 StretchWidth = !_preferred.Width.HasValue,
-                Gap = ToDeviceSize(LayoutGap, LayoutGap).Width,
+                Gap = _geometry.ToDeviceSize(LayoutGap, LayoutGap).Width,
                 PreviousSide = _hasLayout ? _side : (PreviewPlacementSide?)null
             });
     }
@@ -507,7 +493,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
     /// </summary>
     /// <remarks>
     /// 錨在名稱上時，握把只能拖到別的浮窗（建議清單、提示）為止，放開之後定位才會落在同一個
-    /// 地方；釘住的視窗不讓開任何浮窗，範圍就是整個 SSMS 視窗（<see cref="GetPinnedBounds"/>）。
+    /// 地方；釘住的視窗不讓開任何浮窗，範圍就是整個 SSMS 視窗（<see cref="PreviewScreenGeometry.GetPinnedBounds"/>）。
     /// </remarks>
     public void BeginDrag(PreviewDragHandle handle)
     {
@@ -517,11 +503,11 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         }
 
         // DPI 也在這裡凍結一次，與控制項那一端同步。
-        RefreshDeviceTransforms();
+        _geometry.RefreshDeviceTransforms();
         _dragHandle = handle;
         _dragStartBounds = _bounds;
         _dragLimits = _pinned is null
-            ? GetResizeLimits(_bounds, _availableBounds, _obstacles)
+            ? PreviewDragEngine.LimitsAround(_bounds, _availableBounds, _obstacles, _geometry.ToDeviceSize(LayoutGap, LayoutGap).Width)
             : _availableBounds;
         _pendingHorizontalChange = 0;
         _pendingVerticalChange = 0;
@@ -564,10 +550,10 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
             return;
         }
 
-        var minimumSize = ToDeviceSize(
+        var minimumSize = _geometry.ToDeviceSize(
             SqlAssistLimits.MinimumPreviewWidth,
             SqlAssistLimits.MinimumPreviewHeight);
-        var maximumSize = ToDeviceSize(
+        var maximumSize = _geometry.ToDeviceSize(
             SqlAssistLimits.MaximumPreviewWidth,
             SqlAssistLimits.MaximumPreviewHeight);
         _bounds = PreviewDragEngine.Drag(
@@ -607,7 +593,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         _dragHandle = null;
         if (_pinned is not null)
         {
-            _pinned = ToEditorRect(_bounds);
+            _pinned = _geometry.ToEditorRect(_bounds);
         }
 
         RequestReposition();
@@ -641,7 +627,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
 
     private void Display(PreviewRectangle bounds)
     {
-        var logicalSize = ToLogicalSize(bounds.Width, bounds.Height);
+        var logicalSize = _geometry.ToLogicalSize(bounds.Width, bounds.Height);
         var relativeLocation = _view.VisualElement.PointFromScreen(
             new Point(bounds.Left, bounds.Top));
         _surface.SetEffectiveSize(logicalSize.Width, logicalSize.Height);
@@ -689,262 +675,10 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
             return;
         }
 
-        var offset = ToLogicalSize(Math.Max(0, _layoutAnchor.Left - bounds.Left), 0).Width;
+        var offset = _geometry.ToLogicalSize(Math.Max(0, _layoutAnchor.Left - bounds.Left), 0).Width;
         _surface.PlayEnter(
             origin: Math.Max(0, offset - PreviewSurface.ShadowMargin),
             fromBottom: _side == PreviewPlacementSide.Above);
-    }
-
-    private PreviewRectangle? TryGetAnchorBounds()
-    {
-        var span = _anchor.GetSpan(_view.TextSnapshot);
-        Rect? textBounds = null;
-
-        if (span.Length > 0)
-        {
-            var left = double.MaxValue;
-            var top = double.MaxValue;
-            var right = double.MinValue;
-            var bottom = double.MinValue;
-
-            foreach (var bound in _view.TextViewLines.GetNormalizedTextBounds(span))
-            {
-                left = Math.Min(left, bound.Left);
-                top = Math.Min(top, bound.TextTop);
-                right = Math.Max(right, bound.Right);
-                bottom = Math.Max(bottom, bound.TextBottom);
-            }
-
-            var startLine = _view.TextViewLines.GetTextViewLineContainingBufferPosition(span.Start);
-            if (startLine is not null)
-            {
-                var start = startLine.GetExtendedCharacterBounds(span.Start);
-                if (start.Left < right &&
-                    start.Left >= _view.ViewportLeft &&
-                    start.Left < _view.ViewportRight)
-                {
-                    left = start.Left;
-                }
-            }
-
-            if (left <= right)
-            {
-                textBounds = new Rect(left, top, right - left, bottom - top);
-            }
-        }
-        else if (_view.TextViewLines.GetTextViewLineContainingBufferPosition(span.Start) is { } line)
-        {
-            var bound = line.GetExtendedCharacterBounds(span.Start);
-            textBounds = new Rect(bound.Left, bound.TextTop, Math.Max(1, bound.Width), bound.TextHeight);
-        }
-
-        if (textBounds is not { } value)
-        {
-            return null;
-        }
-
-        value.Intersect(new Rect(
-            _view.ViewportLeft,
-            _view.ViewportTop,
-            _view.ViewportWidth,
-            _view.ViewportHeight));
-        if (value.IsEmpty)
-        {
-            return null;
-        }
-
-        var visualTopLeft = new Point(
-            value.Left - _view.ViewportLeft,
-            value.Top - _view.ViewportTop);
-        var visualBottomRight = new Point(
-            value.Right - _view.ViewportLeft,
-            value.Bottom - _view.ViewportTop);
-        var screenTopLeft = _view.VisualElement.PointToScreen(visualTopLeft);
-        var screenBottomRight = _view.VisualElement.PointToScreen(visualBottomRight);
-        return new PreviewRectangle(
-            Math.Min(screenTopLeft.X, screenBottomRight.X),
-            Math.Min(screenTopLeft.Y, screenBottomRight.Y),
-            Math.Max(1, Math.Abs(screenBottomRight.X - screenTopLeft.X)),
-            Math.Max(1, Math.Abs(screenBottomRight.Y - screenTopLeft.Y)));
-    }
-
-    /// <summary>
-    /// 水平範圍採文字編輯器；垂直範圍延伸到同一文件／主視窗底部，因此結果窗格
-    /// 只會被預覽覆蓋，不會再把預覽偏好高度壓成文字 Viewport 的高度。
-    /// </summary>
-    private PreviewRectangle GetAvailableBounds(double screenX, double screenY)
-    {
-        var visual = _view.VisualElement;
-        var editor = GetScreenBounds(visual);
-        return ClampToWorkArea(
-            editor.Left, editor.Top, editor.Right, ResolveDocumentColumnBottom(visual, editor), screenX, screenY);
-    }
-
-    /// <summary>把裝置座標的範圍收進某一點所在螢幕的工作區，四邊留下 <see cref="BoundsPadding"/>。</summary>
-    private PreviewRectangle ClampToWorkArea(
-        double left, double top, double right, double bottom, double screenX, double screenY)
-    {
-        if (NativeScreen.TryGetWorkArea(new Point(screenX, screenY)) is { } workArea)
-        {
-            var padding = ToDeviceSize(BoundsPadding, BoundsPadding);
-            left = Math.Max(left, workArea.Left + padding.Width);
-            top = Math.Max(top, workArea.Top + padding.Height);
-            right = Math.Min(right, workArea.Right - padding.Width);
-            bottom = Math.Min(bottom, workArea.Bottom - padding.Height);
-        }
-
-        return new PreviewRectangle(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
-    }
-
-    /// <summary>
-    /// 釘住的窗可以擺到哪裡：編輯器所在的整個 SSMS 視窗（含物件總管與底部工具窗），收進螢幕工作區。
-    /// </summary>
-    /// <remarks>
-    /// 錨在名稱上的預覽限在文件欄，是因為它不該蓋住使用者沒叫它蓋的東西；釘住的是使用者自己擺的，
-    /// 擺到物件總管上面正是常見的用法。再往外（別的螢幕、別的程式上面）就交給「移到工具視窗」：
-    /// Popup 屬於編輯器，跨出 SSMS 視窗的那一塊在編輯器被遮住或縮小時會懸在半空中。
-    /// </remarks>
-    private PreviewRectangle GetPinnedBounds(double screenX, double screenY)
-    {
-        var host = _hostWindow ?? SsmsWindows.WindowOf(_view.VisualElement);
-        if (host?.Content is not FrameworkElement { ActualWidth: > 0, ActualHeight: > 0 } client)
-        {
-            return GetAvailableBounds(screenX, screenY);
-        }
-
-        var bounds = GetScreenBounds(client);
-        return ClampToWorkArea(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom, screenX, screenY);
-    }
-
-    /// <summary>
-    /// 查詢文件欄的底界，也就是「預覽可以蓋到哪裡」——含同一份文件的結果窗格。
-    /// </summary>
-    /// <remarks>
-    /// 這件事要爬一次 WPF 祖先樹，跨不過 HWND 邊界時還要再走一段 Win32 迴圈，
-    /// 而答案只有在編輯器本身換大小或重新分割時才會變。定位則是每一次捲動、
-    /// 每一個按鍵都要跑一輪，所以用編輯器矩形當鍵快取：矩形沒變就沿用上一次的答案。
-    /// </remarks>
-    private double ResolveDocumentColumnBottom(FrameworkElement visual, PreviewRectangle editor)
-    {
-        if (_hasDocumentColumn && _documentColumnEditor == editor)
-        {
-            return _documentColumnBottom;
-        }
-
-        // 比對邊界一律用含裝飾邊的編輯器控制項，不能用文字 Viewport：後者的左界不含
-        // 中斷點欄、行號欄與變更欄，右界不含捲軸，加起來超過任何合理容忍值，於是
-        // 每一個祖先都被判成不是同一欄，文件欄永遠找不到——症狀就是查詢一有結果，
-        // 預覽的底就卡在文字區底部，蓋不到結果窗格。
-        var chrome = ResolveEditorChrome(visual);
-        var hasChrome = !ReferenceEquals(chrome, visual);
-        var column = hasChrome ? GetScreenBounds(chrome) : editor;
-        var left = column.Left;
-        var top = column.Top;
-        var right = column.Right;
-        var columnBottom = Math.Max(column.Bottom, editor.Bottom);
-        var bottom = editor.Bottom;
-
-        // 找得到編輯器控制項時左右界已經吻合，只需容忍邊框與 DPI 捨入；認不出來時
-        // 基準退回文字 Viewport，容忍值就得放到整條左側裝飾邊之外。
-        var toleranceUnits = hasChrome ? 24 : 96;
-        var ancestorTolerance = ToDeviceSize(toleranceUnits, toleranceUnits);
-        var expandedByWpfParent = false;
-        var minimumUsefulExpansion = Math.Max(8, ancestorTolerance.Height / 2);
-        _documentColumnSource = hasChrome ? "none/chrome" : "none/view";
-
-        for (DependencyObject? current = VisualTreeHelper.GetParent(chrome);
-             current is not null;
-             current = VisualTreeHelper.GetParent(current))
-        {
-            // Window 及其殼層子樹可能涵蓋 Output／狀態列，不能當成查詢文件欄。
-            if (current is Window)
-            {
-                break;
-            }
-
-            if (current is not FrameworkElement element ||
-                element.ActualWidth <= 0 ||
-                element.ActualHeight <= 0)
-            {
-                continue;
-            }
-
-            var ancestorTopLeft = element.PointToScreen(new Point(0, 0));
-            var ancestorBottomRight = element.PointToScreen(
-                new Point(element.ActualWidth, element.ActualHeight));
-
-            // 只接受完整涵蓋查詢編輯器寬度的祖先，避免把相鄰工具視窗算進可用區。
-            var sameDocumentColumn =
-                Math.Abs(ancestorTopLeft.X - left) <= ancestorTolerance.Width &&
-                Math.Abs(ancestorBottomRight.X - right) <= ancestorTolerance.Width &&
-                Math.Abs(ancestorTopLeft.Y - top) <= ancestorTolerance.Height;
-            if (sameDocumentColumn &&
-                ancestorBottomRight.Y > columnBottom + minimumUsefulExpansion)
-            {
-                bottom = Math.Max(bottom, ancestorBottomRight.Y);
-                expandedByWpfParent = true;
-                _documentColumnSource = "wpf";
-
-                // 最近一個向下擴張的同欄父容器就是 editor/results splitter；不再爬到 Shell root。
-                break;
-            }
-        }
-
-        var columnBounds = new Rect(left, top, right - left, columnBottom - top);
-        if (!expandedByWpfParent &&
-            NativeScreen.TryGetDocumentColumnBottom(
-                visual,
-                columnBounds,
-                ancestorTolerance.Width) is { } nativeBottom)
-        {
-            bottom = Math.Max(bottom, nativeBottom);
-            _documentColumnSource = "win32";
-        }
-
-        _documentColumnEditor = editor;
-        _documentColumnBottom = bottom;
-        _hasDocumentColumn = true;
-        return bottom;
-    }
-
-    /// <summary>
-    /// 含中斷點欄、行號欄與捲軸的編輯器控制項；認不出來時回傳原本的文字 Viewport。
-    /// </summary>
-    /// <remarks>
-    /// 這裡刻意找實作 <see cref="IWpfTextViewHost"/> 的那一層，而不是數幾層祖先或比對
-    /// 型別名稱：編輯器的內部視覺結構會隨版本增減層數，而這個介面是公開契約。
-    /// </remarks>
-    private static FrameworkElement ResolveEditorChrome(FrameworkElement visual)
-    {
-        for (DependencyObject? current = VisualTreeHelper.GetParent(visual);
-             current is not null;
-             current = VisualTreeHelper.GetParent(current))
-        {
-            if (current is Window)
-            {
-                break;
-            }
-
-            if (current is FrameworkElement { ActualWidth: > 0, ActualHeight: > 0 } element &&
-                current is IWpfTextViewHost)
-            {
-                return element;
-            }
-        }
-
-        return visual;
-    }
-
-    private static PreviewRectangle GetScreenBounds(FrameworkElement element)
-    {
-        var topLeft = element.PointToScreen(new Point(0, 0));
-        var bottomRight = element.PointToScreen(
-            new Point(Math.Max(1, element.ActualWidth), Math.Max(1, element.ActualHeight)));
-        return new PreviewRectangle(
-            Math.Min(topLeft.X, bottomRight.X),
-            Math.Min(topLeft.Y, bottomRight.Y),
-            Math.Max(1, Math.Abs(bottomRight.X - topLeft.X)),
-            Math.Max(1, Math.Abs(bottomRight.Y - topLeft.Y)));
     }
 
     private static IReadOnlyList<PreviewRectangle> GetObstacleBounds(Geometry geometry)
@@ -983,48 +717,6 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         }
     }
 
-    /// <summary>錨在名稱上時握把拖得到的範圍：文件欄，再扣掉四周的浮窗。</summary>
-    private PreviewRectangle GetResizeLimits(
-        PreviewRectangle current,
-        PreviewRectangle available,
-        IReadOnlyList<PreviewRectangle> obstacles)
-    {
-        var left = available.Left;
-        var top = available.Top;
-        var right = available.Right;
-        var bottom = available.Bottom;
-
-        var gap = ToDeviceSize(LayoutGap, LayoutGap).Width;
-        foreach (var obstacle in obstacles.Select(item => item.Inflate(gap)))
-        {
-            var overlapsVertically = current.Top < obstacle.Bottom && obstacle.Top < current.Bottom;
-            if (overlapsVertically && obstacle.Right <= current.Left)
-            {
-                left = Math.Max(left, obstacle.Right);
-            }
-            else if (overlapsVertically && obstacle.Left >= current.Right)
-            {
-                right = Math.Min(right, obstacle.Left);
-            }
-
-            var overlapsHorizontally = current.Left < obstacle.Right && obstacle.Left < current.Right;
-            if (overlapsHorizontally && obstacle.Bottom <= current.Top)
-            {
-                top = Math.Max(top, obstacle.Bottom);
-            }
-            else if (overlapsHorizontally && obstacle.Top >= current.Bottom)
-            {
-                bottom = Math.Min(bottom, obstacle.Top);
-            }
-        }
-
-        return new PreviewRectangle(
-            left,
-            top,
-            Math.Max(1, right - left),
-            Math.Max(1, bottom - top));
-    }
-
     private static Geometry CreateReservation(PreviewRectangle? anchor, PreviewRectangle popup)
     {
         var group = new GeometryGroup();
@@ -1037,47 +729,8 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         return group;
     }
 
-    /// <summary>螢幕實體像素的矩形換成以編輯器左上角為基準的 DIP；釘住的位置這樣記。</summary>
-    private Rect ToEditorRect(PreviewRectangle screen)
-    {
-        var topLeft = _view.VisualElement.PointFromScreen(new Point(screen.Left, screen.Top));
-        var size = ToLogicalSize(screen.Width, screen.Height);
-        return new Rect(topLeft, size);
-    }
-
-    private PreviewRectangle FromEditorRect(Rect editor)
-    {
-        var topLeft = _view.VisualElement.PointToScreen(editor.TopLeft);
-        var size = ToDeviceSize(editor.Width, editor.Height);
-        return new PreviewRectangle(topLeft.X, topLeft.Y, size.Width, size.Height);
-    }
-
     private static Rect ToRect(PreviewRectangle rectangle) =>
         new(rectangle.Left, rectangle.Top, rectangle.Width, rectangle.Height);
-
-    /// <summary>
-    /// 取一次 DIP 與實體像素的轉換矩陣，供這一輪定位重複使用。
-    /// </summary>
-    /// <remarks>
-    /// 一次定位會換算七、八回，每回都重查 <see cref="PresentationSource.FromVisual"/>
-    /// 等於在每一次捲動與每一個按鍵上重走同一段視覺樹。DPI 只有在視窗換螢幕或系統
-    /// 縮放改變時才會變，而那兩件事都會先觸發一次版面重算，也就一定會先走到這裡。
-    /// </remarks>
-    private void RefreshDeviceTransforms()
-    {
-        _toDevice = NativeScreen.GetTransformToDevice(_view.VisualElement);
-        _fromDevice = NativeScreen.GetTransformFromDevice(_view.VisualElement);
-    }
-
-    private Size ToDeviceSize(double width, double height) => Transform(_toDevice, width, height);
-
-    private Size ToLogicalSize(double width, double height) => Transform(_fromDevice, width, height);
-
-    private static Size Transform(Matrix matrix, double width, double height)
-    {
-        var vector = matrix.Transform(new Vector(width, height));
-        return new Size(Math.Abs(vector.X), Math.Abs(vector.Y));
-    }
 
     private void AttachEvents()
     {
@@ -1163,23 +816,20 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         {
             if (_popup.IsOpen && _hasLayout && _dragHandle is null && !_disposed)
             {
-                var origin = _view.VisualElement.PointToScreen(new Point(0, 0));
+                var origin = _geometry.EditorOrigin;
                 var dx = origin.X - _layoutOrigin.X;
                 var dy = origin.Y - _layoutOrigin.Y;
                 if (dx != 0 || dy != 0)
                 {
                     _layoutOrigin = origin;
-                    _bounds = Offset(_bounds, dx, dy);
-                    _layoutAnchor = Offset(_layoutAnchor, dx, dy);
+                    _bounds = _bounds.Offset(dx, dy);
+                    _layoutAnchor = _layoutAnchor.Offset(dx, dy);
                     NativeScreen.MoveWindowOf(_container, _bounds.Left, _bounds.Top);
                 }
             }
 
             RequestReposition();
         });
-
-    private static PreviewRectangle Offset(PreviewRectangle rectangle, double dx, double dy) =>
-        new(rectangle.Left + dx, rectangle.Top + dy, rectangle.Width, rectangle.Height);
 
     [Localizable(false)]
     private void LogPlacement(PreviewRectangle? anchor)
@@ -1192,8 +842,8 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         }
 
         var popupScreen = ToRect(_bounds);
-        var effectiveSize = ToLogicalSize(_bounds.Width, _bounds.Height);
-        var dpiSize = ToDeviceSize(96, 96);
+        var effectiveSize = _geometry.ToLogicalSize(_bounds.Width, _bounds.Height);
+        var dpiSize = _geometry.ToDeviceSize(96, 96);
         var anchorText = anchor is { } value
             ? $"錨點 {value.Left:F0},{value.Top:F0}–{value.Right:F0},{value.Bottom:F0}　"
             : "釘住　";
@@ -1202,7 +852,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
             $"視窗 {popupScreen.Left:F0},{popupScreen.Top:F0}–{popupScreen.Right:F0},{popupScreen.Bottom:F0}　" +
             anchorText +
             $"文件 {_availableBounds.Left:F0},{_availableBounds.Top:F0}–{_availableBounds.Right:F0},{_availableBounds.Bottom:F0}　" +
-            $"底界來源 {_documentColumnSource}　" +
+            $"底界來源 {_geometry.DocumentColumnSource}　" +
             $"有效 {effectiveSize.Width:F0}×{effectiveSize.Height:F0} DIP　" +
             $"DPI {dpiSize.Width:F0}×{dpiSize.Height:F0}　Zoom {_view.ZoomLevel:F0}%　" +
             $"保留區 {_obstacles.Count}{DescribeObstacles()}　記住的尺寸 {DescribePreferred()}",

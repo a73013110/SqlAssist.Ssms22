@@ -9,6 +9,29 @@ public sealed class PreviewDragEngineTests
     private static readonly PreviewRectangle Initial = new(300, 200, 600, 420);
 
     [Fact]
+    public void 握把的範圍只被同一條帶上的浮窗擋住()
+    {
+        var limits = PreviewDragEngine.LimitsAround(
+            Initial,
+            Available,
+            new[]
+            {
+                new PreviewRectangle(100, 300, 150, 50),   // 左
+                new PreviewRectangle(950, 300, 100, 50),   // 右
+                new PreviewRectangle(400, 50, 100, 100),   // 上
+                new PreviewRectangle(400, 700, 100, 100),  // 下
+                new PreviewRectangle(0, 0, 290, 190)       // 左上斜角：碰不到，不擋
+            },
+            gap: 4);
+
+        Assert.Equal(new PreviewRectangle(254, 154, 692, 542), limits);
+    }
+
+    [Fact]
+    public void 沒有浮窗時握把的範圍就是可用範圍() =>
+        Assert.Equal(Available, PreviewDragEngine.LimitsAround(Initial, Available, System.Array.Empty<PreviewRectangle>(), gap: 4));
+
+    [Fact]
     public void 右下角拖曳時固定左邊界與上邊界()
     {
         var result = Resize(PreviewDragHandle.BottomRight, 120, 80);

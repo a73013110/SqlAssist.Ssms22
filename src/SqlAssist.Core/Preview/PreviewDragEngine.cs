@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using static SqlAssist.Core.Preview.PreviewNumbers;
 
 namespace SqlAssist.Core.Preview;
@@ -53,7 +55,7 @@ public static class PreviewDragEngine
         horizontalChange = double.IsNaN(horizontalChange) ? 0 : horizontalChange;
         verticalChange = double.IsNaN(verticalChange) ? 0 : verticalChange;
         return Contain(
-            new PreviewRectangle(start.Left + horizontalChange, start.Top + verticalChange, start.Width, start.Height),
+            start.Offset(horizontalChange, verticalChange),
             available,
             start.Width,
             start.Height);
@@ -86,6 +88,55 @@ public static class PreviewDragEngine
             Clamp(value.Top, available.Top, available.Bottom - height),
             width,
             height);
+    }
+
+    /// <summary>
+    /// 握把拖得到的範圍：可用範圍再扣掉四周的浮窗。
+    /// </summary>
+    /// <remarks>
+    /// 只有與目前矩形在同一條水平或垂直帶上的障礙才擋得住那一側；斜對角的不算，
+    /// 否則視窗會被一個根本碰不到的提示擋住。
+    /// </remarks>
+    /// <param name="gap">與障礙之間要留的距離，與定位時用的同一個。</param>
+    public static PreviewRectangle LimitsAround(
+        PreviewRectangle current,
+        PreviewRectangle available,
+        IReadOnlyList<PreviewRectangle> obstacles,
+        double gap)
+    {
+        var left = available.Left;
+        var top = available.Top;
+        var right = available.Right;
+        var bottom = available.Bottom;
+
+        foreach (var obstacle in obstacles.Select(item => item.Inflate(gap)))
+        {
+            var overlapsVertically = current.Top < obstacle.Bottom && obstacle.Top < current.Bottom;
+            if (overlapsVertically && obstacle.Right <= current.Left)
+            {
+                left = Math.Max(left, obstacle.Right);
+            }
+            else if (overlapsVertically && obstacle.Left >= current.Right)
+            {
+                right = Math.Min(right, obstacle.Left);
+            }
+
+            var overlapsHorizontally = current.Left < obstacle.Right && obstacle.Left < current.Right;
+            if (overlapsHorizontally && obstacle.Bottom <= current.Top)
+            {
+                top = Math.Max(top, obstacle.Bottom);
+            }
+            else if (overlapsHorizontally && obstacle.Top >= current.Bottom)
+            {
+                bottom = Math.Min(bottom, obstacle.Top);
+            }
+        }
+
+        return new PreviewRectangle(
+            left,
+            top,
+            Math.Max(1, right - left),
+            Math.Max(1, bottom - top));
     }
 
     /// <summary>

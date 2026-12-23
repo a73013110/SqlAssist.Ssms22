@@ -47,6 +47,10 @@ public readonly struct PreviewRectangle : IEquatable<PreviewRectangle>
             Height + safeAmount * 2);
     }
 
+    /// <summary>平移，尺寸不變。</summary>
+    public PreviewRectangle Offset(double horizontal, double vertical) =>
+        new(Left + horizontal, Top + vertical, Width, Height);
+
     public bool Equals(PreviewRectangle other) =>
         Left.Equals(other.Left) &&
         Top.Equals(other.Top) &&
