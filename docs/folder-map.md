@@ -22,7 +22,7 @@
 | `Diagnostics/` | 版本、健康檢查與匿名診斷摘要 |
 | `Json/` | 最小 JSON 讀寫（Snippet 檔與註冊檔測試用） |
 | `Localization/` | 介面語言與產生的文字類別的執行期（`SqlText`、`SqlLanguage`）、資料型覆蓋檔（`SqlTextOverlay`）與依語言的快取 |
-| `Tabular/` | 表格文字：欄位定義與 TSV／HTML 剪貼簿格式 |
+| `Tabular/` | 表格文字：欄位定義、TSV／HTML 剪貼簿格式、Markdown 跳脫與 .xlsx 寫入 |
 | `Lists/` | 清單頁尾的狀態與分頁世代（SQL Memory 與 SQL Search 共用） |
 | `SqlMemory/` | SQL Memory 契約、版本引擎、背景寫入、維護策略、宿主協調與瀏覽器模型 |
 

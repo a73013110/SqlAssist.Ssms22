@@ -36,6 +36,22 @@ public sealed class SqlMarkdownTableScriptTests
         Assert.Equal("| 200      | B      |", lines[3]);
     }
 
+    [Fact]
+    public void 中文欄照格數對齊()
+    {
+        var lines = Lines(SqlMarkdownTableScript.Build(Table(
+            new[] { ("分館", "nvarchar(20)"), ("CopyNo", "nvarchar(20)") },
+            new[]
+            {
+                new object?[] { new SqlString("總館"), new SqlString("A01") },
+                new object?[] { new SqlString("Annex"), new SqlString("B") },
+            })));
+
+        Assert.Equal("| 分館  | CopyNo |", lines[0]);
+        Assert.Equal("| 總館  | A01    |", lines[2]);
+        Assert.Equal("| Annex | B      |", lines[3]);
+    }
+
     /// <remarks>
     /// 這一份的去處是工單或 PR 的說明欄，所以不加「由 SqlAssist 產生」那一行——
     /// 多一行就是使用者要刪的一行。另外兩個命令加，是因為它們的產出是 SQL。
@@ -64,10 +80,12 @@ public sealed class SqlMarkdownTableScriptTests
             {
                 new object?[] { null },
                 new object?[] { new SqlString("NULL") },
+                new object?[] { new SqlString("*NULL*") },
             })));
 
-        Assert.Equal("| *NULL* |", lines[2]);
-        Assert.Equal("| NULL   |", lines[3]);
+        Assert.Equal("| *NULL*   |", lines[2]);
+        Assert.Equal("| NULL     |", lines[3]);
+        Assert.Equal(@"| \*NULL\* |", lines[4]);
     }
 
     /// <remarks>

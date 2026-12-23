@@ -107,7 +107,7 @@ public sealed class XlsxSheet
         foreach (var row in _rows)
         {
             if (!row.Value.TryGetValue(column, out var cell) || !XlsxStyles.InTable(cell.Style)) continue;
-            var width = XlsxCell.DisplayWidth(cell.DisplayText) + CellPadding;
+            var width = TextWidth.Of(cell.DisplayText) + CellPadding;
             if (XlsxStyles.Indents(cell.Style)) width += IndentWidth;
             if (FilterRange is { } range && range.FirstRow == row.Key) width += FilterButtonWidth;
             if (width > widest) widest = width;

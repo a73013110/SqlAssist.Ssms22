@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Text;
+using SqlAssist.Core.Tabular;
 
 namespace SqlAssist.Metadata.ResultGrid;
 
@@ -48,12 +48,14 @@ public static class SqlMarkdownTableScript
         }
 
         var names = table.ScriptColumnNames;
+        var headers = new string[names.Count];
         var cells = new string[table.Rows.Count][];
         var widths = new int[names.Count];
 
         for (var column = 0; column < names.Count; column++)
         {
-            widths[column] = Escape(names[column]).Length;
+            headers[column] = MarkdownText.Cell(names[column]);
+            widths[column] = TextWidth.Of(headers[column]);
         }
 
         for (var row = 0; row < table.Rows.Count; row++)
@@ -67,22 +69,23 @@ public static class SqlMarkdownTableScript
 
                 var text = SqlValueLiteral.IsNullValue(value)
                     ? NullMarker
-                    : Escape(ResultGridCellText.Display(
+                    : MarkdownText.Cell(ResultGridCellText.Display(
                         table.Columns[column],
                         value,
                         ResultGridTextStyle.Plain));
 
                 cells[row][column] = text;
-                widths[column] = Math.Max(widths[column], text.Length);
+                widths[column] = Math.Max(widths[column], TextWidth.Of(text));
             }
         }
 
-        return Render(table, names, cells, widths);
+        return Render(table, headers, cells, widths);
     }
 
     /// <remarks>
     /// 欄寬對齊是為了讓原始碼本身讀得下去。Markdown 渲染出來不看空白，但這段東西
-    /// 有一半的時間是被貼進 PR 的說明欄，而那裡看到的就是原始碼。
+    /// 有一半的時間是被貼進 PR 的說明欄，而那裡看到的就是原始碼。寬度照格數算，不是字數：
+    /// 中文一個字佔兩格，照字數補的話有中文的那幾列全部往右突出去。
     ///
     /// 對齊有上限：一欄裡有一段 4000 字的備註時，把每一列都補到 4000 欄會讓整份
     /// 完全讀不了，比不對齊還糟。超過上限的欄就照原樣寫出來。
@@ -91,7 +94,7 @@ public static class SqlMarkdownTableScript
 
     private static string Render(
         ResultGridTable table,
-        IReadOnlyList<string> names,
+        string[] headers,
         string[][] cells,
         int[] widths)
     {
@@ -105,7 +108,7 @@ public static class SqlMarkdownTableScript
         // 形狀由狀態列那句話交代。
         var builder = new StringBuilder(ResultGridLiterals.EstimateLength(cells) + 256);
 
-        AppendRow(builder, Escape(names), widths);
+        AppendRow(builder, headers, widths);
         AppendSeparator(builder, table, widths);
 
         foreach (var row in cells)
@@ -116,14 +119,14 @@ public static class SqlMarkdownTableScript
         return builder.ToString();
     }
 
-    private static void AppendRow(StringBuilder builder, IReadOnlyList<string> cells, int[] widths)
+    private static void AppendRow(StringBuilder builder, string[] cells, int[] widths)
     {
         builder.Append('|');
 
-        for (var column = 0; column < cells.Count; column++)
+        for (var column = 0; column < cells.Length; column++)
         {
             builder.Append(' ').Append(cells[column])
-                .Append(' ', Math.Max(widths[column] - cells[column].Length, 0))
+                .Append(' ', Math.Max(widths[column] - TextWidth.Of(cells[column]), 0))
                 .Append(" |");
         }
 
@@ -180,62 +183,5 @@ public static class SqlMarkdownTableScript
             default:
                 return false;
         }
-    }
-
-    private static string[] Escape(IReadOnlyList<string> values)
-    {
-        var escaped = new string[values.Count];
-
-        for (var index = 0; index < values.Count; index++)
-        {
-            escaped[index] = Escape(values[index]);
-        }
-
-        return escaped;
-    }
-
-    /// <remarks>
-    /// 兩個字元會拆掉表格：豎線切出一欄不存在的欄，換行把一列切成兩列。
-    /// 豎線跳脫成 <c>\|</c>，換行換成 <c>&lt;br&gt;</c>——後者是 Markdown
-    /// 表格裡唯一到處都認得的換行寫法。
-    /// </remarks>
-    private static string Escape(string value)
-    {
-        if (value.IndexOf('|') < 0 && value.IndexOf('\n') < 0 && value.IndexOf('\r') < 0)
-        {
-            return value;
-        }
-
-        var builder = new StringBuilder(value.Length + 8);
-
-        for (var index = 0; index < value.Length; index++)
-        {
-            switch (value[index])
-            {
-                case '|':
-                    builder.Append("\\|");
-                    break;
-
-                case '\r':
-                    // CRLF 只換一次。
-                    if (index + 1 < value.Length && value[index + 1] == '\n')
-                    {
-                        index++;
-                    }
-
-                    builder.Append("<br>");
-                    break;
-
-                case '\n':
-                    builder.Append("<br>");
-                    break;
-
-                default:
-                    builder.Append(value[index]);
-                    break;
-            }
-        }
-
-        return builder.ToString();
     }
 }

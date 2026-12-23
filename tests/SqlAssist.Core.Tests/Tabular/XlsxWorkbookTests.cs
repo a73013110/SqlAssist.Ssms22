@@ -246,8 +246,8 @@ public sealed class XlsxWorkbookTests
         Assert.Equal("42", heights["5"]);
         Assert.Equal("91.5", heights["6"]);
 
-        Assert.Equal(8, XlsxCell.DisplayWidth("讀者編號\nab"));
-        Assert.Equal(2, XlsxCell.DisplayWidth("😀"));
+        Assert.Equal(8, TextWidth.Of("讀者編號\nab"));
+        Assert.Equal(2, TextWidth.Of("😀"));
         Assert.Equal(3, XlsxCell.LineCount("abcdefghij\n", 5));
     }
 
