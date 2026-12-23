@@ -18,7 +18,7 @@ Core 見[共用元件表](shared-components.md)，Ssms22 接線層見[平台共�
 | 搜尋索引的位元組預算、版本戳與失效 | `Metadata/Search/SqlCatalogSearchIndexCache.cs` |
 | Hover、結構面板與 F12 的物件／欄位定位 | `Metadata/Model/SqlObjectLookup.cs` |
 | 結果格線的值轉成 T-SQL 字面值 | `Metadata/ResultGrid/SqlValueLiteral.cs` |
-| 重建資料表、型別、索引、條件約束與擴充屬性的排版 | `Metadata/Formatting/TSqlScriptRenderer.cs` |
+| 重建資料表、型別、索引、條件約束與擴充屬性的排版 | `Metadata/Formatting/TSqlScriptRenderer.cs`，一段一份：`TSqlColumnScript`、`TSqlIndexScript`、`TSqlConstraintScript`、`TSqlStatementScript`（收尾、名稱、儲存位置） |
 | 單獨一個條件約束是哪一種、在父物件上的哪一列 | `Metadata/Model/SqlConstraintMatch.cs`、`SqlObjectStructure.FindConstraint` |
 | 擴充屬性的新增、更新、卸除與查詢（`fn_listextendedproperty`）引數 | `Metadata/Formatting/SqlExtendedPropertyScript.cs` |
 | 說明收成單行與截斷 | `Metadata/Formatting/SqlDescriptionText.cs` |

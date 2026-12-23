@@ -6,6 +6,9 @@ using SqlAssist.Core.Scripting;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Metadata.ResultGrid;
 using static SqlAssist.Metadata.Formatting.TSqlColumnScript;
+using static SqlAssist.Metadata.Formatting.TSqlConstraintScript;
+using static SqlAssist.Metadata.Formatting.TSqlIndexScript;
+using static SqlAssist.Metadata.Formatting.TSqlStatementScript;
 
 namespace SqlAssist.Metadata.Formatting;
 
@@ -470,32 +473,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
     }
 
-    /// <summary>
-    /// 一個 <c>DEFAULT</c> 條件約束，寫成獨立的 <c>ALTER TABLE</c>。
-    /// </summary>
-    /// <remarks>
-    /// 資料表那條路徑把它寫在資料行定義的尾巴（<see cref="AppendDefault"/>），
-    /// 而單獨一個條件約束沒有資料行可以掛，只能走 <c>FOR 資料行</c> 這個寫法。
-    /// 兩支的共同部分（要不要寫名稱、運算式從哪裡來）仍然共用同一組欄位與同一份
-    /// <see cref="AppendConstraintName"/>。
-    /// </remarks>
-    private static string BuildDefaultConstraint(
-        SqlColumnInfo column,
-        string tableName,
-        SqlScriptContext context)
-    {
-        var options = context.Options;
-        var builder = new StringBuilder();
-        builder.Append("ALTER TABLE ").Append(tableName).Append(" ADD ");
-        AppendConstraintName(builder, column.Script.DefaultConstraintName, column.Script.DefaultIsSystemNamed, options);
-        builder.Append("DEFAULT ").Append(column.DefaultDefinition)
-            .Append(" FOR ").Append(Identifier(column.Name, options));
-        return Complete(
-            builder,
-            ConstraintMissing(column.Script.DefaultConstraintName, column.Script.DefaultIsSystemNamed, tableName, options),
-            context);
-    }
-
     private static void AppendCheckConstraint(
         List<Statement> statements,
         SqlCheckConstraint check,
@@ -522,15 +499,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             tableName,
             context);
 
-    /// <summary>
-    /// 一個 <c>CHECK</c> 或外來鍵條件約束，停用時多一個敘述把它停回去。
-    /// </summary>
-    /// <remarks>
-    /// 停用的條件約束連建立時都要 <c>WITH NOCHECK</c>：<c>ALTER TABLE</c> 預設
-    /// 會拿現有的資料驗一次，而那些資料正是當初讓它被停用的原因。
-    /// </remarks>
-    /// <param name="body">條件約束名稱之後的那一段。</param>
-    /// <param name="withNoCheck">啟用中的也不驗既有資料。</param>
+    /// <summary>一個 <c>CHECK</c> 或外來鍵條件約束，停用時多一個敘述把它停回去。</summary>
     private static void AppendRuleConstraint(
         List<Statement> statements,
         SqlRuleConstraint constraint,
@@ -539,25 +508,14 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         string tableName,
         SqlScriptContext context)
     {
-        var options = NamingOptions(constraint.IsDisabled, context.Options);
-        var builder = new StringBuilder();
-        builder.Append("ALTER TABLE ").Append(tableName)
-            .Append(constraint.IsDisabled || withNoCheck ? " WITH NOCHECK ADD " : " ADD ");
-        AppendConstraintName(builder, constraint.Name, constraint.IsSystemNamed, options);
-        builder.Append(body);
         statements.Add(new Statement(
-            Complete(builder, ConstraintMissing(constraint.Name, constraint.IsSystemNamed, tableName, options), context),
+            BuildRuleConstraint(constraint, body, withNoCheck, tableName, context),
             batched: true));
 
-        if (!constraint.IsDisabled)
+        if (constraint.IsDisabled)
         {
-            return;
+            statements.Add(new Statement(BuildDisableConstraint(constraint, tableName, context.Options), batched: true));
         }
-
-        var disable = new StringBuilder();
-        disable.Append("ALTER TABLE ").Append(tableName)
-            .Append(" NOCHECK CONSTRAINT ").Append(Identifier(constraint.Name, options));
-        statements.Add(new Statement(Terminate(disable, options).ToString(), batched: true));
     }
 
     /// <remarks>
@@ -725,40 +683,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         return Complete(builder, TableMissing(name), context);
     }
 
-    /// <summary>
-    /// <c>ON [檔案群組]</c>，或分割配置的 <c>ON [配置]([資料行])</c>。
-    /// </summary>
-    /// <remarks>
-    /// 兩者在 <c>sys.data_spaces</c> 裡是同一張表、同一個名稱欄位，寫出來的 T-SQL
-    /// 卻完全不同。分割配置查不到分割資料行時整段不寫：只寫 <c>ON [ps_Loan]</c>
-    /// 是語法錯誤，而少一個 <c>ON</c> 子句只是讓它落到預設檔案群組——
-    /// 兩者都不對，但後者至少執行得起來。
-    /// </remarks>
-    private static void AppendDataSpace(
-        StringBuilder builder,
-        SqlDataSpace? dataSpace,
-        SqlScriptOptions options)
-    {
-        if (dataSpace is null || !options.IncludeFilegroup)
-        {
-            return;
-        }
-
-        if (!dataSpace.IsPartitionScheme)
-        {
-            builder.Append(" ON ").Append(Identifier(dataSpace.Name, options));
-            return;
-        }
-
-        if (!options.IncludePartitionScheme || dataSpace.PartitionColumnName is null)
-        {
-            return;
-        }
-
-        builder.Append(" ON ").Append(Identifier(dataSpace.Name, options))
-            .Append('(').Append(Identifier(dataSpace.PartitionColumnName, options)).Append(')');
-    }
-
     /// <remarks>
     /// 有沒有 LOB 資料行一律問 <c>lob_data_space_id</c>，不要自己掃資料行的型別：
     /// <c>xml</c>、CLR 型別與 <c>varchar(max)</c> 都算，漏一種就是一份與來源
@@ -781,66 +705,8 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
     }
 
-    /// <summary>
-    /// 補上結尾字元；選項要求時在敘述前面包一層存在性判斷，讓整份指令碼可以重複執行。
-    /// </summary>
-    /// <remarks>
-    /// 模組（程序、函式、觸發程序、檢視）<b>不</b>包：那幾種必須是批次裡的第一個
-    /// 敘述，包進 <c>IF</c> 之後就不是了，只能改走 <c>EXEC('CREATE …')</c> 的
-    /// 動態 SQL——而那會把定義原文變成一個字串，裡面的單引號要全部跳脫，
-    /// 存回去的定義從此與來源不同。真的要那個效果的是 <c>CREATE OR ALTER</c>，
-    /// 而它是版本相依的另一件事。
-    ///
-    /// 沒有名稱可以問的條件約束（選項省略了系統配的名稱）也不包：那時本來就
-    /// 重複執行不了，包一層問不出答案的 <c>IF</c> 只是讓人以為包好了。
-    /// </remarks>
-    /// <param name="missing">東西還不在的條件；null 表示沒有名稱可以問。</param>
-    private static string Complete(StringBuilder builder, string? missing, SqlScriptContext context)
-    {
-        var statement = Terminate(builder, context.Options).ToString();
-        return missing is not null && context.Options.ExistenceCheck == SqlExistenceCheck.IfNotExists
-            ? "IF " + missing + context.NewLine + statement
-            : statement;
-    }
-
     private static string TableMissing(string quotedName) =>
         "OBJECT_ID(" + SqlValueLiteral.Text(quotedName) + ", 'U') IS NULL";
-
-    /// <remarks>
-    /// 索引名稱只在它所屬的資料表裡唯一，不在結構描述裡，所以問不了
-    /// <c>OBJECT_ID</c>——那個函式對索引一律回傳 NULL，包出來的 <c>IF</c>
-    /// 會永遠成立，於是第二次執行照樣失敗。
-    /// </remarks>
-    private static string IndexMissing(string indexName, string tableName) =>
-        "NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(" +
-        SqlValueLiteral.Text(tableName) + ") AND name = " +
-        SqlValueLiteral.Text(indexName) + ")";
-
-    /// <summary><c>WITH (…)</c>，只有與預設值不同的那幾個選項。</summary>
-    /// <remarks>
-    /// 「預設值是什麼」由 <see cref="SqlIndexOptions.DescribeNonDefaults"/> 一份說了算：
-    /// 排版這一層也記一份的話，其中一份忘了某個選項的預設值，那個選項就會在
-    /// 每一份指令碼裡出現。
-    /// </remarks>
-    private static void AppendIndexOptions(
-        StringBuilder builder,
-        SqlIndexInfo index,
-        SqlScriptOptions options)
-    {
-        if (!options.IncludeNonDefaultIndexOptions)
-        {
-            return;
-        }
-
-        var items = index.Options.DescribeNonDefaults();
-
-        if (items.Count == 0)
-        {
-            return;
-        }
-
-        builder.Append(" WITH (").Append(string.Join(", ", items)).Append(')');
-    }
 
     /// <remarks>
     /// 型別建好之後不能再改，所以全部寫在括號裡：<c>ALTER TABLE</c> 與 <c>CREATE INDEX</c>
@@ -868,12 +734,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             }
             else if (options.IncludeIndexes && index.Form == SqlIndexForm.Rowstore)
             {
-                var body = new StringBuilder();
-                body.Append("INDEX ").Append(Identifier(index.Name, options)).Append(' ')
-                    .Append(index.IsUnique ? "UNIQUE " : "").Append(index.TypeDescription);
-                AppendIndexColumns(body, index, options);
-                AppendIndexOptions(body, index, options);
-                trailing.Add(body.ToString());
+                trailing.Add(InlineIndex(index, options));
             }
             else if (options.IncludeIndexes)
             {
@@ -987,19 +848,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         return null;
     }
 
-    /// <summary>主索引鍵與唯一條件約束的本文；寫在 <c>CREATE TABLE</c> 括號裡或接在 <c>ALTER TABLE … ADD</c> 之後都是這一段。</summary>
-    private static string KeyConstraintBody(SqlIndexInfo index, SqlScriptOptions options)
-    {
-        var builder = new StringBuilder();
-        AppendConstraintName(builder, index.Name, index.IsSystemNamed, NamingOptions(index.Options.IsDisabled, options));
-        builder.Append(index.IsPrimaryKey ? "PRIMARY KEY " : "UNIQUE ")
-            .Append(index.TypeDescription)
-            .Append(" (").Append(KeyColumns(index, options)).Append(')');
-        AppendIndexOptions(builder, index, options);
-        AppendDataSpace(builder, index.DataSpace, options);
-        return builder.ToString();
-    }
-
     /// <remarks>
     /// 最後一個資料行後面要不要逗號，看的是它後面還有沒有條件約束那幾行。
     ///
@@ -1040,201 +888,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             builder.Append(context.NewLine);
         }
     }
-
-    // 後續的 NOCHECK 與 DISABLE 必須指到同一個約束；可執行性優先於省略系統名稱的風格。
-    private static SqlScriptOptions NamingOptions(bool isDisabled, SqlScriptOptions options) =>
-        isDisabled && options.ConstraintNaming != SqlConstraintNaming.Always
-            ? options with { ConstraintNaming = SqlConstraintNaming.Always } : options;
-
-    private static string BuildConstraint(SqlIndexInfo index, string tableName, SqlScriptContext context)
-    {
-        var options = context.Options;
-        var builder = new StringBuilder();
-        builder.Append("ALTER TABLE ").Append(tableName).Append(" ADD ").Append(KeyConstraintBody(index, options));
-        var naming = NamingOptions(index.Options.IsDisabled, options);
-        return Complete(builder, ConstraintMissing(index.Name, index.IsSystemNamed, tableName, naming), context);
-    }
-
-    /// <summary>
-    /// 條件約束不存在的條件。
-    /// </summary>
-    /// <remarks>
-    /// 條件約束的名稱在結構描述裡唯一，所以問得了 <c>OBJECT_ID</c>；但選項省略了
-    /// 名稱時（系統配的那些）就沒有東西可以問，那時回 null 讓呼叫端整個不包。
-    /// </remarks>
-    private static string? ConstraintMissing(string? name, bool systemNamed, string tableName, SqlScriptOptions options)
-    {
-        if (!RetainsConstraintName(name, systemNamed, options))
-        {
-            return null;
-        }
-
-        // 不拆已跳脫的名稱：[dbo].[Loan.Detail] 裡的最後一個點不是結構描述分隔符。
-        return "NOT EXISTS (SELECT 1 FROM sys.objects WHERE parent_object_id = OBJECT_ID(" +
-               SqlValueLiteral.Text(tableName) + ") AND name = " + SqlValueLiteral.Text(name!) + ")";
-    }
-
-    private static string BuildCreateIndex(SqlIndexInfo index, string tableName, SqlScriptContext context)
-    {
-        var options = context.Options;
-        var builder = new StringBuilder();
-        builder.Append("CREATE ");
-
-        if (index.IsUnique)
-        {
-            builder.Append("UNIQUE ");
-        }
-
-        builder.Append(index.TypeDescription).Append(" INDEX ").Append(Identifier(index.Name, options))
-            .Append(" ON ").Append(tableName);
-        AppendIndexColumns(builder, index, options);
-
-        if (!string.IsNullOrWhiteSpace(index.FilterDefinition))
-        {
-            builder.Append(" WHERE ").Append(index.FilterDefinition);
-        }
-
-        AppendIndexOptions(builder, index, options);
-        AppendDataSpace(builder, index.DataSpace, options);
-        return Complete(builder, IndexMissing(index.Name, tableName), context);
-    }
-
-    /// <summary>索引鍵與 <c>INCLUDE</c>，連同前面的空格。</summary>
-    private static void AppendIndexColumns(StringBuilder builder, SqlIndexInfo index, SqlScriptOptions options)
-    {
-        if (index.Form == SqlIndexForm.Rowstore)
-        {
-            builder.Append(" (").Append(KeyColumns(index, options)).Append(')');
-        }
-
-        // 資料行存放區的資料行在目錄檢視上全部標成 INCLUDE；非叢集的直接列成清單，叢集的涵蓋整張表。
-        var included = index.Form == SqlIndexForm.ClusteredColumnstore ? "" : IncludedColumns(index, options);
-
-        if (included.Length > 0)
-        {
-            builder.Append(index.Form == SqlIndexForm.Rowstore ? " INCLUDE (" : " (").Append(included).Append(')');
-        }
-    }
-
-    /// <summary>把索引停回去。</summary>
-    /// <remarks>
-    /// <c>CREATE INDEX</c> 的 <c>WITH</c> 括號裡沒有「停用」這個選項，只能建完再停。
-    /// 不停的話那張表會多出一個來源上不存在的索引——寫入會慢下來，
-    /// 而查詢計畫也會跟著改變。
-    /// </remarks>
-    private static string BuildDisableIndex(SqlIndexInfo index, string tableName, SqlScriptContext context)
-    {
-        var builder = new StringBuilder();
-        builder.Append("ALTER INDEX ").Append(Identifier(index.Name, context.Options))
-            .Append(" ON ").Append(tableName).Append(" DISABLE");
-        return Terminate(builder, context.Options).ToString();
-    }
-
-    private static string ForeignKeyBody(SqlForeignKeyInfo foreignKey, SqlScriptOptions options)
-    {
-        var builder = new StringBuilder();
-        builder.Append("FOREIGN KEY (").Append(ForeignKeyColumns(foreignKey, options, referenced: false))
-            .Append(") REFERENCES ").Append(ReferencedName(foreignKey, options))
-            .Append(" (").Append(ForeignKeyColumns(foreignKey, options, referenced: true)).Append(')');
-
-        if (foreignKey.HasDeleteAction)
-        {
-            builder.Append(" ON DELETE ").Append(foreignKey.DeleteAction.Replace('_', ' '));
-        }
-
-        if (foreignKey.HasUpdateAction)
-        {
-            builder.Append(" ON UPDATE ").Append(foreignKey.UpdateAction.Replace('_', ' '));
-        }
-
-        if (foreignKey.IsNotForReplication)
-        {
-            builder.Append(" NOT FOR REPLICATION");
-        }
-
-        return builder.ToString();
-    }
-
-    private static string KeyColumns(SqlIndexInfo index, SqlScriptOptions options)
-    {
-        var builder = new StringBuilder();
-
-        foreach (var column in index.Columns)
-        {
-            if (column.IsIncluded)
-            {
-                continue;
-            }
-
-            Separate(builder);
-            builder.Append(Identifier(column.Name, options));
-
-            if (column.IsDescending)
-            {
-                builder.Append(" DESC");
-            }
-            else if (!options.OmitAscendingKeyword)
-            {
-                builder.Append(" ASC");
-            }
-        }
-
-        return builder.ToString();
-    }
-
-    private static string IncludedColumns(SqlIndexInfo index, SqlScriptOptions options)
-    {
-        var builder = new StringBuilder();
-
-        foreach (var column in index.Columns)
-        {
-            if (!column.IsIncluded)
-            {
-                continue;
-            }
-
-            Separate(builder);
-            builder.Append(Identifier(column.Name, options));
-        }
-
-        return builder.ToString();
-    }
-
-    private static string ForeignKeyColumns(
-        SqlForeignKeyInfo foreignKey,
-        SqlScriptOptions options,
-        bool referenced)
-    {
-        var builder = new StringBuilder();
-
-        foreach (var column in foreignKey.Columns)
-        {
-            Separate(builder);
-            builder.Append(Identifier(referenced ? column.ReferencedName : column.Name, options));
-        }
-
-        return builder.ToString();
-    }
-
-    private static void Separate(StringBuilder builder)
-    {
-        if (builder.Length > 0)
-        {
-            builder.Append(", ");
-        }
-    }
-
-    private static string ReferencedName(SqlForeignKeyInfo foreignKey, SqlScriptOptions options) =>
-        Identifier(foreignKey.ReferencedSchemaName, options) + "." +
-        Identifier(foreignKey.ReferencedObjectName, options);
-
-    private static string QualifiedName(SqlObjectInfo info, SqlScriptOptions options) =>
-        options.QuoteIdentifiers
-            ? info.QualifiedName
-            : Identifier(info.SchemaName, options) + "." + Identifier(info.Name, options);
-
-    private static StringBuilder Terminate(StringBuilder builder, SqlScriptOptions options) =>
-        builder.Append(options.StatementTerminator);
 
     /// <remarks>
     /// 批次分隔字元關掉時敘述之間隔一個空行。全部接在一起的話，
