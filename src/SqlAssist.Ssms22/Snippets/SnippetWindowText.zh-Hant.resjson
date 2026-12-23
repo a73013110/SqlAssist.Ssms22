@@ -44,12 +44,18 @@
   "InvalidBlocksSave": "{violation}修好之前整份存不回檔案。",
   // 停用／刪除確認對話框。
   "DisableActionLabel": "停用",
+  // 已停用的內建片段：同一顆按鈕變成把它加回來。
+  "EnableActionLabel": "啟用",
   "ConfirmDisableTitle": "停用片段",
   "ConfirmDeleteTitle": "刪除片段",
   "ConfirmDisableMessage": "停用片段「{caption}」？",
   "ConfirmDeleteMessage": "刪除片段「{caption}」？",
   "ConfirmDisableDetail": "停用後不會再出現在建議清單，隨時可以重新啟用。\n按「儲存」後才會寫回檔案。",
   "ConfirmDeleteDetail": "這個自訂片段會從清單移除。\n按「儲存」後才會寫回檔案。",
+  // 關窗時還有沒儲存的變更；標題同時是確認鈕的文字。
+  "DiscardTitle": "捨棄變更",
+  "DiscardMessage": "捨棄尚未儲存的變更？",
+  "DiscardDetail": "這次在片段管理員裡的修改都會遺失，檔案維持原樣。\n捨棄後無法復原。",
   // 還原預設確認對話框。
   "ConfirmRestoreDefaultsTitle": "還原預設片段",
   "ConfirmRestoreDefaultsMessage": "還原全部 {count} 筆內建片段，並移除自訂片段？",
@@ -79,11 +85,12 @@
   "WriteFailed": "未能寫入包夾內容；請確認查詢可編輯後重試。",
 
   // === SqlSnippetSurroundPanel：包夾內容面板（非模態小視窗） ===
-  // 搜尋欄。
+  // 搜尋欄；管理視窗共用同一組文字。
   "SearchBoxToolTip": "搜尋捷徑、標題或說明；空白分隔多個關鍵字",
   "SearchBoxAutomationName": "搜尋片段：捷徑、標題或說明",
   "SearchLabel": "搜尋捷徑、標題或說明",
   // 無障礙名稱（AutomationProperties，螢幕報讀器用，不會直接顯示在畫面上，但語意上仍是使用者可見文字）。
+  "SnippetListAutomationName": "片段清單",
   "SurroundableListAutomationName": "可包夾片段",
   "PreviewAutomationName": "包夾後 SQL 預覽",
   // 預覽區提示與工具提示。

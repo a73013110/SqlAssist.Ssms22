@@ -8,6 +8,21 @@ namespace SqlAssist.Core.Tests.Snippets;
 public sealed class SqlSnippetOverrideTests
 {
     [Fact]
+    public void 整份比對看得出內容順序與停用的變更而不看被遮住()
+    {
+        static SqlSnippetConfigurationEntry Entry(string id, string code = "SELECT 1", bool disabled = false, bool shadowed = false) =>
+            new(new SqlSnippet("abc", code, "標題", "說明", id: id), isBuiltIn: false, isCustomized: false, disabled, shadowed);
+
+        var initial = new[] { Entry("custom.a"), Entry("custom.b") };
+
+        Assert.True(SqlSnippetMerger.AreEquivalent(initial, new[] { Entry("custom.a", shadowed: true), Entry("custom.b") }));
+        Assert.False(SqlSnippetMerger.AreEquivalent(initial, new[] { Entry("custom.a") }));
+        Assert.False(SqlSnippetMerger.AreEquivalent(initial, new[] { Entry("custom.b"), Entry("custom.a") }));
+        Assert.False(SqlSnippetMerger.AreEquivalent(initial, new[] { Entry("custom.a"), Entry("custom.b", "SELECT 2") }));
+        Assert.False(SqlSnippetMerger.AreEquivalent(initial, new[] { Entry("custom.a"), Entry("custom.b", disabled: true) }));
+    }
+
+    [Fact]
     public void 沒改預設時v2檔案沒有任何紀錄()
     {
         var configuration = SqlSnippetMerger.Merge(SqlSnippetDefaults.Current, SqlSnippetDocument.Empty);

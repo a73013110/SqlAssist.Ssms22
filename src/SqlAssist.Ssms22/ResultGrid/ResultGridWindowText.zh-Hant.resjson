@@ -41,7 +41,6 @@
   "KindFilterTip": "「僅單一值」至少需有兩列，NULL 也算一種值；只檢查目前結果。",
   "KindFilterName": "欄位狀態篩選",
   "SearchName": "篩選欄名或型別",
-  "Filter": "篩選",
   "SearchTip": "輸入欄位名稱或資料型別；清空即可顯示全部。",
   // {shown} 是篩選後的欄數，{total} 是全部欄數。
   "ColumnCount": "{shown:N0} / {total:N0} 欄",

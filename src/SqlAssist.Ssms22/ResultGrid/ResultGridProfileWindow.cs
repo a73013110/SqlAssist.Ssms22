@@ -79,13 +79,9 @@ internal sealed class ResultGridProfileWindow : DialogWindow
         DockPanel.SetDock(kind, Dock.Left);
         toolbar.Children.Add(kind);
         var search = SqlAssistChrome.CreateTextBox(Metrics);
-        AutomationProperties.SetName(search, ResultGridWindowText.SearchName);
-        var label = SqlAssistChrome.CreateMetadataText(ResultGridWindowText.Filter, Metrics);
-        label.Margin = new Thickness(0, 0, 8, 0);
-        DockPanel.SetDock(label, Dock.Left);
-        toolbar.Children.Add(label);
-        search.ToolTip = ResultGridWindowText.SearchTip;
-        toolbar.Children.Add(search);
+        toolbar.Children.Add(SqlAssistChrome.CreateSearchBar(
+            search, ResultGridWindowText.SearchName, ResultGridWindowText.SearchTip));
+        SqlAssistSurface.FocusOnFind(this, "欄位剖析搜尋快捷鍵", () => search);
         Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
         // 視覺樹順序也要由上到下，Tab 才會先到篩選，再進入表格。

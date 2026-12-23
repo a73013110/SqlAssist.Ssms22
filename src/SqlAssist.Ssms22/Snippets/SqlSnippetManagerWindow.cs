@@ -5,382 +5,17 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
-using SqlAssist.Core.Keywords;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Snippets;
 using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.Snippets;
-
-/// <summary>
-/// 編輯中的一筆 Snippet。
-/// </summary>
-/// <remarks>
-/// 與 <see cref="SqlSnippet"/> 分開：模型是不可變的，而編輯途中的內容本來就是
-/// 半成品——捷徑可能暫時空白、程式碼可能只打了一半。把兩者混在一起會逼著
-/// 模型接受無效狀態。
-/// </remarks>
-internal sealed class SnippetDraft : INotifyPropertyChanged
-{
-    private string _id = SqlSnippetIdentity.NewCustomId();
-    private string _shortcut = string.Empty;
-    private string _title = string.Empty;
-    private string _description = string.Empty;
-    private string _code = string.Empty;
-    private bool _triggerFollowUp;
-    private SqlSnippetCategory _category = SqlSnippetCategory.Other;
-    private bool _isDestructive;
-    private SqlSnippetExpansionMode _expansionMode = SqlSnippetExpansionMode.TabStops;
-    private SqlKeywordPosition _positions = SqlKeywordPosition.Any;
-    private bool _isCustomized;
-    private bool _isDisabled;
-    private bool _isShadowed;
-
-    public SnippetDraft()
-    {
-    }
-
-    public SnippetDraft(SqlSnippet snippet)
-    {
-        _id = string.IsNullOrWhiteSpace(snippet.Id) ? SqlSnippetIdentity.NewCustomId() : snippet.Id;
-        _shortcut = snippet.Shortcut;
-        _title = snippet.Title;
-        _description = snippet.Description;
-        _code = snippet.Code;
-        _triggerFollowUp = snippet.TriggerFollowUp;
-        _category = snippet.Category;
-        _isDestructive = snippet.IsDestructive;
-        _expansionMode = snippet.ExpansionMode;
-        _positions = snippet.Positions;
-
-        foreach (var placeholder in snippet.Placeholders)
-        {
-            Placeholders.Add(new PlaceholderDraft(placeholder));
-        }
-    }
-
-    public SnippetDraft(SqlSnippetConfigurationEntry entry) : this(entry.Snippet)
-    {
-        IsBuiltIn = entry.IsBuiltIn;
-        _isCustomized = entry.IsCustomized;
-        _isDisabled = entry.IsDisabled;
-        _isShadowed = entry.IsShadowed;
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public string Id => _id;
-
-    public bool IsBuiltIn { get; private set; }
-
-    public bool IsCustomized
-    {
-        get => _isCustomized;
-        private set
-        {
-            if (Set(ref _isCustomized, value))
-            {
-                Notify(nameof(Caption));
-            }
-        }
-    }
-
-    public bool IsDisabled
-    {
-        get => _isDisabled;
-        set
-        {
-            if (Set(ref _isDisabled, value))
-            {
-                if (IsBuiltIn)
-                {
-                    IsCustomized = true;
-                }
-
-                Notify(nameof(Caption));
-            }
-        }
-    }
-
-    /// <summary>
-    /// 捷徑被另一筆優先的項目佔走。
-    /// </summary>
-    /// <remarks>
-    /// 只是這一輪的計算結果，不是使用者的決定，因此不能寫成停用紀錄——
-    /// 改掉撞名的那一筆之後這一筆就會自己回來。改了捷徑就當場解除，
-    /// 使用者才看得出「這樣改就對了」。
-    /// </remarks>
-    public bool IsShadowed
-    {
-        get => _isShadowed;
-        private set
-        {
-            if (Set(ref _isShadowed, value))
-            {
-                Notify(nameof(Caption));
-            }
-        }
-    }
-
-    public string Shortcut
-    {
-        get => _shortcut;
-        set
-        {
-            if (Set(ref _shortcut, value))
-            {
-                // 改了捷徑就不再撞名，遮住的狀態當場解除。
-                IsShadowed = false;
-
-                // 清單左欄顯示的是「捷徑 — 標題」，改捷徑要即時反映。
-                Notify(nameof(Caption));
-            }
-        }
-    }
-
-    public string Title
-    {
-        get => _title;
-        set
-        {
-            if (Set(ref _title, value))
-            {
-                Notify(nameof(Caption));
-            }
-        }
-    }
-
-    public string Description
-    {
-        get => _description;
-        set => Set(ref _description, value);
-    }
-
-    public string Code
-    {
-        get => _code;
-        set
-        {
-            if (Set(ref _code, value))
-            {
-                SyncPlaceholders();
-
-                // 標題帶著「不符規則」的標記，而包夾錨點那一條看的是樣板。
-                Notify(nameof(Caption));
-            }
-        }
-    }
-
-    public bool TriggerFollowUp
-    {
-        get => _triggerFollowUp;
-        set => Set(ref _triggerFollowUp, value);
-    }
-
-    public SqlSnippetCategory Category
-    {
-        get => _category;
-        set
-        {
-            if (Set(ref _category, value))
-            {
-                Notify(nameof(Caption));
-            }
-        }
-    }
-
-    public bool IsDestructive
-    {
-        get => _isDestructive;
-        set => Set(ref _isDestructive, value);
-    }
-
-    public SqlSnippetExpansionMode ExpansionMode
-    {
-        get => _expansionMode;
-        set => Set(ref _expansionMode, value);
-    }
-
-    public SqlKeywordPosition Positions
-    {
-        get => _positions;
-        set => Set(ref _positions, value);
-    }
-
-    public ObservableCollection<PlaceholderDraft> Placeholders { get; } = new();
-
-    /// <summary>
-    /// 這一筆不符規則的原因；<c>null</c> 代表沒問題。
-    /// </summary>
-    /// <remarks>
-    /// 每次讀都重算而不是從載入時的結果抄一份：使用者改掉捷徑或樣板之後標記要
-    /// 當場消失，才看得出「這樣改就對了」。判斷與存檔、載入同一份
-    /// （<see cref="SqlSnippetValidation"/>），所以清單上沒有標記的那一筆不會
-    /// 在按下儲存時突然被退回。
-    /// </remarks>
-    public string? ValidationError =>
-        IsDisabled || SqlSnippetValidation.Validate(Shortcut?.Trim(), Code, IsShadowed, out var error)
-            ? null
-            : error;
-
-    public string Caption
-    {
-        get
-        {
-            var title = string.IsNullOrWhiteSpace(Title) ||
-                          string.Equals(Title, Shortcut, StringComparison.Ordinal)
-                ? Shortcut
-                : $"{Shortcut} — {Title}";
-            var caption = $"[{CategoryLabel(Category)}] {title}";
-
-            if (IsDisabled)
-            {
-                return caption + SnippetWindowText.DisabledSuffix;
-            }
-
-            // 排在「被佔用」前面：不符規則要使用者動手改，而且整份存不回去；
-            // 被佔用改掉撞名的那一筆就自己解除。
-            if (ValidationError is not null)
-            {
-                return caption + SnippetWindowText.InvalidSuffix;
-            }
-
-            if (IsShadowed)
-            {
-                return caption + SnippetWindowText.ShadowedSuffix;
-            }
-
-            return IsBuiltIn && IsCustomized ? caption + SnippetWindowText.CustomizedSuffix : caption;
-        }
-    }
-
-    private static string CategoryLabel(SqlSnippetCategory category)
-    {
-        return category switch
-        {
-            SqlSnippetCategory.Select => "SELECT",
-            SqlSnippetCategory.Dml => "DML",
-            SqlSnippetCategory.Ddl => "DDL",
-            SqlSnippetCategory.ControlFlow => SnippetWindowText.CategoryControlFlow,
-            SqlSnippetCategory.Clause => SnippetWindowText.CategoryClause,
-            _ => CommonText.Other
-        };
-    }
-
-    /// <summary>依程式碼重算佔位符，保留已經設定好的預設值與說明。</summary>
-    public void SyncPlaceholders()
-    {
-        var reconciled = SqlSnippetPlaceholders.Reconcile(
-            Code,
-            Placeholders.Select(item => item.ToPlaceholder()).ToArray());
-
-        Placeholders.Clear();
-
-        foreach (var placeholder in reconciled)
-        {
-            Placeholders.Add(new PlaceholderDraft(placeholder));
-        }
-    }
-
-    public SqlSnippet ToSnippet()
-    {
-        return new SqlSnippet(
-            Shortcut.Trim(),
-            Code,
-            Title.Trim(),
-            Description.Trim(),
-            TriggerFollowUp,
-            Placeholders.Select(item => item.ToPlaceholder()).ToArray(),
-            Id,
-            Category,
-            IsDestructive,
-            ExpansionMode,
-            Positions);
-    }
-
-    public SqlSnippetConfigurationEntry ToEntry() =>
-        new(ToSnippet(), IsBuiltIn, IsCustomized, IsDisabled, IsShadowed);
-
-    public void Restore(SqlSnippet definition)
-    {
-        _id = definition.Id;
-        Shortcut = definition.Shortcut;
-        Title = definition.Title;
-        Description = definition.Description;
-        Code = definition.Code;
-        TriggerFollowUp = definition.TriggerFollowUp;
-        Category = definition.Category;
-        IsDestructive = definition.IsDestructive;
-        ExpansionMode = definition.ExpansionMode;
-        Positions = definition.Positions;
-        Placeholders.Clear();
-
-        foreach (var placeholder in definition.Placeholders)
-        {
-            Placeholders.Add(new PlaceholderDraft(placeholder));
-        }
-
-        IsDisabled = false;
-        IsCustomized = false;
-        Notify(nameof(Caption));
-    }
-
-    public void MakeCustomCopy()
-    {
-        _id = SqlSnippetIdentity.NewCustomId();
-        IsBuiltIn = false;
-        IsCustomized = false;
-        IsDisabled = false;
-        Notify(nameof(Caption));
-    }
-
-    public void RefreshCustomization(SqlSnippet definition)
-    {
-        if (IsBuiltIn)
-        {
-            IsCustomized = IsDisabled || !SqlSnippetMerger.AreEquivalent(ToSnippet(), definition);
-        }
-    }
-
-    private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        Notify(name);
-        return true;
-    }
-
-    private void Notify(string? name) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-}
-
-/// <summary>編輯中的一個佔位符。名稱由程式碼決定，只有預設值與說明可以改。</summary>
-internal sealed class PlaceholderDraft
-{
-    public PlaceholderDraft(SqlSnippetPlaceholder placeholder)
-    {
-        Id = placeholder.Id;
-        DefaultValue = placeholder.DefaultValue;
-        ToolTip = placeholder.ToolTip;
-    }
-
-    public string Id { get; }
-
-    public string DefaultValue { get; set; }
-
-    public string ToolTip { get; set; }
-
-    public SqlSnippetPlaceholder ToPlaceholder() => new(Id, DefaultValue ?? string.Empty, ToolTip ?? string.Empty);
-}
 
 internal sealed class Choice<T>
 {
@@ -408,7 +43,16 @@ internal sealed class Choice<T>
 /// </remarks>
 internal sealed class SqlSnippetManagerWindow : DialogWindow
 {
-    private readonly ObservableCollection<SnippetDraft> _drafts = new();
+    private readonly ObservableCollection<SqlSnippetDraft> _drafts = new();
+
+    /// <summary>打開時的樣子；關窗前拿來分辨有沒有還沒儲存的變更。</summary>
+    private readonly IReadOnlyList<SqlSnippetConfigurationEntry> _initial;
+
+    /// <summary>套了搜尋字的清單。<see cref="_drafts"/> 永遠是整份：存檔與撞名檢查不受搜尋影響。</summary>
+    private readonly ListCollectionView _visible;
+
+    private readonly TextBox _searchBox;
+    private readonly TextBlock _noMatchHint;
     private readonly ListBox _list;
     private readonly TextBox _shortcutBox;
     private readonly TextBox _titleBox;
@@ -421,6 +65,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
     private readonly DataGrid _placeholderGrid;
     private readonly TextBlock _statusText;
     private readonly StackPanel _editor;
+    private readonly Button _removeButton;
     private readonly Button _restoreSelectedButton;
     private readonly Button _saveButton;
     private readonly bool _isReadOnly;
@@ -443,13 +88,23 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
 
         foreach (var entry in configuration.Entries)
         {
-            _drafts.Add(new SnippetDraft(entry));
+            _drafts.Add(new SqlSnippetDraft(entry));
         }
+
+        // 編輯中的一筆不即時重新篩選：標題改到一半就從清單上消失的話，表單會跟著被清掉。
+        _visible = new ListCollectionView(_drafts);
+        _initial = Snapshot();
+
+        _searchBox = SqlAssistChrome.CreateTextBox(Metrics);
+        _noMatchHint = SqlAssistChrome.CreateOverlayHint(SnippetWindowText.NoMatchingSnippets);
+        _noMatchHint.Visibility = Visibility.Collapsed;
+        _searchBox.TextChanged += (_, _) => ApplySearch();
+        SqlAssistSurface.FocusOnFind(this, "片段管理員搜尋快捷鍵", () => _searchBox);
 
         _list = new ListBox
         {
-            ItemsSource = _drafts,
-            DisplayMemberPath = nameof(SnippetDraft.Caption),
+            ItemsSource = _visible,
+            DisplayMemberPath = nameof(SqlSnippetDraft.Caption),
 
             // 底色與外框由外面那一層 Surface 負責，清單自己不再畫一次。
             Background = Brushes.Transparent,
@@ -458,6 +113,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
             ItemContainerStyle = SqlAssistChrome.CreateListItemStyle(Metrics)
         };
         ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
+        AutomationProperties.SetName(_list, SnippetWindowText.SnippetListAutomationName);
         _list.SelectionChanged += OnSelectionChanged;
 
         _shortcutBox = SqlAssistChrome.CreateTextBox(Metrics);
@@ -504,6 +160,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         _statusText = SqlAssistChrome.CreateStatusText(Metrics);
 
         _editor = BuildEditor();
+        _removeButton = CreateButton(CommonText.Delete, OnRemove);
         _restoreSelectedButton = CreateButton(SnippetWindowText.RestoreSelectedButton, OnRestoreSelected);
         _saveButton = CreateButton(CommonText.Save, OnSave, primary: true);
         Content = BuildLayout();
@@ -523,9 +180,11 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         {
             _saveButton.IsEnabled = false;
         }
+
+        Closing += OnClosing;
     }
 
-    private SnippetDraft? Selected => _list.SelectedItem as SnippetDraft;
+    private SqlSnippetDraft? Selected => _list.SelectedItem as SqlSnippetDraft;
 
     /// <summary>
     /// 佔位符表。
@@ -543,11 +202,11 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
 
         // 名稱唯讀：它是從程式碼裡的 $名稱$ 推導出來的，在這裡改只會與程式碼分岔。
         grid.Columns.Add(SqlAssistChrome.CreateTextColumn(
-            SnippetWindowText.PlaceholderLabel, nameof(PlaceholderDraft.Id), new DataGridLength(140)));
+            SnippetWindowText.PlaceholderLabel, nameof(SqlSnippetPlaceholderDraft.Id), new DataGridLength(140)));
         grid.Columns.Add(SqlAssistChrome.CreateTextColumn(
-            SnippetWindowText.DefaultValueColumnHeader, nameof(PlaceholderDraft.DefaultValue), new DataGridLength(200), editable: true));
+            SnippetWindowText.DefaultValueColumnHeader, nameof(SqlSnippetPlaceholderDraft.DefaultValue), new DataGridLength(200), editable: true));
         grid.Columns.Add(SqlAssistChrome.CreateTextColumn(
-            CommonText.Description, nameof(PlaceholderDraft.ToolTip), new DataGridLength(1, DataGridLengthUnitType.Star), editable: true));
+            CommonText.Description, nameof(SqlSnippetPlaceholderDraft.ToolTip), new DataGridLength(1, DataGridLengthUnitType.Star), editable: true));
 
         return grid;
     }
@@ -622,21 +281,30 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(0, 8, 0, 0)
         };
-        foreach (var (text, handler) in new (string, RoutedEventHandler)[]
+        foreach (var button in new[]
         {
-            (SnippetWindowText.AddButton, OnAdd),
-            (SnippetWindowText.DuplicateButton, OnDuplicate),
-            (CommonText.Delete, OnDelete)
+            CreateButton(SnippetWindowText.AddButton, OnAdd),
+            CreateButton(SnippetWindowText.DuplicateButton, OnDuplicate),
+            _removeButton
         })
         {
-            var button = CreateButton(text, handler);
             button.MinWidth = SqlAssistChrome.DialogButtonMinWidth;
             button.Margin = new Thickness(listButtons.Children.Count == 0 ? 0 : 8, 0, 0, 0);
             listButtons.Children.Add(button);
         }
         DockPanel.SetDock(listButtons, Dock.Bottom);
         left.Children.Add(listButtons);
-        left.Children.Add(SqlAssistChrome.CreateSurface(_list));
+
+        var search = SqlAssistChrome.CreateSearchBar(
+            _searchBox, SnippetWindowText.SearchBoxAutomationName, SnippetWindowText.SearchBoxToolTip);
+        search.Margin = new Thickness(0, 0, 0, SqlAssistChrome.Spacing.Group);
+        DockPanel.SetDock(search, Dock.Top);
+        left.Children.Add(search);
+
+        var list = new Grid();
+        list.Children.Add(_list);
+        list.Children.Add(_noMatchHint);
+        left.Children.Add(SqlAssistChrome.CreateSurface(list));
 
         Grid.SetRow(left, 0);
         Grid.SetColumn(left, 0);
@@ -696,7 +364,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs eventArgs)
     {
         // 換選取之前先把畫面上的值收回上一筆，否則編輯到一半切走就沒了。
-        foreach (var removed in eventArgs.RemovedItems.OfType<SnippetDraft>())
+        foreach (var removed in eventArgs.RemovedItems.OfType<SqlSnippetDraft>())
         {
             PullFromEditor(removed);
         }
@@ -713,7 +381,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         }
     }
 
-    private void PushToEditor(SnippetDraft? draft)
+    private void PushToEditor(SqlSnippetDraft? draft)
     {
         _shortcutBox.Text = draft?.Shortcut ?? string.Empty;
         _titleBox.Text = draft?.Title ?? string.Empty;
@@ -727,7 +395,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         UpdateFollowUpAvailability();
     }
 
-    private void PullFromEditor(SnippetDraft? draft)
+    private void PullFromEditor(SqlSnippetDraft? draft)
     {
         if (draft is null || draft.IsDisabled)
         {
@@ -750,10 +418,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         draft.IsDestructive = _destructiveBox.IsChecked == true;
         draft.TriggerFollowUp = _followUpBox.IsChecked == true;
 
-        if (draft.IsBuiltIn && SqlSnippetDefaults.Current.TryGetById(draft.Id, out var definition))
-        {
-            draft.RefreshCustomization(definition);
-        }
+        draft.RefreshCustomization();
     }
 
     /// <summary>
@@ -773,6 +438,15 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
             IsBuiltIn: true,
             IsCustomized: true
         };
+
+        // 內建片段刪不掉，只能停用；按鈕說的是按下去真正會發生的事。
+        _removeButton.Content = Selected switch
+        {
+            { IsBuiltIn: true, IsDisabled: true } => SnippetWindowText.EnableActionLabel,
+            { IsBuiltIn: true } => SnippetWindowText.DisableActionLabel,
+            _ => CommonText.Delete
+        };
+        _removeButton.IsEnabled = Selected is not null;
     }
 
     private void OnAdd(object sender, RoutedEventArgs eventArgs)
@@ -784,17 +458,14 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
 
         PullFromEditor(Selected);
 
-        var draft = new SnippetDraft
+        var draft = new SqlSnippetDraft
         {
             Shortcut = NextShortcut(),
             Title = SnippetWindowText.NewSnippetTitle,
             Code = string.Empty
         };
 
-        _drafts.Add(draft);
-        _list.SelectedItem = draft;
-        _shortcutBox.Focus();
-        _shortcutBox.SelectAll();
+        AddAndEdit(draft);
     }
 
     private void OnDuplicate(object sender, RoutedEventArgs eventArgs)
@@ -811,70 +482,96 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
             return;
         }
 
-        var copy = new SnippetDraft(source.ToSnippet())
+        var copy = new SqlSnippetDraft(source.ToSnippet())
         {
             Shortcut = NextShortcut(source.Shortcut)
         };
         copy.MakeCustomCopy();
 
-        _drafts.Add(copy);
-        _list.SelectedItem = copy;
-        _shortcutBox.Focus();
+        AddAndEdit(copy);
+    }
+
+    private void AddAndEdit(SqlSnippetDraft draft)
+    {
+        _drafts.Add(draft);
+        Reveal(draft);
         _shortcutBox.SelectAll();
     }
 
-    private void OnDelete(object sender, RoutedEventArgs eventArgs)
+    /// <summary>選到這一筆並把焦點放到捷徑；被搜尋擋住時先清掉搜尋字，否則選不到。</summary>
+    private void Reveal(SqlSnippetDraft draft)
     {
-        if (RejectReadOnly())
+        if (!_visible.Contains(draft))
+        {
+            _searchBox.Clear();
+        }
+
+        _list.SelectedItem = draft;
+        _list.ScrollIntoView(draft);
+        _shortcutBox.Focus();
+    }
+
+    private void ApplySearch()
+    {
+        // 先收回表單：這一筆可能就是要被篩掉的那一筆，而比對要看的是編輯中的內容。
+        PullFromEditor(Selected);
+
+        var search = new SqlSnippetSearch(_searchBox.Text);
+        _visible.Filter = search.IsEmpty ? null : item => ((SqlSnippetDraft)item).Matches(search);
+        _noMatchHint.Visibility = SqlAssistChrome.VisibleWhen(_visible.IsEmpty && !search.IsEmpty);
+
+        if (_list.SelectedItem is null && !_visible.IsEmpty)
+        {
+            _list.SelectedIndex = 0;
+        }
+    }
+
+    /// <summary>自訂片段是刪除；內建片段在停用與啟用之間切換。</summary>
+    private void OnRemove(object sender, RoutedEventArgs eventArgs)
+    {
+        if (RejectReadOnly() || Selected is not { } draft)
         {
             return;
         }
 
-        if (Selected is not { } draft)
-        {
-            return;
-        }
+        PullFromEditor(draft);
 
-        var confirmed = draft.IsBuiltIn
-            ? SqlAssistConfirmationWindow.Confirm(
-                this,
-                SnippetWindowText.ConfirmDisableTitle,
-                SnippetWindowText.ConfirmDisableMessage(draft.Caption),
-                SnippetWindowText.ConfirmDisableDetail,
-                SnippetWindowText.DisableActionLabel)
-            : SqlAssistConfirmationWindow.Confirm(
-                this,
-                SnippetWindowText.ConfirmDeleteTitle,
-                SnippetWindowText.ConfirmDeleteMessage(draft.Caption),
-                SnippetWindowText.ConfirmDeleteDetail,
-                CommonText.Delete);
-
-        if (!confirmed)
+        if (!ConfirmRemove(draft))
         {
             return;
         }
 
         if (draft.IsBuiltIn)
         {
-            draft.IsDisabled = true;
-            PushToEditor(draft);
+            draft.ToggleDisabled();
             UpdateEditorEnabled();
             return;
         }
 
-        var index = _drafts.IndexOf(draft);
+        // 位置要從看得見的清單上算：搜尋時整份裡的下一筆可能根本沒列出來。
+        var index = _list.SelectedIndex;
         _drafts.Remove(draft);
-
-        if (_drafts.Count > 0)
-        {
-            _list.SelectedIndex = Math.Min(index, _drafts.Count - 1);
-        }
-        else
-        {
-            PushToEditor(null);
-            UpdateEditorEnabled();
-        }
+        _list.SelectedIndex = Math.Min(index, _list.Items.Count - 1);
+        _noMatchHint.Visibility = SqlAssistChrome.VisibleWhen(_visible.IsEmpty && _drafts.Count > 0);
     }
+
+    /// <summary>啟用是把東西加回來，不必問。</summary>
+    private bool ConfirmRemove(SqlSnippetDraft draft) => draft switch
+    {
+        { IsBuiltIn: true, IsDisabled: true } => true,
+        { IsBuiltIn: true } => SqlAssistConfirmationWindow.Confirm(
+            this,
+            SnippetWindowText.ConfirmDisableTitle,
+            SnippetWindowText.ConfirmDisableMessage(draft.Caption),
+            SnippetWindowText.ConfirmDisableDetail,
+            SnippetWindowText.DisableActionLabel),
+        _ => SqlAssistConfirmationWindow.Confirm(
+            this,
+            SnippetWindowText.ConfirmDeleteTitle,
+            SnippetWindowText.ConfirmDeleteMessage(draft.Caption),
+            SnippetWindowText.ConfirmDeleteDetail,
+            CommonText.Delete)
+    };
 
     private void OnRestoreDefaults(object sender, RoutedEventArgs eventArgs)
     {
@@ -899,13 +596,15 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
 
         foreach (var snippet in SqlSnippetDefaults.Current.Snippets)
         {
-            _drafts.Add(new SnippetDraft(new SqlSnippetConfigurationEntry(
+            _drafts.Add(new SqlSnippetDraft(new SqlSnippetConfigurationEntry(
                 snippet,
                 isBuiltIn: true,
                 isCustomized: false,
                 isDisabled: false)));
         }
 
+        // 還原的是整份，搜尋字留著只會讓人以為少了幾筆。
+        _searchBox.Clear();
         _list.SelectedIndex = 0;
         UpdateEditorEnabled();
     }
@@ -974,13 +673,12 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
 
         // 停用與被遮住的也要交出去：停用是使用者的決定，不寫下來下一次載入又會回來；
         // 被遮住是計算結果，漏掉它等於在檔案裡把它刪掉。
-        var entries = _drafts.Select(draft => draft.ToEntry()).ToArray();
+        var entries = Snapshot();
         var invalid = SqlSnippetValidation.FindInvalid(entries, out var error);
 
         if (invalid >= 0)
         {
-            _list.SelectedItem = _drafts[invalid];
-            _shortcutBox.Focus();
+            Reveal(_drafts[invalid]);
             _statusText.Text = SnippetWindowText.CaptionError(_drafts[invalid].Caption, error);
             return;
         }
@@ -993,8 +691,38 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
 
         SqlAssistDiagnostics.WriteAlways(
             $"Snippet 已更新，共 {SqlSnippetStore.Current.Count} 筆生效");
+        // 已經寫進檔案了，關窗時不再問要不要捨棄。
+        Closing -= OnClosing;
         DialogResult = true;
         Close();
+    }
+
+    private SqlSnippetConfigurationEntry[] Snapshot() => _drafts.Select(draft => draft.ToEntry()).ToArray();
+
+    /// <summary>取消、Esc 與標題列的 X 都走到這裡：有還沒儲存的變更就先問。</summary>
+    private void OnClosing(object? sender, CancelEventArgs eventArgs)
+    {
+        PullFromEditor(Selected);
+
+        if (_isReadOnly || SqlSnippetMerger.AreEquivalent(_initial, Snapshot()))
+        {
+            return;
+        }
+
+        SqlUserAction.Run(
+            "確認捨棄片段變更",
+            () => eventArgs.Cancel = !SqlAssistConfirmationWindow.Confirm(
+                this,
+                SnippetWindowText.DiscardTitle,
+                SnippetWindowText.DiscardMessage,
+                SnippetWindowText.DiscardDetail,
+                SnippetWindowText.DiscardTitle),
+            message =>
+            {
+                // 問不出來就先不關：關掉等於替使用者選了捨棄。
+                eventArgs.Cancel = true;
+                _statusText.Text = message;
+            });
     }
 
     private string NextShortcut(string? baseName = null) => SqlSnippetValidation.NextShortcut(

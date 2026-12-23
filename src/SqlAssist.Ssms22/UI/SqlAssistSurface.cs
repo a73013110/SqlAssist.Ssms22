@@ -28,11 +28,18 @@ internal static class SqlAssistSurface
         TextOptions.SetTextFormattingMode(surface, TextFormattingMode.Ideal);
     }
 
-    /// <param name="findTarget">Ctrl+F 要把焦點放到哪個搜尋框；目前的頁面沒有搜尋框時回 null，按鍵照常往下傳。</param>
+    /// <inheritdoc cref="FocusOnFind"/>
     public static void ApplyToolWindow(Control surface, [Localizable(false)] string operation, Func<UIElement?> findTarget)
     {
         Apply(surface);
         surface.MinWidth = MinToolWindowWidth;
+        FocusOnFind(surface, operation, findTarget);
+    }
+
+    /// <summary>Ctrl+F 把焦點放到搜尋框；工具窗與帶搜尋的對話框同一個按鍵。</summary>
+    /// <param name="findTarget">Ctrl+F 要把焦點放到哪個搜尋框；目前的頁面沒有搜尋框時回 null，按鍵照常往下傳。</param>
+    public static void FocusOnFind(Control surface, [Localizable(false)] string operation, Func<UIElement?> findTarget)
+    {
         surface.PreviewKeyDown += (_, e) => SqlAssistPlatformGuard.Run(operation, () =>
         {
             if (e.Key != Key.F || e.KeyboardDevice.Modifiers != ModifierKeys.Control || findTarget() is not { } target) return;

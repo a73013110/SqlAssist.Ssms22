@@ -35,7 +35,6 @@
   "KindFilterTip": "\"Single value\" needs at least two rows, and NULL counts as a value. Only the current result is checked.",
   "KindFilterName": "Column state filter",
   "SearchName": "Filter by column name or type",
-  "Filter": "Filter",
   "SearchTip": "Type a column name or data type; clear it to show all.",
   "ColumnCount": "Columns: {shown:N0} / {total:N0}",
   "ProfileGridName": "Column statistics; select a header to sort",

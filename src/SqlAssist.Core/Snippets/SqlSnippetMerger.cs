@@ -218,6 +218,30 @@ public static class SqlSnippetMerger
         return new SqlSnippetDocument(SqlSnippetLibrary.CurrentVersion, records);
     }
 
+    /// <summary>兩份清單存出來會不會是同一份檔案：順序、停用與每一筆的內容都相同。</summary>
+    /// <remarks>「被遮住」不算：那是當下的計算結果，不寫進檔案。</remarks>
+    public static bool AreEquivalent(
+        IReadOnlyList<SqlSnippetConfigurationEntry> left,
+        IReadOnlyList<SqlSnippetConfigurationEntry> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Count; index++)
+        {
+            if (left[index].IsDisabled != right[index].IsDisabled ||
+                !string.Equals(left[index].Snippet.Id, right[index].Snippet.Id, StringComparison.OrdinalIgnoreCase) ||
+                !AreEquivalent(left[index].Snippet, right[index].Snippet))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public static bool AreEquivalent(SqlSnippet left, SqlSnippet right)
     {
         return string.Equals(left.Shortcut, right.Shortcut, StringComparison.Ordinal) &&
