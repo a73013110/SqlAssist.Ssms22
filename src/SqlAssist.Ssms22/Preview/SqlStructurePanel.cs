@@ -512,7 +512,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// </remarks>
     public void ClearSearch() => ResetSearch(keepFocus: false);
 
-    public void FocusSearch() => _search.Focus();
+    /// <summary>搜尋框；Ctrl+F 與打開工具視窗時焦點落在這裡。</summary>
+    public UIElement SearchInput => _search;
 
     /// <summary>頁尾那一句；宿主的操作結果（例如重設尺寸）也寫在這裡，不另開一條訊息。</summary>
     public void ShowStatus(string text) => _status.Text = text;
@@ -1227,16 +1228,16 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     private void TrackContextMenu(ContextMenu menu)
     {
         _contextMenus.Add(menu);
-        menu.Opened += (_, _) =>
+        menu.Opened += (_, _) => SqlAssistPlatformGuard.Run("打開結構預覽的右鍵選單", () =>
         {
             _openContextMenuCount++;
             InteractionFocusGained?.Invoke(this, EventArgs.Empty);
-        };
-        menu.Closed += (_, _) =>
+        });
+        menu.Closed += (_, _) => SqlAssistPlatformGuard.Run("收起結構預覽的右鍵選單", () =>
         {
             _openContextMenuCount = Math.Max(0, _openContextMenuCount - 1);
             InteractionFocusLost?.Invoke(this, EventArgs.Empty);
-        };
+        });
     }
 
     /// <summary>目前分頁有沒有選取的內容；決定 Ctrl+C 該不該由預覽接手。</summary>
