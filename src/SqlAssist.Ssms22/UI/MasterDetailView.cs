@@ -6,11 +6,6 @@ using System.Windows.Input;
 
 namespace SqlAssist.Ssms22.UI;
 
-/// <summary>停駐工具窗的主從區；轉向、收合與兩個方向的拖曳比例都在這裡，不建立第二個預覽視窗。</summary>
-/// <remarks>
-/// 工具窗停在右側時窄、停在下方時寬；寬版面下上下分割會讓清單只剩幾列高，旁邊卻空著一半，
-/// 所以寬到門檻就轉成左右。轉向在 <see cref="MeasureOverride"/> 決定，等到排版才換會閃一次舊版面。
-/// </remarks>
 /// <summary>明細那一塊叫什麼：抬頭上的字、展開收合的朗讀名稱與提示，以及摘要列的朗讀名稱。</summary>
 /// <remarks>
 /// SQL Search 與 SQL Memory 的明細是 SQL 預覽；資料字典的明細是一張表的資料行。抬頭寫死「預覽」的話，
@@ -25,6 +20,11 @@ internal sealed record MasterDetailLabels(
         ChromeText.CollapsePreview, ChromeText.CollapsePreviewToolTip, ChromeText.PreviewStrip);
 }
 
+/// <summary>停駐工具窗的主從區；轉向、收合與兩個方向的拖曳比例都在這裡，不建立第二個預覽視窗。</summary>
+/// <remarks>
+/// 工具窗停在右側時窄、停在下方時寬；寬版面下上下分割會讓清單只剩幾列高，旁邊卻空著一半，
+/// 所以寬到門檻就轉成左右。轉向在 <see cref="MasterDetailView.MeasureOverride"/> 決定，等到排版才換會閃一次舊版面。
+/// </remarks>
 internal sealed class MasterDetailView : Grid
 {
     /// <summary>轉成左右分割的預設門檻；兩塊各 <see cref="MinPaneWidth"/> 加上分隔線與外距。</summary>

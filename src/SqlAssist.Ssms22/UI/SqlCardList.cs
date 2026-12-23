@@ -37,7 +37,7 @@ internal abstract class SqlCardListBase<TAction> : ListBox where TAction : struc
     /// 滑鼠點擊時讀修飾鍵的來源。
     /// </summary>
     /// <remarks>
-    /// 按鍵事件讀 <see cref="KeyEventArgs.KeyboardDevice"/>，滑鼠事件沒有這一份，只能問鍵盤；
+    /// 按鍵事件讀 <see cref="KeyboardEventArgs.KeyboardDevice"/>，滑鼠事件沒有這一份，只能問鍵盤；
     /// 測試換掉它，Shift／Ctrl+點擊才不受實體鍵盤的狀態左右。
     /// </remarks>
     internal Func<ModifierKeys> ModifierSource { get; set; } = () => Keyboard.Modifiers;

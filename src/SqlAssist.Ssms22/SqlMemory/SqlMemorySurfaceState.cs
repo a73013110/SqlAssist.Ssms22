@@ -1,5 +1,4 @@
 using System;
-using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.UI;
 using SqlAssist.Core.Lists;
 

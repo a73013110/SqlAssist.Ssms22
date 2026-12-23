@@ -4,7 +4,6 @@ using Microsoft.VisualStudio.Language.Intellisense.AsyncCompletion;
 using Microsoft.VisualStudio.Language.Intellisense.AsyncCompletion.Data;
 using Microsoft.VisualStudio.Text.Editor;
 using SqlAssist.Core.Completion;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Settings;
 

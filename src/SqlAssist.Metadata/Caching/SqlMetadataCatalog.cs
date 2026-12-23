@@ -5,7 +5,6 @@ using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using SqlAssist.Core.Completion;
-using SqlAssist.Core.Diagnostics;
 using SqlAssist.Core.Keywords;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Metadata.Formatting;

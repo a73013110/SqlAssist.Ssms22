@@ -35,13 +35,13 @@ internal sealed class SqlFavoriteRevisionCommands
         row is not null && SqlMemoryHost.Runtime.IsAvailable && !row.ContentMissing &&
         (action != SqlFavoriteRevisionAction.Revert || row.CanRevert);
 
-    /// <param name="favorite">回溯時的 CAS 基準；必須是開窗後最後一次讀到的收藏。</param>
-    /// <param name="retainedLimit">每個收藏保留的版本數；確認框據此說明回溯可能讓最舊的版本被回收。</param>
-    /// <param name="loadedSql">呼叫端已經讀好的此版本全文；null 時按需讀取。</param>
     // 只有傳進未定義的列舉值才會走到，給維護者看的，不翻。
     [Localizable(false)]
     private const string UnknownAction = "這個版本操作不經過儲存。";
 
+    /// <param name="favorite">回溯時的 CAS 基準；必須是開窗後最後一次讀到的收藏。</param>
+    /// <param name="retainedLimit">每個收藏保留的版本數；確認框據此說明回溯可能讓最舊的版本被回收。</param>
+    /// <param name="loadedSql">呼叫端已經讀好的此版本全文；null 時按需讀取。</param>
     public async Task RunAsync(SqlFavoriteRevisionAction action, SqlFavoriteRevisionRow row, SqlFavoriteItem favorite,
         int retainedLimit, DependencyObject source, Action<string> report, CancellationToken token, string? loadedSql = null)
     {

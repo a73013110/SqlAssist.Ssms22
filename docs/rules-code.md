@@ -28,6 +28,9 @@
 
 - `TreatWarningsAsErrors` 與 Nullable 必須維持啟用。SSMS 更新換掉參考組件的註解時，
   先照新契約改寫，`!` 與 `#pragma` 是最後手段且要寫明理由，見[開發](development.md)。
+- 失效的註解參照（`cref`、`param`）、多餘的 `using` 與沒人用的私有成員都是建置錯誤，規則在根目錄的
+  `Directory.Build.props` 與 `.editorconfig`。`dotnet format` 不跑文字產生器，會誤刪它仍需要的
+  `using`；照建置錯誤列的位置改。
 - 測試使用 Microsoft.Testing.Platform；執行 `tools/Run-CoreTests.ps1` 或在 repo 內
   `dotnet test --solution <方案>`／`--project <專案>`，不得加回 VSTest 轉接層。位置引數會被
   轉給各測試程式，路徑不被接受時每個專案都跑零項、結束代碼 5。

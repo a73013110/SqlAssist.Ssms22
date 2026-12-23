@@ -2,7 +2,6 @@ using System;
 using System.ComponentModel;
 using System.Data;
 using SqlAssist.Metadata.Querying;
-using SqlAssist.Ssms22;
 
 namespace SqlAssist.Ssms22.Connections;
 

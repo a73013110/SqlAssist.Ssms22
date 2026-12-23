@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Shell;
 using SqlAssist.Core.Notifications;
-using SqlAssist.Core.Settings;
 using SqlAssist.Core.Updates;
 using SqlAssist.Ssms22.Settings;
 

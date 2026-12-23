@@ -382,7 +382,7 @@ WHERE ep.class = 1
     /// 第四層：單一資料表的索引。
     /// </summary>
     /// <remarks>
-    /// 一個索引有幾個欄位就有幾列，合併交給 <see cref="SqlIndexInfo.FromRows"/>。
+    /// 一個索引有幾個欄位就有幾列，合併交給 <see cref="Model.SqlIndexInfo"/>。
     /// <c>type = 0</c> 是堆積，沒有索引名稱也沒有意義，直接排除。
     /// 排序把索引鍵欄位排在 INCLUDE 欄位前面：INCLUDE 欄位的 key_ordinal 是 0，
     /// 只依 key_ordinal 排會讓它們跑到最前面。
@@ -553,7 +553,7 @@ ORDER BY tr.name;";
     /// 拿到的會是一個看起來完全正常、卻不是它所在的結構描述。
     ///
     /// 第五欄是<b>子物件自己</b>的型別代碼：四種條件約束共用一個
-    /// <see cref="SqlObjectKind.Constraint"/>，而它們在物件總管上是四個不同的資料夾。
+    /// <see cref="Model.SqlObjectKind.Constraint"/>，而它們在物件總管上是四個不同的資料夾。
     /// 第六欄只有 <c>DEFAULT</c> 答得出來——它掛在資料行底下，不在資料表底下，
     /// 少了這個名稱就指不到那個節點。<c>LEFT JOIN</c> 因此是必要的：
     /// 其餘種類在那兩張表上接不到列，欄位是 NULL，正好是要的結果。

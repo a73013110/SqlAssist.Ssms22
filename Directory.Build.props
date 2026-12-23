@@ -5,6 +5,18 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <!--
+      文件註解一起編譯：註解寫的是理由，而指到已經改名或刪掉的成員時沒有任何症狀，只有這樣會是建置失敗。
+      多餘的 using（IDE0005）也只在產生文件時才檢查得準。產出的 XML 沒有人讀，留在 obj 不進輸出與 VSIX。
+      關掉的幾條：沒寫註解（CS1591）、只寫需要說的參數（CS1573、CS1712）、
+      指向整組多載時取第一個（CS0419）都是這個專案刻意的寫法。
+    -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <CopyDocumentationFileToOutputDirectory>false</CopyDocumentationFileToOutputDirectory>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- net48 與 netstandard2.0 預設不開 .NET 分析器；要看的那幾條與理由在 .editorconfig。 -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS1712;CS0419</NoWarn>
+    <!--
       介面語言清單的唯一來源：第一個是撰寫用的來源語言，決定 .resjson 的鍵與佔位符；
       產生器依這個順序把每一句編成陣列，Core 的 SqlLanguage 也從這裡讀出語言表。
       新增一種語言：加在這裡、每個 .resjson 補一份，再給語言設定加一個列舉值。

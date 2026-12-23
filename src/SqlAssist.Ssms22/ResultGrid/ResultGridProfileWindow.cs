@@ -8,7 +8,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Tabular;

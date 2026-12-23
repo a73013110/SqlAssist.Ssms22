@@ -1,6 +1,5 @@
 using System;
 using System.Data.SqlTypes;
-using System.Globalization;
 using System.Text;
 
 namespace SqlAssist.Metadata.ResultGrid;

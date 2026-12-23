@@ -42,13 +42,13 @@ internal sealed class SqlMemoryItemCommands
     public static bool CanRun(SqlMemoryRowAction action, SqlMemoryRow? row) =>
         row is not null && SqlMemoryHost.Runtime.IsAvailable && SqlMemoryRowCommand.For(action).AppliesTo(row.IsFavorite);
 
-    /// <param name="source">決定確認框與對話框的擁有者視窗。</param>
-    /// <param name="token">呼叫端的頁面生命週期；切頁或停用時取消，晚到的結果不再回報。</param>
-    /// <param name="loadedSql">呼叫端已經讀好的全文（Preview）；null 時按需讀取。</param>
     // 只有傳進未定義的列舉值才會走到，給維護者看的，不翻。
     [Localizable(false)]
     private const string UnknownAction = "沒有這個列操作。";
 
+    /// <param name="source">決定確認框與對話框的擁有者視窗。</param>
+    /// <param name="token">呼叫端的頁面生命週期；切頁或停用時取消，晚到的結果不再回報。</param>
+    /// <param name="loadedSql">呼叫端已經讀好的全文（Preview）；null 時按需讀取。</param>
     public async Task RunAsync(SqlMemoryRowAction action, SqlMemoryRow row, DependencyObject source, CancellationToken token,
         string? loadedSql = null)
     {

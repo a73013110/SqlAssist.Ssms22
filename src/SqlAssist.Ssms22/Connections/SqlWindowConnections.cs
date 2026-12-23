@@ -7,7 +7,6 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 using SqlAssist.Core.Connections;
-using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.Completion;
 using SqlAssist.Ssms22.Editor;
 

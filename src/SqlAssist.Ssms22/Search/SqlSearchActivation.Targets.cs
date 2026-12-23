@@ -49,7 +49,7 @@ internal static partial class SqlSearchActivation
     /// 按 F5。所以那一種改開未連線的視窗，由 SSMS 在第一次執行時要求連線。沒有查詢視窗時
     /// 同樣是未連線：沒有連線可以沿用，而不是做不到。
     ///
-    /// 比對走 <see cref="SqlSearchCatalogs.IsSameServer(string?, string?)"/>，與執行當下
+    /// 比對走 <see cref="SqlCatalogSelection.IsSameServer(string?, string?)"/>，與執行當下
     /// （<c>SharesActiveEditorServer</c>）同一份規則；兩邊各比一次的症狀是列上說會開未連線的
     /// 視窗，開出來的卻連著查詢視窗那一台。
     /// </remarks>

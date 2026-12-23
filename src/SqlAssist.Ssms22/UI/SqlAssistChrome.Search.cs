@@ -6,7 +6,6 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using SqlAssist.Core.Search;
 
 namespace SqlAssist.Ssms22.UI;
 

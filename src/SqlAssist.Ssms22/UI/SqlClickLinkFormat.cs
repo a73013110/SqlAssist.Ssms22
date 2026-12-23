@@ -1,5 +1,4 @@
 using System.ComponentModel.Composition;
-using System.Windows;
 using Microsoft.VisualStudio.Text.Classification;
 using Microsoft.VisualStudio.Utilities;
 

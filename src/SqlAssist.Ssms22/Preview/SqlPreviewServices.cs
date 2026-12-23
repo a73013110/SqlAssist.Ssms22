@@ -1,4 +1,3 @@
-using System;
 using System.ComponentModel.Composition;
 using System.Threading;
 using Microsoft.VisualStudio.ComponentModelHost;
@@ -6,7 +5,6 @@ using Microsoft.VisualStudio.Language.Intellisense;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Text.Classification;
 using Microsoft.VisualStudio.Text.Editor;
-using SqlAssist.Ssms22;
 
 namespace SqlAssist.Ssms22.Preview;
 

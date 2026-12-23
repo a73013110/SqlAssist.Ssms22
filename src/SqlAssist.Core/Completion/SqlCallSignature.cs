@@ -119,6 +119,10 @@ public static class SqlCallSignature
     /// 要從游標往回找左括號，非掃過前面不可，而這裡的起點已經知道了。
     /// 幾千行的指令碼裡每按一鍵重掃一次（連取出整份文字都算）的代價，
     /// 正是打字時看得出來的那種延遲。
+    ///
+    /// 引數裡的呼叫（<c>dbo.dtoc(GETDATE(|))</c>）歸內層那一份：游標在那裡時外層的
+    /// 提示還開著，就是兩份簽章疊在一起，而使用者正在填的是內層的引數。
+    /// 分組括號與子查詢（<c>dbo.f((1 + |</c>）不是呼叫，外層照樣留著。
     /// </remarks>
     /// <param name="argumentList">
     /// 左括號（含）到游標（不含）之間的原文。起點通常來自一個 <c>ITrackingPoint</c>，
@@ -128,11 +132,6 @@ public static class SqlCallSignature
     /// 引數序號，0 起算；游標已經不在這一組括號裡（括號被刪掉、或已經收在游標之前），
     /// 或走進了引數裡的另一個呼叫時為 null，呼叫端據此把提示收掉。
     /// </returns>
-    /// <remarks>
-    /// 引數裡的呼叫（<c>dbo.dtoc(GETDATE(|))</c>）歸內層那一份：游標在那裡時外層的
-    /// 提示還開著，就是兩份簽章疊在一起，而使用者正在填的是內層的引數。
-    /// 分組括號與子查詢（<c>dbo.f((1 + |</c>）不是呼叫，外層照樣留著。
-    /// </remarks>
     public static int? TrackArgument(string argumentList)
     {
         if (argumentList is null)

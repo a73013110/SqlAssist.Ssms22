@@ -687,7 +687,7 @@ internal static partial class SqlAssistChrome
     /// 資料格的共同底：不畫格線、交替底色分列、欄位標題只有下緣一條細線。
     /// </summary>
     /// <remarks>
-    /// 交替底色只能走資料格自己的這兩個屬性。<see cref="DataGridRow.Background"/> 是
+    /// 交替底色只能走資料格自己的這兩個屬性。<see cref="Control.Background"/> 是
     /// 「轉移屬性」，資料格會把自己的值蓋到每一列上，優先權高過任何樣式與觸發程序——
     /// 試著用觸發程序畫交替列，結果是每一列都沒有底色。
     ///

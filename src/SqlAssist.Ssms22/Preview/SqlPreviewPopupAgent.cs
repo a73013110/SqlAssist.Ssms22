@@ -9,7 +9,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Editor;
-using Microsoft.VisualStudio.Text.Formatting;
 using SqlAssist.Core.Preview;
 using SqlAssist.Core.Settings;
 using SqlAssist.Ssms22.Settings;
@@ -962,14 +961,14 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
             Math.Max(1, Math.Abs(bottomRight.Y - topLeft.Y)));
     }
 
-    private IReadOnlyList<PreviewRectangle> GetObstacleBounds(Geometry geometry)
+    private static IReadOnlyList<PreviewRectangle> GetObstacleBounds(Geometry geometry)
     {
         var result = new List<PreviewRectangle>();
         CollectObstacleBounds(geometry, result);
         return result;
     }
 
-    private void CollectObstacleBounds(Geometry geometry, ICollection<PreviewRectangle> result)
+    private static void CollectObstacleBounds(Geometry geometry, ICollection<PreviewRectangle> result)
     {
         if (geometry is GeometryGroup group)
         {

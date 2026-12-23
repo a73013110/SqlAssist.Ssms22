@@ -488,18 +488,6 @@ public static class SqlCompletionContextAnalyzer
         return resolver.Resolve(table);
     }
 
-    /// <summary>
-    /// 游標停在一個小老鼠開頭的詞元上。
-    /// </summary>
-    /// <remarks>
-    /// 兩個小老鼠開頭的是系統的全域變數：那是一份封閉的清單，使用者打出
-    /// <c>@@</c> 的當下就已經說完他要什麼了。
-    ///
-    /// 一個小老鼠開頭的是變數或參數，那要分兩種：他正在<b>宣告</b>一個新名字時
-    /// 清單裡沒有一項會是對的，而彈出來的唯一效果是他順手按下 Enter，剛打的
-    /// <c>@pub</c> 被換掉——那要按復原才救得回來；他正在<b>引用</b>時要的正是
-    /// 上面幾行宣告過的名稱，與 CTE、暫存資料表完全同格。
-    /// </remarks>
     /// <summary>限定字的別名，加上 ORDER BY 引用得到的選取清單別名。</summary>
     private static IReadOnlyList<SqlSuggestion> AliasesOf(
         SqlStatementScope scope,
@@ -535,6 +523,18 @@ public static class SqlCompletionContextAnalyzer
         return !SqlScriptVariableSuggestions.IsDeclarationSlot(tokens, index);
     }
 
+    /// <summary>
+    /// 游標停在一個小老鼠開頭的詞元上。
+    /// </summary>
+    /// <remarks>
+    /// 兩個小老鼠開頭的是系統的全域變數：那是一份封閉的清單，使用者打出
+    /// <c>@@</c> 的當下就已經說完他要什麼了。
+    ///
+    /// 一個小老鼠開頭的是變數或參數，那要分兩種：他正在<b>宣告</b>一個新名字時
+    /// 清單裡沒有一項會是對的，而彈出來的唯一效果是他順手按下 Enter，剛打的
+    /// <c>@pub</c> 被換掉——那要按復原才救得回來；他正在<b>引用</b>時要的正是
+    /// 上面幾行宣告過的名稱，與 CTE、暫存資料表完全同格。
+    /// </remarks>
     private static SqlCompletionContext AnalyzeVariable(string textBeforeCaret, int tokenStart, string prefix)
     {
         if (prefix.Length >= 2 && prefix[1] == '@')

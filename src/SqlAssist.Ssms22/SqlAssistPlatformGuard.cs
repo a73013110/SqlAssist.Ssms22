@@ -2,7 +2,6 @@ using System;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
-using SqlAssist.Core.Diagnostics;
 using SqlAssist.Core.Notifications;
 
 namespace SqlAssist.Ssms22;

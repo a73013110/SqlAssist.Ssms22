@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Media;
 using System.Windows.Shapes;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
@@ -378,7 +377,7 @@ internal sealed class SqlMemoryUsageView : DockPanel
         panel.Children.Add(row);
     }
 
-    private TextBlock Text(double size, FontWeight weight, ThemeBrush brush, string text = "", bool wrap = false) =>
+    private static TextBlock Text(double size, FontWeight weight, ThemeBrush brush, string text = "", bool wrap = false) =>
         new TextBlock
         {
             Text = text, FontFamily = SqlAssistChrome.InterfaceFont, FontSize = size, FontWeight = weight,

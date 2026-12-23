@@ -11,7 +11,6 @@ using SqlAssist.Core.Notifications;
 using SqlAssist.Ssms22.Commands;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Dictionary;
-using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Notifications;
 using SqlAssist.Ssms22.Preview;
 using SqlAssist.Ssms22.Search;

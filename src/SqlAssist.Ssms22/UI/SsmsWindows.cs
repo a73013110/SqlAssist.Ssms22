@@ -84,7 +84,7 @@ internal static class SsmsWindows
     /// <paramref name="source"/> 所在的 WPF 視窗；編輯器、編輯器上的 Popup 都找得到，取不到時為 null。
     /// </summary>
     /// <remarks>
-    /// 這是找「元素在哪個視窗」的唯一入口，<see cref="Window.GetWindow"/> 由 BannedSymbols.txt 擋在編譯期。
+    /// 這是找「元素在哪個視窗」的唯一入口，<c>Window.GetWindow</c> 由 BannedSymbols.txt 擋在編譯期。
     /// 它只走 WPF 祖先樹，跨不過 HWND 邊界：編輯器裝在 HwndHost 裡、Popup 是自己的頂層 HWND，
     /// 兩者都拿到 null——預覽點下去不帶回前景、視窗移動不重新定位，都是這個 null 安靜吞掉的。
     /// 所以先試祖先樹，不行就從來源的 HWND 走到頂層，對不上 <see cref="Application.Windows"/>

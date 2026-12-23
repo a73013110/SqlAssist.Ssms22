@@ -1,6 +1,5 @@
 using System.Linq;
 using SqlAssist.Core.Completion;
-using SqlAssist.Core.Parsing;
 using Xunit;
 
 namespace SqlAssist.Core.Tests.Parsing;

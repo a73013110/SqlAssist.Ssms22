@@ -1,4 +1,3 @@
-using System;
 using System.ComponentModel;
 using SqlAssist.Core.Localization;
 using SqlAssist.Metadata.Dictionary;

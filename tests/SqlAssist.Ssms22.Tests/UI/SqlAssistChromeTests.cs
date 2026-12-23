@@ -257,13 +257,6 @@ public sealed class SqlAssistChromeTests
     }
 
     /// <summary>
-    /// 去彈跳只有一張表，而且相對關係固定。
-    /// </summary>
-    /// <remarks>
-    /// 打字驅動的搜尋最短，選取驅動的預覽次之，每一次都要查一輪的估算與比對 SQL 全文的
-    /// Memory 搜尋最寬。散在四個檔時沒有人比得出這個順序，改壞了也看不出來。
-    /// </remarks>
-    /// <summary>
     /// 下拉的箭頭是一個<b>狀態</b>：收合朝右、展開朝下，而且轉過去而不是跳過去。
     /// </summary>
     /// <remarks>
@@ -502,6 +495,13 @@ public sealed class SqlAssistChromeTests
         });
     }
 
+    /// <summary>
+    /// 去彈跳只有一張表，而且相對關係固定。
+    /// </summary>
+    /// <remarks>
+    /// 打字驅動的搜尋最短，選取驅動的預覽次之，每一次都要查一輪的估算與比對 SQL 全文的
+    /// Memory 搜尋最寬。散在四個檔時沒有人比得出這個順序，改壞了也看不出來。
+    /// </remarks>
     [Fact]
     public void 去彈跳常數維持由短到長的順序()
     {

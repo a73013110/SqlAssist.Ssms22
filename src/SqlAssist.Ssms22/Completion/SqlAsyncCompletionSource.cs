@@ -18,7 +18,6 @@ using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Settings;
 using SqlAssist.Core.Snippets;
 using SqlAssist.Metadata.Model;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Preview;
 using SqlAssist.Ssms22.QuickInfo;

@@ -164,7 +164,6 @@ public sealed class SqlForeignKeyInfo
         return $"{source} → {ReferencedQualifiedName}.{target}";
     }
 
-    /// <summary>參考動作的簡短描述；兩者都是 NO_ACTION 時回傳空字串。</summary>
     /// <summary>刪除時有明確動作（不是 <c>NO_ACTION</c>）。</summary>
     /// <remarks>
     /// 判斷只有這一份：指令碼那一端與清單顯示各自比對字面值的話，
@@ -174,6 +173,7 @@ public sealed class SqlForeignKeyInfo
 
     public bool HasUpdateAction => !IsNoAction(UpdateAction);
 
+    /// <summary>參考動作的簡短描述；兩者都是 NO_ACTION 時回傳空字串。</summary>
     public string DescribeActions()
     {
         var builder = new StringBuilder();

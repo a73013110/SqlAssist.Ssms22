@@ -1,4 +1,3 @@
-using System;
 using SqlAssist.Core.Keywords;
 
 namespace SqlAssist.Metadata.ResultGrid;

@@ -168,7 +168,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     public string Render(SqlObjectStructure structure, SqlScriptContext context) =>
         Render(new[] { structure ?? throw new ArgumentNullException(nameof(structure)) }, context);
 
-    private void AppendObject(List<Statement> statements, SqlObjectStructure structure, SqlScriptContext context)
+    private static void AppendObject(List<Statement> statements, SqlObjectStructure structure, SqlScriptContext context)
     {
         // 資料不齊時整段換成註解，不輸出半份可以執行的東西：少了資料行的
         // CREATE TABLE 只剩一對空括號，卻仍然貼得上去。判斷與說明只有模型那一份。
@@ -208,7 +208,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         AppendTable(statements, structure, context);
     }
 
-    private void AppendTable(List<Statement> statements, SqlObjectStructure structure, SqlScriptContext context)
+    private static void AppendTable(List<Statement> statements, SqlObjectStructure structure, SqlScriptContext context)
     {
         var options = context.Options;
         var name = QualifiedName(structure.Object, options);
@@ -602,7 +602,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
 
     private static string OnOff(bool value) => value ? "ON" : "OFF";
 
-    private string BuildCreateTable(SqlObjectStructure structure, SqlScriptContext context, string name)
+    private static string BuildCreateTable(SqlObjectStructure structure, SqlScriptContext context, string name)
     {
         var options = context.Options;
         var builder = new StringBuilder(EstimateCapacity(structure));
@@ -755,7 +755,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     /// 其餘索引整組寫不進去，數量寫在結尾的註解裡——否則這份文字看起來就像
     /// 那個型別只有主索引鍵。
     /// </remarks>
-    private string BuildCreateType(SqlObjectStructure structure, SqlScriptContext context)
+    private static string BuildCreateType(SqlObjectStructure structure, SqlScriptContext context)
     {
         var options = context.Options;
         var builder = new StringBuilder(EstimateCapacity(structure));

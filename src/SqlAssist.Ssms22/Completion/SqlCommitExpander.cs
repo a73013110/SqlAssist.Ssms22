@@ -8,7 +8,6 @@ using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Settings;
 using SqlAssist.Metadata.Model;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Editor;
 

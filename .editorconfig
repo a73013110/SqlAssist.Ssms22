@@ -6,6 +6,27 @@ charset = utf-8
 end_of_line = lf
 insert_final_newline = true
 
+# 沒有人用的程式碼在編譯期擋下：多餘的 using、沒人呼叫的私有成員、只寫不讀的欄位，
+# 以及非公開方法上沒讀的參數。介面與委派規定的簽章不受影響，分析器認得。
+[*.cs]
+dotnet_code_quality_unused_parameters = non_public
+dotnet_diagnostic.IDE0005.severity = warning
+dotnet_diagnostic.IDE0051.severity = warning
+dotnet_diagnostic.IDE0052.severity = warning
+dotnet_diagnostic.IDE0060.severity = warning
+
+# 沒碰執行個體的私有與內部方法標成 static，讀的人不必再確認它有沒有動到狀態；
+# 其餘是同一個答案有更便宜寫法的那幾條。公開方法不管：那是 API 形狀，不是實作細節。
+[src/**.cs]
+dotnet_code_quality.CA1822.api_surface = private, internal
+dotnet_diagnostic.CA1822.severity = warning
+dotnet_diagnostic.CA1825.severity = warning
+dotnet_diagnostic.CA1827.severity = warning
+dotnet_diagnostic.CA1829.severity = warning
+dotnet_diagnostic.CA1854.severity = warning
+dotnet_diagnostic.CA1860.severity = warning
+dotnet_diagnostic.CA2016.severity = warning
+
 # Visual Studio 只在看到 BOM 時才把 .sln 當 UTF-8；缺 BOM 會讓中文的方案項目變成亂碼，
 # 而且 VS 會自己補回 BOM。這是唯一允許 BOM 的檔案類型。
 [*.sln]

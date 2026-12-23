@@ -742,12 +742,12 @@ internal sealed class SqlSearchBrowserModel
         return null;
     }
 
+    /// <summary>過濾按鈕的摘要只有一份寫法，見 <see cref="SqlFilterSummary"/>。</summary>
     /// <remarks>
     /// 一個就寫名字，多個就寫數量。三個名字串起來會把按鈕撐到吃掉搜尋框的空間，
     /// 而工具列上真正要一直看得見的是搜尋框與比對位置。完整名單在面板與 Tooltip 上。
     /// </remarks>
-    /// <param name="unit">數量後面的量詞；只剩一個數字時，使用者分不出那是幾種還是幾個。</param>
-    /// <summary>過濾按鈕的摘要只有一份寫法，見 <see cref="SqlFilterSummary"/>。</summary>
+    /// <param name="countText">帶量詞的數量；只剩一個數字時，使用者分不出那是幾種還是幾個。</param>
     private static string Summarize(int count, string allLabel, string? single, Func<int, string> countText) =>
         SqlFilterSummary.Of(count, allLabel, single, countText);
 

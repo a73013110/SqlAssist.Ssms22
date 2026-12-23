@@ -1,4 +1,3 @@
-using System;
 using SqlAssist.Core.Localization;
 using SqlAssist.Metadata.Formatting;
 

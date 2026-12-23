@@ -6,7 +6,7 @@ namespace SqlAssist.Core.Tests.Keywords;
 
 /// <summary>
 /// 多段範例接成一份文字給浮動預覽的範例分頁；只看資料就決定得了，因此獨立於
-/// <see cref="SqlAssist.Ssms22.Preview"/> 之外測試。
+/// <c>SqlAssist.Ssms22.Preview</c> 之外測試。
 /// </summary>
 public sealed class SqlBuiltInExampleTextTests
 {

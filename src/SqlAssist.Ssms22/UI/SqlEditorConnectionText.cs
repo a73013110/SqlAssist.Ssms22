@@ -1,5 +1,4 @@
 using SqlAssist.Core.Connections;
-using SqlAssist.Core.SqlMemory;
 
 namespace SqlAssist.Ssms22.UI;
 

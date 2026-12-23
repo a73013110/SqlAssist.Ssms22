@@ -22,7 +22,6 @@ using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Snippets;
 using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Settings;
 using SqlAssist.Ssms22.UI;

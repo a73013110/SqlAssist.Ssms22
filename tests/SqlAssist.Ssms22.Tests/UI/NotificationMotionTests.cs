@@ -7,7 +7,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SqlAssist.Core.Notifications;
-using SqlAssist.Core.Settings;
 using SqlAssist.Ssms22.Notifications;
 using SqlAssist.Ssms22.UI;
 using Xunit;

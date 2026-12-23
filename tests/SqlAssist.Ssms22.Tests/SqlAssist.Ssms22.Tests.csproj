@@ -9,6 +9,9 @@
     <Platforms>AnyCPU;x64</Platforms>
     <!-- 測試本身滿是中文斷言；字面中文只在產品專案裡檢查。 -->
     <SqlAssistTextCheckLiterals>false</SqlAssistTextCheckLiterals>
+    <!-- 連結進來的產品原始碼會提到沒有連結的型別，部分類別也只連結其中一半；
+         註解參照與沒人用的私有成員由產品專案那一次編譯負責。 -->
+    <NoWarn>$(NoWarn);CS1574;IDE0051</NoWarn>
   </PropertyGroup>
   <!-- 連結進來的產品原始碼會用到 Ssms22 的文字類別，產生器要看到同一批 .resjson。 -->
   <Import Project="..\..\tools\SqlAssist.TextGenerator\SqlAssist.Text.props" />

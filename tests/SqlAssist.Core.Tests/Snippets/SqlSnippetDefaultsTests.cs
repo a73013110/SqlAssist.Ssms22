@@ -449,16 +449,6 @@ public sealed class SqlSnippetDefaultsTests
         Assert.Equal("Lib_Reader", source.Table!.ObjectName);
     }
 
-    /// <summary>展開文字中某一格<b>起點</b>那個位置的全文分析結果。</summary>
-    private static SqlCompletionContext AnalyzeInField(string shortcut, string fieldId)
-    {
-        var expansion = Snippet(shortcut).Expansion;
-        var field = expansion.Fields.Single(
-            item => string.Equals(item.Placeholder.Id, fieldId, StringComparison.Ordinal));
-
-        return SqlCompletionContextAnalyzer.Analyze(expansion.Text, field.Offset);
-    }
-
     /// <summary>展開文字中某一格<b>起點之前</b>那一段的分析結果。</summary>
     private static SqlCompletionContext AnalyzeBeforeField(string shortcut, string fieldId)
     {

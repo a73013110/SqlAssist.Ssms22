@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Statements;
 using Xunit;

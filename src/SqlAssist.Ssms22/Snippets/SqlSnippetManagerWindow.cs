@@ -8,13 +8,11 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
 using SqlAssist.Core.Keywords;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Snippets;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.Snippets;
@@ -544,7 +542,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
     /// 欄位標題只有下緣一條細線。一百多列的欄位表需要安靜，
     /// 三、四列的佔位符表更沒有理由吵。
     /// </remarks>
-    private DataGrid CreatePlaceholderGrid()
+    private static DataGrid CreatePlaceholderGrid()
     {
         var grid = SqlAssistChrome.CreateDataGrid(Metrics, transparent: true);
         grid.MinHeight = 110;

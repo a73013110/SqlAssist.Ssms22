@@ -1,7 +1,5 @@
-using System;
 using System.Runtime.InteropServices;
 using System.Windows;
-using SqlAssist.Ssms22;
 
 namespace SqlAssist.Ssms22.Preview;
 

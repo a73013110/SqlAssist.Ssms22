@@ -9,7 +9,6 @@ using Microsoft.VisualStudio.Text;
 using SqlAssist.Core.Completion;
 using SqlAssist.Core.Matching;
 using SqlAssist.Core.Notifications;
-using SqlAssist.Ssms22;
 
 namespace SqlAssist.Ssms22.Completion;
 

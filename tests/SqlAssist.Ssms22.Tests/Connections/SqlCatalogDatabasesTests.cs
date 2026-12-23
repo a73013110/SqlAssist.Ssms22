@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Querying;

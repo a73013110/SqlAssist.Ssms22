@@ -458,7 +458,7 @@ internal sealed class SqlCatalogScopeBar : IDisposable
         return listed == 0 ? ConnectionText.NoAccessibleDatabases : "";
     }
 
-    private void Run(Action action) => SqlAssistPlatformGuard.Run("操作範圍列", action);
+    private static void Run(Action action) => SqlAssistPlatformGuard.Run("操作範圍列", action);
 
     private static void Start(Func<Task> action) => _ = SqlAssistPlatformGuard.RunAsync("操作範圍列", action);
 

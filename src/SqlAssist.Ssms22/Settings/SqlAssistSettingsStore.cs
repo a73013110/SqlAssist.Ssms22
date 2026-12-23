@@ -3,7 +3,6 @@ using Microsoft.Internal.VisualStudio.Shell.Interop;
 using Microsoft.VisualStudio.Utilities.UnifiedSettings;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Settings;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.Settings;

@@ -6,7 +6,6 @@ using System.IO;
 using Microsoft.VisualStudio.Shell;
 using SqlAssist.Core.Diagnostics;
 using SqlAssist.Ssms22.Editor;
-using SqlAssist.Ssms22.Preview;
 using SqlAssist.Ssms22.Settings;
 
 namespace SqlAssist.Ssms22.Commands;

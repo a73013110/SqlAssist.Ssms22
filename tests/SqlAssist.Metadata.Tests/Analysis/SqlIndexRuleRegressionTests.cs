@@ -1,4 +1,3 @@
-using System.Linq;
 using SqlAssist.Metadata.Analysis;
 using SqlAssist.Metadata.Model;
 using Xunit;

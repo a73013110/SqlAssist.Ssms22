@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using SqlAssist.Core.Completion;
 using SqlAssist.Core.Localization;

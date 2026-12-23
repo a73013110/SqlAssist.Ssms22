@@ -4,7 +4,6 @@ using System.ComponentModel;
 using Microsoft.SqlServer.Management.UI.VSIntegration;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Text.Editor;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.Editor;
 
 namespace SqlAssist.Ssms22.Connections;

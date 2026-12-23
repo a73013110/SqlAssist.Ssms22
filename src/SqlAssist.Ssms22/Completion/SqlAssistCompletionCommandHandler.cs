@@ -1,4 +1,3 @@
-using System;
 using System.ComponentModel.Composition;
 using Microsoft.VisualStudio.Commanding;
 using Microsoft.VisualStudio.Language.Intellisense;
@@ -7,16 +6,12 @@ using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Text.Editor;
 using Microsoft.VisualStudio.Text.Editor.Commanding.Commands;
 using Microsoft.VisualStudio.Utilities;
-using SqlAssist.Core.Completion;
 using SqlAssist.Core.Settings;
-using SqlAssist.Ssms22;
-using SqlAssist.Ssms22.Completion;
 using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Preview;
 using SqlAssist.Ssms22.Settings;
 using SqlAssist.Ssms22.Signatures;
 using SqlAssist.Ssms22.Snippets;
-using SqlAssist.Ssms22.Wildcards;
 
 namespace SqlAssist.Ssms22.Completion;
 

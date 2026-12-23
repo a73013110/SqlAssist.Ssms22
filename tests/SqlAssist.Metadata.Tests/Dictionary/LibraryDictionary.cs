@@ -34,5 +34,5 @@ internal static class LibraryDictionary
         });
 
     /// <summary>不看編輯，只看載入當時的說明。</summary>
-    public static string Loaded(SqlDescriptionTarget target, string original) => original;
+    public static string Loaded(SqlDescriptionTarget _, string original) => original;
 }

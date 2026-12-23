@@ -1,4 +1,3 @@
-using System;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;

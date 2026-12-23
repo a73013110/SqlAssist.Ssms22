@@ -6,7 +6,6 @@ using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Settings;
 using SqlAssist.Core.Statements;
 using SqlAssist.Metadata.Model;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.Editor;
 using System.ComponentModel;
 

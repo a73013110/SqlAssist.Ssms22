@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
-using SqlAssist.Core.Tabular;
 
 namespace SqlAssist.Metadata.Dictionary;
 
@@ -107,7 +106,7 @@ public sealed class SqlSchemaTable
 /// 一份要匯出的結構描述：選定的那幾張表、它們的資料行與說明，以及匯出的時間與來源。
 /// </summary>
 /// <remarks>
-/// 說明照<b>畫面上</b>的那一份（<paramref name="currentDescription"/>，含還沒套用的編輯）：使用者剛寫好一批說明，
+/// 說明照<b>畫面上</b>的那一份（含還沒套用的編輯）：使用者剛寫好一批說明，
 /// 匯出來要給人看的就是那一批；要與伺服器一致，先套用再匯出。兩種格式讀同一份，欄位與順序只在這裡決定一次。
 /// </remarks>
 public sealed class SqlSchemaDocument

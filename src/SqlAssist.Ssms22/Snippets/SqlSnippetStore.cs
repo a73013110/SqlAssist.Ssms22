@@ -6,7 +6,6 @@ using System.Threading;
 using SqlAssist.Core.Json;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Snippets;
-using SqlAssist.Ssms22;
 
 namespace SqlAssist.Ssms22.Snippets;
 

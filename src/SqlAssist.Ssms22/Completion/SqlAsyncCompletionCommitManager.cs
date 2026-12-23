@@ -10,7 +10,6 @@ using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Snippets;
 using SqlAssist.Core.Statements;
 using SqlAssist.Metadata.Model;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Settings;
 using SqlAssist.Ssms22.Signatures;

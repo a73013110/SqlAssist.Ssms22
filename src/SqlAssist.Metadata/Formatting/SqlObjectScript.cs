@@ -35,7 +35,7 @@ public readonly struct SqlObjectScriptText
 /// 游標要停在名稱之後，以及認不出來的種類要整段註解掉。
 ///
 /// 批次分隔、SET 選項與模組的 <c>CREATE</c> → <c>ALTER</c> 改寫都<b>不</b>在這裡：
-/// 那三件事在 <see cref="SqlScriptOptions"/> 上各有一個選項，而排版只有 renderer
+/// 那三件事在 <see cref="Core.Scripting.SqlScriptOptions"/> 上各有一個選項，而排版只有 renderer
 /// 一份。曾經在這一層另外加一組樣板，症狀是選項開著時同一份指令碼有兩行 SET
 /// 與兩個結尾的 GO。
 /// </remarks>

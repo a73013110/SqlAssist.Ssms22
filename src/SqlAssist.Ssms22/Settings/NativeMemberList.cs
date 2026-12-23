@@ -2,7 +2,6 @@ using System;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.TextManager.Interop;
-using SqlAssist.Ssms22;
 
 namespace SqlAssist.Ssms22.Settings;
 

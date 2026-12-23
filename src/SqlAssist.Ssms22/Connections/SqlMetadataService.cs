@@ -13,7 +13,6 @@ using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Completion;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Metadata.Querying;
-using SqlAssist.Ssms22;
 using SqlAssist.Ssms22.Settings;
 
 namespace SqlAssist.Ssms22.Connections;
@@ -151,7 +150,6 @@ internal sealed class SqlMetadataService : IDisposable
         Interlocked.Increment(ref _invalidationGeneration);
     }
 
-    /// <summary>記下 SSMS 給這個查詢視窗的識別。</summary>
     /// <summary>這個查詢視窗在 SSMS 眼裡的識別；還沒取得時為 null。</summary>
     /// <remarks>SQL Memory 用它向 <c>SqlWindowConnections</c> 換出伺服器與資料庫名稱。</remarks>
     public string? EditorMoniker
@@ -165,6 +163,7 @@ internal sealed class SqlMetadataService : IDisposable
         }
     }
 
+    /// <summary>記下 SSMS 給這個查詢視窗的識別。</summary>
     public void NoteEditorMoniker(string? editorMoniker)
     {
         lock (_syncRoot)
