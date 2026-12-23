@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using SqlAssist.Core.Parsing;
 
@@ -47,7 +48,7 @@ internal sealed class SqlStatementBoundaries
         operand = FindOperandIndex(tokens, caretPosition);
 
         analyzer = SqlKeywordPositionAnalyzer.ForScript(
-            operand == int.MaxValue ? tokens : WithOperand(tokens, operand, caretPosition),
+            operand == int.MaxValue ? tokens : new OperandTokens(tokens, operand, caretPosition),
             text);
     }
 
@@ -120,25 +121,33 @@ internal sealed class SqlStatementBoundaries
         return index;
     }
 
-    private static IReadOnlyList<SqlToken> WithOperand(IReadOnlyList<SqlToken> tokens, int operand, int caretPosition)
+    /// <summary>原本的詞元在 <c>operand</c> 那一格多一個零長度的名稱；不複製，每按一鍵都會走到這裡。</summary>
+    private sealed class OperandTokens : IReadOnlyList<SqlToken>
     {
-        var result = new List<SqlToken>(tokens.Count + 1);
+        private readonly IReadOnlyList<SqlToken> tokens;
+        private readonly int operand;
+        private readonly SqlToken inserted;
 
-        for (var index = 0; index < tokens.Count; index++)
+        public OperandTokens(IReadOnlyList<SqlToken> tokens, int operand, int caretPosition)
         {
-            if (index == operand)
+            this.tokens = tokens;
+            this.operand = operand;
+            inserted = new SqlToken(SqlTokenKind.Identifier, caretPosition, 0, string.Empty, string.Empty, isQuoted: false);
+        }
+
+        public int Count => tokens.Count + 1;
+
+        public SqlToken this[int index] =>
+            index == operand ? inserted : tokens[index > operand ? index - 1 : index];
+
+        public IEnumerator<SqlToken> GetEnumerator()
+        {
+            for (var index = 0; index < Count; index++)
             {
-                result.Add(new SqlToken(SqlTokenKind.Identifier, caretPosition, 0, string.Empty, string.Empty, isQuoted: false));
+                yield return this[index];
             }
-
-            result.Add(tokens[index]);
         }
 
-        if (operand >= tokens.Count)
-        {
-            result.Add(new SqlToken(SqlTokenKind.Identifier, caretPosition, 0, string.Empty, string.Empty, isQuoted: false));
-        }
-
-        return result;
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

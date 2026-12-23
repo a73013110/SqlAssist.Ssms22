@@ -17,6 +17,8 @@ namespace SqlAssist.Core.Parsing;
 /// </remarks>
 public static partial class SqlTokenizer
 {
+    private const int CharactersPerToken = 5;
+
     /// <summary>將整份文字切成詞法單元，略過空白與註解。</summary>
     public static IReadOnlyList<SqlToken> Tokenize(string sql)
     {
@@ -59,8 +61,16 @@ public static partial class SqlTokenizer
             throw new ArgumentOutOfRangeException(nameof(end));
         }
 
-        var tokens = new List<SqlToken>();
+        // 詞元平均五、六個字元（含空白）；一次配足，幾千行的指令碼才不會一路倍增搬家。
+        var tokens = new List<SqlToken>((end - start) / CharactersPerToken + 16);
+        Append(tokens, sql, start, end, includeComments);
+        return tokens;
+    }
+
+    private static void Append(List<SqlToken> tokens, string sql, int start, int end, bool includeComments)
+    {
         var index = start;
+        var words = new WordPool(sql);
 
         while (index < end)
         {
@@ -125,7 +135,7 @@ public static partial class SqlTokenizer
 
             if (current == '@')
             {
-                tokens.Add(ReadVariable(sql, index, end, out index));
+                tokens.Add(ReadVariable(words, sql, index, end, out index));
                 continue;
             }
 
@@ -140,14 +150,12 @@ public static partial class SqlTokenizer
             if (IsIdentifierStart(current) ||
                 (current == '$' && index + 1 < end && IsIdentifierStart(sql[index + 1])))
             {
-                tokens.Add(ReadIdentifier(sql, index, end, out index));
+                tokens.Add(ReadIdentifier(words, sql, index, end, out index));
                 continue;
             }
 
             tokens.Add(ReadSymbol(sql, index, end, out index));
         }
-
-        return tokens;
     }
 
     private static SqlToken CreateComment(string sql, int start, int end)
@@ -221,7 +229,7 @@ public static partial class SqlTokenizer
         return new SqlToken(SqlTokenKind.String, start, index - start, text, text, isQuoted: false);
     }
 
-    private static SqlToken ReadVariable(string sql, int start, int end, out int next)
+    private static SqlToken ReadVariable(WordPool words, string sql, int start, int end, out int next)
     {
         var index = start;
 
@@ -236,7 +244,7 @@ public static partial class SqlTokenizer
         }
 
         next = index;
-        var text = sql.Substring(start, index - start);
+        var text = words.Get(start, index - start);
         return new SqlToken(SqlTokenKind.Variable, start, index - start, text, text, isQuoted: false);
     }
 
@@ -281,7 +289,7 @@ public static partial class SqlTokenizer
         return new SqlToken(SqlTokenKind.Number, start, index - start, text, text, isQuoted: false);
     }
 
-    private static SqlToken ReadIdentifier(string sql, int start, int end, out int next)
+    private static SqlToken ReadIdentifier(WordPool words, string sql, int start, int end, out int next)
     {
         var index = start;
 
@@ -291,29 +299,21 @@ public static partial class SqlTokenizer
         }
 
         next = index;
-        var text = sql.Substring(start, index - start);
+        var text = words.Get(start, index - start);
         return new SqlToken(SqlTokenKind.Identifier, start, index - start, text, text, isQuoted: false);
     }
 
     private static SqlToken ReadSymbol(string sql, int start, int end, out int next)
     {
         // 先比對兩字元運算子，否則 <= 會被拆成 < 與 =。
-        if (start + 1 < end)
+        if (start + 1 < end && PairSymbol(sql[start], sql[start + 1]) is { } pair)
         {
-            var pair = sql.Substring(start, 2);
-
-            if (pair == "<=" || pair == ">=" || pair == "<>" || pair == "!=" ||
-                pair == "!<" || pair == "!>" || pair == "+=" || pair == "-=" ||
-                pair == "*=" || pair == "/=" || pair == "%=" || pair == "|=" ||
-                pair == "&=" || pair == "^=" || pair == "::")
-            {
-                next = start + 2;
-                var kind = pair == "::" ? SqlTokenKind.Punctuation : SqlTokenKind.Operator;
-                return new SqlToken(kind, start, 2, pair, pair, isQuoted: false);
-            }
+            next = start + 2;
+            var kind = pair == "::" ? SqlTokenKind.Punctuation : SqlTokenKind.Operator;
+            return new SqlToken(kind, start, 2, pair, pair, isQuoted: false);
         }
 
-        var single = sql[start].ToString();
+        var single = sql[start] < SingleSymbols.Length ? SingleSymbols[sql[start]] : sql[start].ToString();
         next = start + 1;
         var singleKind = IsPunctuationCharacter(sql[start])
             ? SqlTokenKind.Punctuation
@@ -321,6 +321,80 @@ public static partial class SqlTokenizer
 
         return new SqlToken(singleKind, start, 1, single, single, isQuoted: false);
     }
+
+    /// <summary>
+    /// 同一次分析裡重複出現的字共用一個字串。
+    /// </summary>
+    /// <remarks>
+    /// 一份指令碼的字絕大多數是重複的：關鍵字、別名、同一張表的欄位。這條路徑在每一次按鍵上，
+    /// 各配置一份的代價不在配置本身，而是幾 MB 的短命字串逼出來的回收。每格只留最後一個字，
+    /// 撞在同一格就換掉，不必處理容量。池跟著一次分析生滅，不必同步，也不會把整份文字留在記憶體裡。
+    /// </remarks>
+    private readonly struct WordPool
+    {
+        private readonly string _sql;
+        private readonly string?[] _slots;
+
+        public WordPool(string sql)
+        {
+            _sql = sql;
+            _slots = new string?[512];
+        }
+
+        public string Get(int start, int length)
+        {
+            var hash = length;
+
+            for (var index = start; index < start + length; index++)
+            {
+                hash = hash * 31 + _sql[index];
+            }
+
+            ref var slot = ref _slots[(hash ^ (hash >> 9)) & (_slots.Length - 1)];
+
+            if (slot is null || slot.Length != length || string.CompareOrdinal(slot, 0, _sql, start, length) != 0)
+            {
+                slot = _sql.Substring(start, length);
+            }
+
+            return slot;
+        }
+    }
+
+    /// <summary>單一符號的文字；一份指令碼有上萬個逗號與括號，各配置一個字串只是給 GC 找事做。</summary>
+    private static readonly string[] SingleSymbols = CreateSingleSymbols();
+
+    private static string[] CreateSingleSymbols()
+    {
+        var symbols = new string[128];
+
+        for (var value = 0; value < symbols.Length; value++)
+        {
+            symbols[value] = ((char)value).ToString();
+        }
+
+        return symbols;
+    }
+
+    private static string? PairSymbol(char first, char second) => (first, second) switch
+    {
+        ('<', '=') => "<=",
+        ('>', '=') => ">=",
+        ('<', '>') => "<>",
+        ('!', '=') => "!=",
+        ('!', '<') => "!<",
+        ('!', '>') => "!>",
+        ('+', '=') => "+=",
+        ('-', '=') => "-=",
+        ('*', '=') => "*=",
+        ('/', '=') => "/=",
+        ('%', '=') => "%=",
+        ('|', '=') => "|=",
+        ('&', '=') => "&=",
+        ('^', '=') => "^=",
+        (':', ':') => "::",
+        _ => null,
+    };
 
     private static bool IsPunctuationCharacter(char value)
     {

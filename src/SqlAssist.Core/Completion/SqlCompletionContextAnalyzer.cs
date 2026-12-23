@@ -22,12 +22,17 @@ public static class SqlCompletionContextAnalyzer
             throw new ArgumentNullException(nameof(textBeforeCaret));
         }
 
+        return Analyze(new SqlScriptTokens(textBeforeCaret), textBeforeCaret);
+    }
+
+    private static SqlCompletionContext Analyze(SqlScriptTokens script, string textBeforeCaret)
+    {
         var tokenStart = FindTokenStart(textBeforeCaret);
 
         if (SqlLexicalContext.IsCode(textBeforeCaret, tokenStart))
         {
             // 片語之後的片段要把開頭的字接上原文再問一次（SuggestionContextFilter），只有那時用得到原文。
-            var context = AnalyzeToken(textBeforeCaret, tokenStart);
+            var context = AnalyzeToken(script, textBeforeCaret, tokenStart);
 
             return context.ClausePhrase is null ? context : context.WithTextBeforeCaret(textBeforeCaret);
         }
@@ -39,10 +44,10 @@ public static class SqlCompletionContextAnalyzer
 
         return bracket < 0
             ? Inert(tokenStart)
-            : AnalyzeToken(textBeforeCaret, bracket).AsBracketed();
+            : AnalyzeToken(script, textBeforeCaret, bracket).AsBracketed();
     }
 
-    private static SqlCompletionContext AnalyzeToken(string textBeforeCaret, int tokenStart)
+    private static SqlCompletionContext AnalyzeToken(SqlScriptTokens script, string textBeforeCaret, int tokenStart)
     {
         var prefix = SqlIdentifier.UnquoteOpening(textBeforeCaret.Substring(tokenStart));
 
@@ -51,13 +56,13 @@ public static class SqlCompletionContextAnalyzer
         // （SqlInsertionText.QuoteQualifier），清單只留得下包得起來的那幾個（SuggestionContextFilter）。
         if (prefix.Length > 0 && prefix[0] == '@')
         {
-            return AnalyzeVariable(textBeforeCaret, tokenStart, prefix);
+            return AnalyzeVariable(script, textBeforeCaret, tokenStart, prefix);
         }
 
         // 詞法分析只做一次：位置與「這裡是不是型別的位置」問的是同一段文字，
         // 各自再分析一次的話，每按一鍵就把游標前的整份指令碼掃兩遍。
         var textBeforeToken = textBeforeCaret.Substring(0, tokenStart);
-        var tokens = SqlTokenizer.Tokenize(textBeforeToken);
+        var tokens = script.Before(tokenStart);
         var beforeToken = CodeBefore(textBeforeToken, tokens);
 
         // 數值常值裡沒有東西可補：T-SQL 的一般識別字不能以數字開頭，
@@ -314,7 +319,8 @@ public static class SqlCompletionContextAnalyzer
             throw new ArgumentOutOfRangeException(nameof(caretPosition));
         }
 
-        var context = Analyze(sql.Substring(0, caretPosition));
+        var script = new SqlScriptTokens(sql);
+        var context = Analyze(script, sql.Substring(0, caretPosition));
 
         // 游標在字串、註解或名字那一格裡，這一輪什麼都不建議，敘述有哪些資料來源也就無關。
         if (!SqlCompletionPolicy.OffersItems(context.Slot))
@@ -328,9 +334,7 @@ public static class SqlCompletionContextAnalyzer
             return context;
         }
 
-        // 詞法分析提到這裡：底下三條路各自都要整份詞元，分開切等於同一份文字
-        // 依走哪一條掃兩次。
-        var tokens = SqlTokenizer.Tokenize(sql);
+        var tokens = script.All;
 
         // 變數只需要「這份指令碼裡出現過哪些 @名稱」，同樣不必解析範圍與欄位來源。
         // 資料表變數要多帶一份資料行清單：INSERT INTO @rows 提交之後展的是整句，
@@ -535,7 +539,7 @@ public static class SqlCompletionContextAnalyzer
     /// <c>@pub</c> 被換掉——那要按復原才救得回來；他正在<b>引用</b>時要的正是
     /// 上面幾行宣告過的名稱，與 CTE、暫存資料表完全同格。
     /// </remarks>
-    private static SqlCompletionContext AnalyzeVariable(string textBeforeCaret, int tokenStart, string prefix)
+    private static SqlCompletionContext AnalyzeVariable(SqlScriptTokens script, string textBeforeCaret, int tokenStart, string prefix)
     {
         if (prefix.Length >= 2 && prefix[1] == '@')
         {
@@ -549,7 +553,7 @@ public static class SqlCompletionContextAnalyzer
         // 只吃詞元之前那一段：正在打的名字本身當然不算數，而這一段的詞法分析
         // 與一般位置的 SqlKeywordPositionAnalyzer 是同一個代價。
         var textBeforeToken = textBeforeCaret.Substring(0, tokenStart);
-        var tokens = SqlTokenizer.Tokenize(textBeforeToken);
+        var tokens = script.Before(tokenStart);
 
         if (SqlScriptVariableSuggestions.IsDeclarationSlot(tokens, tokens.Count))
         {
@@ -925,37 +929,26 @@ public static class SqlCompletionContextAnalyzer
         return -1;
     }
 
-    private static bool EndsWithKeywords(string text, string first, string second, out int keywordStart)
+    private static bool EndsWithKeywords(string text, string first, string second, out int keywordStart) =>
+        EndsWithKeyword(text, text.Length, second, out keywordStart) &&
+        EndsWithKeyword(text, SkipWhitespaceBackward(text, keywordStart), first, out keywordStart);
+
+    private static bool EndsWithKeyword(string text, string keyword, out int keywordStart) =>
+        EndsWithKeyword(text, text.Length, keyword, out keywordStart);
+
+    /// <summary><paramref name="end"/> 之前的那個字是不是 <paramref name="keyword"/>。</summary>
+    /// <remarks>
+    /// 只比索引，不取子字串：<see cref="DetermineTarget"/> 每按一鍵問二十幾次，而
+    /// <paramref name="text"/> 是游標前的整份指令碼，切一次就是複製一次。
+    /// </remarks>
+    private static bool EndsWithKeyword(string text, int end, string keyword, out int keywordStart)
     {
-        keywordStart = -1;
-        var secondStart = FindPreviousTokenStart(text, text.Length);
-        var secondToken = text.Substring(secondStart);
-        var beforeSecond = text.Substring(0, secondStart).TrimEnd();
-        var firstStart = FindPreviousTokenStart(beforeSecond, beforeSecond.Length);
-        var firstToken = beforeSecond.Substring(firstStart);
+        var start = FindPreviousTokenStart(text, end);
+        var matches = end - start == keyword.Length &&
+            string.Compare(text, start, keyword, 0, keyword.Length, StringComparison.OrdinalIgnoreCase) == 0;
 
-        if (!string.Equals(firstToken, first, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(secondToken, second, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        keywordStart = firstStart;
-        return true;
-    }
-
-    private static bool EndsWithKeyword(string text, string keyword, out int keywordStart)
-    {
-        var tokenStart = FindPreviousTokenStart(text, text.Length);
-
-        if (!string.Equals(text.Substring(tokenStart), keyword, StringComparison.OrdinalIgnoreCase))
-        {
-            keywordStart = -1;
-            return false;
-        }
-
-        keywordStart = tokenStart;
-        return true;
+        keywordStart = matches ? start : -1;
+        return matches;
     }
 
     /// <summary>
@@ -992,33 +985,33 @@ public static class SqlCompletionContextAnalyzer
         }
 
         var parts = new List<string>(SqlObjectPath.MaximumQualifierParts);
-        var remaining = text;
+        var remaining = text.Length;
 
         // 多讀一段才停，好讓超出上限的情形被 TryParseQualifier 擋下來而不是悄悄截短。
-        while (remaining.EndsWith(".", StringComparison.Ordinal) &&
+        while (remaining > 0 && text[remaining - 1] == '.' &&
                parts.Count <= SqlObjectPath.MaximumQualifierParts)
         {
-            var beforeDot = remaining.Substring(0, remaining.Length - 1).TrimEnd();
+            var beforeDot = SkipWhitespaceBackward(text, remaining - 1);
 
-            if (beforeDot.EndsWith("]", StringComparison.Ordinal))
+            if (beforeDot > 0 && text[beforeDot - 1] == ']')
             {
-                var openingBracket = beforeDot.LastIndexOf('[', beforeDot.Length - 1);
+                var openingBracket = text.LastIndexOf('[', beforeDot - 1);
 
                 if (openingBracket < 0)
                 {
                     break;
                 }
 
-                parts.Insert(0, SqlIdentifier.Unquote(beforeDot.Substring(openingBracket)));
-                remaining = beforeDot.Substring(0, openingBracket).TrimEnd();
+                parts.Insert(0, SqlIdentifier.Unquote(text.Substring(openingBracket, beforeDot - openingBracket)));
+                remaining = SkipWhitespaceBackward(text, openingBracket);
                 continue;
             }
 
             // 空段是 LibArchive.. 這種省略結構描述的寫法。每一圈至少吃掉一個點號，
             // 所以空段不會讓迴圈停不下來。
-            var segmentStart = FindPreviousTokenStart(beforeDot, beforeDot.Length);
-            parts.Insert(0, beforeDot.Substring(segmentStart));
-            remaining = beforeDot.Substring(0, segmentStart).TrimEnd();
+            var segmentStart = FindPreviousTokenStart(text, beforeDot);
+            parts.Insert(0, text.Substring(segmentStart, beforeDot - segmentStart));
+            remaining = SkipWhitespaceBackward(text, segmentStart);
         }
 
         if (!SqlObjectPath.TryParseQualifier(parts, out var path))
@@ -1026,13 +1019,13 @@ public static class SqlCompletionContextAnalyzer
             return null;
         }
 
-        beforeQualifier = remaining;
+        beforeQualifier = text.Substring(0, remaining);
 
-        // 剝到最後剩下的那一段是限定字之前的文字，而每一圈都 TrimEnd 過，
+        // 剝到最後剩下的那一段是限定字之前的文字，而每一圈都剝掉了尾端空白，
         // 所以限定字真正的起點是它後面第一個非空白字元——中間允許有空白
         // （LibArchive . dbo . 是合法的 T-SQL），連空白一起算進去的話，
         // 整句展開會把使用者打的那幾個空白也搬進重組出來的名稱裡。
-        qualifierStart = remaining.Length;
+        qualifierStart = remaining;
 
         while (qualifierStart < text.Length && char.IsWhiteSpace(text[qualifierStart]))
         {
