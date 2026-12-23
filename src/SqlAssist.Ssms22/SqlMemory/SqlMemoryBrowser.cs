@@ -37,8 +37,8 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
     private readonly SqlSelectionBar _selectionBar;
     /// <summary>多選動作的背景工作（「全部符合」的讀取、刪除）；換條件、取消勾選、按取消或離開時取消。</summary>
     private CancellationTokenSource? _bulk;
-    /// <summary>重新整理的第一頁回來之後，勾選只留下仍在清單上的那幾筆。</summary>
-    private bool _pruneAfterRefresh;
+    /// <summary>這一輪的第一頁還沒到：清單上若有列，是上一輪的，第一頁到了才整份換掉。</summary>
+    private bool _awaitingFirstPage;
     private readonly TabControl _tabs = new();
     private readonly TextBox _search = SqlAssistChrome.CreateTextBox(SqlAssistChrome.DefaultMetrics);
     private readonly SqlMatchToggles _matchToggles = new();
@@ -64,6 +64,8 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
     private readonly DelayedAction _searchTimer;
     private readonly DispatcherTimer _clockTimer;
     private readonly DelayedAction _settleTimer;
+    /// <summary>第一頁遲遲不到就不再留著上一輪的列；留著等於拿舊條件的結果冒充答案。</summary>
+    private readonly DelayedAction _staleTimer;
     private readonly SqlMemoryPreview _detail;
     private readonly MasterDetailView _splitView;
     private readonly SqlMemoryRecoveryView _recoveryView = new();
@@ -182,13 +184,18 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         {
             foreach (var row in _rows) row.IsNew = false;
         });
+        _staleTimer = new DelayedAction(Dispatcher, SqlAssistChrome.StaleListLimit, "清掉 SQL Memory 上一輪的列", () =>
+        {
+            ClearRows();
+            UpdateActions();
+        });
         _tabs.SelectionChanged += (_, e) =>
         {
             if (ReferenceEquals(e.Source, _tabs)) SqlMemoryActions.Run(OnTabChanged, Report);
         };
         _kind.SelectionChanged += (_, _) => { _model.Kind = SqlMemoryBrowserModel.KindOptions[_kind.SelectedIndex].Value; Changed(); };
         _period.SelectionChanged += (_, _) => { _model.Period = SqlMemoryBrowserModel.PeriodOptions[_period.SelectedIndex].Value; Changed(); };
-        _search.TextChanged += (_, _) => { _model.Search = _search.Text; Changed(); };
+        _search.TextChanged += (_, _) => { _model.Search = _search.Text; Changed(typing: true); };
         // 記住的只有比對方式；連線、狀態與期間每次開窗都從預設開始，理由見 docs/sql-memory-ui.md。
         if (TextMatchState.TryParse(SqlAssistState.SqlMemoryMatchState, out var matchOptions))
         {
@@ -211,7 +218,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
                 _clockTimer.Start(); foreach (var row in _rows) row.RefreshTime(); ObserveHost(forceReload: !_model.IsLoading);
                 if (IsUsageSelected) _usagePanel.Reload();
             }
-            else { _clockTimer.Stop(); _facets.Cancel(); Invalidate(); _detail.Select(null); _usagePanel.Suspend(); }
+            else { _clockTimer.Stop(); _facets.Cancel(); Invalidate(keepRows: false); _usagePanel.Suspend(); }
         });
         SqlMemoryHost.Runtime.StatusChanged += OnRuntimeStatusChanged;
         SqlMemoryHost.Runtime.CapacityChanged += OnCapacityChanged;
@@ -294,7 +301,8 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         {
             _listStale = false;
             _model.Tab = tab;
-            InvalidateFacets(); Changed();
+            // 兩個分頁的列不是同一種東西，留著上一頁的等於在收藏分頁上列執行紀錄。
+            InvalidateFacets(); Changed(keepRows: false);
         }
         else if (_listStale && _model.IsAvailable) RefreshList();
         UpdateHistoryFilters();
@@ -314,7 +322,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         SqlMemoryHost.Runtime.StatusChanged -= OnRuntimeStatusChanged;
         SqlMemoryHost.Runtime.CapacityChanged -= OnCapacityChanged;
         _usagePanel.Dispose();
-        _clockTimer.Stop(); _searchTimer.Cancel(); _settleTimer.Cancel();
+        _clockTimer.Stop(); _searchTimer.Cancel(); _settleTimer.Cancel(); _staleTimer.Cancel();
         CancelBulk();
         _request.Cancel(); _request.Dispose(); _facets.Cancel(); _facets.Dispose(); _detail.Dispose();
     }
@@ -369,14 +377,10 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
             // 清單、facets、勾選與預覽都屬於舊儲存；換世代就整份作廢。
             _selection.Clear();
             InvalidateFacets();
-            Invalidate();
+            Invalidate(keepRows: false);
             if (_model.IsAvailable) Load();
-            else
-            {
-                _detail.Select(null);
-                // 復原卡片已經把狀況與下一步說完了，狀態列不再重講一次。
-                Report(recovery is null ? SqlMemoryUiText.NotReadyMessage : "");
-            }
+            // 復原卡片已經把狀況與下一步說完了，狀態列不再重講一次。
+            else Report(recovery is null ? SqlMemoryUiText.NotReadyMessage : "");
         }
         else if (forceReload && _model.IsAvailable && IsVisible) RefreshList();
         UpdateActions();
@@ -736,7 +740,10 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         }
     }
 
-    private void Changed()
+    /// <summary>條件變了：重讀清單。</summary>
+    /// <param name="typing">還在打字；停手才讀。點一下就決定的條件（篩選、分頁、比對方式）立刻讀。</param>
+    /// <param name="keepRows">見 <see cref="Invalidate"/>。</param>
+    private void Changed(bool typing = false, bool keepRows = true)
     {
         if (!_ready || _disposed) return;
         SqlMemoryActions.Run(() =>
@@ -745,22 +752,64 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
             UpdateHistoryFilters();
             // 搜尋或篩選換了，勾起來的那幾筆可能已經不在新的結果裡；清空比留著看不到的勾好。
             _selection.Clear();
-            Invalidate();
-            _searchTimer.Restart();
+            Invalidate(keepRows);
+            if (typing) _searchTimer.Restart();
+            else Load();
         }, Report);
     }
 
-    private void Invalidate()
+    /// <summary>作廢目前這一輪的請求與頁面。</summary>
+    /// <param name="keepRows">
+    /// 清單上的列留到新的第一頁回來才換，與 SQL Search 同一條規則：先清再等的話，每打一個字清單與預覽
+    /// 都閃一次空白。舊的列在新條件下說不通時（換了儲存、換了分頁、收起視窗）才傳 false。
+    /// </param>
+    private void Invalidate(bool keepRows)
     {
         _searchTimer.Cancel(); _settleTimer.Cancel();
         _request.Cancel(); _request.Dispose(); _request = new CancellationTokenSource();
         _model.Invalidate(DateTimeOffset.Now);
         // 世代換了，背景讀到一半的「全部符合」不再屬於這一份清單。
         CancelBulk();
-        _pruneAfterRefresh = false;
+        _awaitingFirstPage = true;
+        _staleTimer.Cancel();
         _loadFailure = "";
         Report("");
-        _rows.Clear(); _detail.Select(null); UpdateActions();
+        if (!keepRows) ClearRows();
+        UpdateActions();
+    }
+
+    private void ClearRows()
+    {
+        _rows.Clear();
+        _detail.Select(null);
+    }
+
+    /// <summary>接上新的一頁；第一頁整份換掉上一輪留著的列，並留在使用者原本選的那一列。</summary>
+    private void Append(SqlMemoryRow[] rows)
+    {
+        var first = _awaitingFirstPage;
+        var motion = SqlAssistChrome.MotionEnabled;
+        HashSet<Guid>? shown = null;
+        if (first)
+        {
+            _awaitingFirstPage = false;
+            _staleTimer.Cancel();
+            if (_list.SelectedItem is SqlMemoryRow selected) _model.RememberSelection(selected.Id);
+            // 本來就在畫面上的不是新來的，不重播進場。
+            shown = new HashSet<Guid>(_rows.Select(row => row.Id));
+            _rows.Clear();
+        }
+
+        foreach (var row in rows) { row.IsNew = motion && shown?.Contains(row.Id) != true; _rows.Add(row); }
+        // 重新整理留著勾選，等到這裡才去掉已經不在清單上的那幾筆（見 SqlCardSelection.RetainLoaded）。
+        if (first) _selection.RetainLoaded();
+        if (motion && rows.Length > 0) _settleTimer.Restart();
+        if (_model.ResolveSelection(_rows.Select(row => row.Id).ToArray(), _list.SelectedItem is not null) is { } index)
+        {
+            _list.SelectedIndex = index;
+            if (first) _list.ScrollIntoView(_rows[index]);
+        }
+        else if (first) _detail.Select(null);
     }
 
     /// <summary>重讀清單並保留選取；用量分頁期間也照常讀，回到清單時已是最新。</summary>
@@ -768,9 +817,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
     {
         _listStale = false;
         _model.RememberSelection((_list.SelectedItem as SqlMemoryRow)?.Id);
-        InvalidateFacets(); Invalidate();
-        // 勾選保留；第一頁回來後去掉已經不在清單上的那幾筆（見 SqlCardSelection.RetainLoaded）。
-        _pruneAfterRefresh = true;
+        InvalidateFacets(); Invalidate(keepRows: true);
         Load();
     }
 
@@ -781,6 +828,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         if (_disposed || !IsVisible || _model.BeginLoad() is not { } load) return;
         var token = _request.Token;
         _loadFailure = ""; Report(""); UpdateActions();
+        if (_awaitingFirstPage && _rows.Count != 0) _staleTimer.Restart();
         try
         {
             SqlMemoryRow[] rows;
@@ -798,12 +846,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
                 accepted = !token.IsCancellationRequested && _model.Accept(load, page);
             }
             if (!accepted) return;
-            var motion = SqlAssistChrome.MotionEnabled;
-            foreach (var row in rows) { row.IsNew = motion; _rows.Add(row); }
-            if (_pruneAfterRefresh) { _pruneAfterRefresh = false; _selection.RetainLoaded(); }
-            if (motion && rows.Length > 0) _settleTimer.Restart();
-            if (_model.ResolveSelection(_rows.Select(row => row.Id).ToArray(), _list.SelectedItem is not null) is { } index)
-                _list.SelectedIndex = index;
+            Append(rows);
         }
         catch (Exception error)
         {
@@ -811,6 +854,8 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
             if (!token.IsCancellationRequested && _model.IsCurrent(load))
             {
                 _loadFailure = SqlMemoryTimeText.Failure(SqlMemoryUiText.LoadAction, error);
+                // 第一頁就失敗：留著的列是上一輪的，不是這一組條件讀到的東西。
+                if (_awaitingFirstPage) { _staleTimer.Cancel(); ClearRows(); }
                 // 清單上還留著前幾頁時失敗留在狀態列：蓋住讀得到的那幾十筆沒有道理。
                 if (_rows.Count != 0) Report(_loadFailure);
             }
@@ -875,7 +920,8 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         _pager.Update(empty ? SqlListFooter.Hidden : footer);
         _surface.State = SqlMemorySurfaceState.For(footer, _model.IsLoading, _rows.Count, _loadFailure);
         _list.CanAutoLoadMore = _model.CanAutoLoadMore;
-        _selection.HasMore = _model.HasMore;
+        // 第一頁還沒到時不知道有幾筆；說「都在這裡了」的話，「全部符合」只會動到畫面上這幾列。
+        _selection.HasMore = _model.HasMore || (_awaitingFirstPage && _model.IsAvailable);
         _connection.IsEnabled = _model.IsAvailable;
     }
 

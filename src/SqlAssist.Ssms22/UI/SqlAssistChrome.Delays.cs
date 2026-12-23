@@ -2,7 +2,7 @@ using System;
 
 namespace SqlAssist.Ssms22.UI;
 
-/// <summary>去彈跳延遲的唯一出處。</summary>
+/// <summary>去彈跳與等待上限的唯一出處。</summary>
 /// <remarks>
 /// 這些數字散在各自的檔案時，沒有人比得出它們的相對關係——而相對關係就是這一組數字
 /// 的全部意義：打字驅動的搜尋要最短，選取驅動的預覽可以再等一下，估算與跨檔搜尋最慢。
@@ -31,4 +31,9 @@ internal static partial class SqlAssistChrome
         /// <summary>SQL Memory 清單的搜尋去彈跳；比對的是 SQL 全文，比物件名稱貴。</summary>
         public static readonly TimeSpan MemorySearch = TimeSpan.FromMilliseconds(300);
     }
+
+    /// <summary>
+    /// 換條件之後，上一輪的列最多再留這麼久；比一般的查詢長，又短到不會被當成新條件的結果。
+    /// </summary>
+    public static readonly TimeSpan StaleListLimit = TimeSpan.FromMilliseconds(500);
 }
