@@ -1,3 +1,4 @@
+using System.Linq;
 using SqlAssist.Core.Json;
 using SqlAssist.Core.Localization;
 using Xunit;
@@ -27,5 +28,32 @@ public sealed class JsonReaderTests
             Assert.Equal(JsonParseError.UnknownValue, exception.Error);
             Assert.Equal("Unknown value 1e (position 1)", exception.Message);
         }
+    }
+
+    [Theory]
+    [InlineData("[", "]")]
+    [InlineData("{\"a\":", "}")]
+    public void 疊太多層算讀不成而不是用完堆疊(string open, string close)
+    {
+        static string Nest(string open, string close, int depth) =>
+            string.Concat(Enumerable.Repeat(open, depth)) + "1" + string.Concat(Enumerable.Repeat(close, depth));
+
+        JsonReader.Parse(Nest(open, close, JsonReader.MaximumDepth));
+
+        var exception = Assert.Throws<JsonParseException>(
+            () => JsonReader.Parse(Nest(open, close, 100_000)));
+
+        Assert.Equal(JsonParseError.TooDeep, exception.Error);
+        Assert.Equal(JsonReader.MaximumDepth * open.Length, exception.Position);
+    }
+
+    [Theory]
+    [InlineData("\"\\u 41\"")]
+    [InlineData("\"\\u41 \"")]
+    public void 跳脫的四碼不收空白(string text)
+    {
+        Assert.Equal(
+            JsonParseError.UnicodeEscapeInvalid,
+            Assert.Throws<JsonParseException>(() => JsonReader.Parse(text)).Error);
     }
 }

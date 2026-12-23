@@ -14,5 +14,6 @@
   "UnknownEscape": "Unknown escape character \\{escape}",
   "UnknownLiteral": "Unknown value {literal}",
   "UnknownValue": "Unknown value",
-  "CommentNotClosed": "Block comment missing closing */"
+  "CommentNotClosed": "Block comment missing closing */",
+  "TooDeep": "Objects and arrays are nested too deeply"
 }

@@ -21,6 +21,7 @@ public sealed partial class JsonParseException
             JsonParseError.UnknownEscape => JsonText.UnknownEscape(detail ?? string.Empty),
             JsonParseError.UnknownValue => detail is null ? JsonText.UnknownValue : JsonText.UnknownLiteral(detail),
             JsonParseError.CommentNotClosed => JsonText.CommentNotClosed,
+            JsonParseError.TooDeep => JsonText.TooDeep,
             _ => null,
         };
 

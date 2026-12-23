@@ -17,5 +17,6 @@
   "UnknownEscape": "認不得的跳脫字元 \\{escape}",
   "UnknownLiteral": "認不得的值 {literal}",
   "UnknownValue": "認不得的值",
-  "CommentNotClosed": "區塊註解沒有結尾的 */"
+  "CommentNotClosed": "區塊註解沒有結尾的 */",
+  "TooDeep": "物件與陣列疊了太多層"
 }

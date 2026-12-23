@@ -22,6 +22,7 @@ public enum JsonParseError
     UnknownEscape,
     UnknownValue,
     CommentNotClosed,
+    TooDeep,
 }
 
 /// <summary>讀不成 JSON。</summary>
@@ -64,6 +65,13 @@ public sealed partial class JsonParseException : Exception
 /// </remarks>
 public static class JsonReader
 {
+    /// <summary>物件與陣列最多疊幾層。</summary>
+    /// <remarks>
+    /// 剖析是遞迴的，而內容可能來自網路（檢查更新）或使用者自己改的檔案。堆疊用完無法攔截，
+    /// 整個 SSMS 會直接結束；超過就當成讀不成。自己的檔案只有三、四層。
+    /// </remarks>
+    public const int MaximumDepth = 64;
+
     /// <summary>剖析一份 JSON 文件。</summary>
     /// <exception cref="JsonParseException">內容不是合法的 JSON。</exception>
     public static JsonValue Parse(string text)
@@ -81,7 +89,7 @@ public static class JsonReader
             position = 1;
         }
 
-        var value = ParseValue(text, ref position);
+        var value = ParseValue(text, ref position, depth: 0);
         SkipTrivia(text, ref position);
 
         if (position < text.Length)
@@ -92,7 +100,7 @@ public static class JsonReader
         return value;
     }
 
-    private static JsonValue ParseValue(string text, ref int position)
+    private static JsonValue ParseValue(string text, ref int position, int depth)
     {
         SkipTrivia(text, ref position);
 
@@ -101,10 +109,15 @@ public static class JsonReader
             throw new JsonParseException(JsonParseError.UnexpectedEnd, position);
         }
 
+        if (depth == MaximumDepth && (text[position] == '{' || text[position] == '['))
+        {
+            throw new JsonParseException(JsonParseError.TooDeep, position);
+        }
+
         return text[position] switch
         {
-            '{' => ParseObject(text, ref position),
-            '[' => ParseArray(text, ref position),
+            '{' => ParseObject(text, ref position, depth + 1),
+            '[' => ParseArray(text, ref position, depth + 1),
             '"' => JsonValue.FromString(ParseString(text, ref position)),
             't' => ParseLiteral(text, ref position, "true", JsonValue.FromBoolean(true)),
             'f' => ParseLiteral(text, ref position, "false", JsonValue.FromBoolean(false)),
@@ -113,7 +126,7 @@ public static class JsonReader
         };
     }
 
-    private static JsonValue ParseObject(string text, ref int position)
+    private static JsonValue ParseObject(string text, ref int position, int depth)
     {
         position++;
         var members = new Dictionary<string, JsonValue>(StringComparer.Ordinal);
@@ -147,7 +160,7 @@ public static class JsonReader
             }
 
             position++;
-            members[name] = ParseValue(text, ref position);
+            members[name] = ParseValue(text, ref position, depth);
             SkipTrivia(text, ref position);
 
             if (position < text.Length && text[position] == ',')
@@ -166,7 +179,7 @@ public static class JsonReader
         }
     }
 
-    private static JsonValue ParseArray(string text, ref int position)
+    private static JsonValue ParseArray(string text, ref int position, int depth)
     {
         position++;
         var items = new List<JsonValue>();
@@ -186,7 +199,7 @@ public static class JsonReader
                 return JsonValue.FromArray(items);
             }
 
-            items.Add(ParseValue(text, ref position));
+            items.Add(ParseValue(text, ref position, depth));
             SkipTrivia(text, ref position);
 
             if (position < text.Length && text[position] == ',')
@@ -258,7 +271,7 @@ public static class JsonReader
                     if (position + 4 > text.Length ||
                         !ushort.TryParse(
                             text.Substring(position, 4),
-                            NumberStyles.HexNumber,
+                            NumberStyles.AllowHexSpecifier,
                             CultureInfo.InvariantCulture,
                             out var code))
                     {
