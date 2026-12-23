@@ -5,6 +5,7 @@ using System.Windows.Media;
 using Microsoft.Internal.VisualStudio.Shell.Interop;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
+using Microsoft.VisualStudio.Text.Editor;
 using SqlAssist.Core.Settings;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Dictionary;
@@ -57,16 +58,16 @@ internal sealed class SqlAssistCommands
         AddCommand(
             CommandIds.GoToDefinition,
             GoToDefinition,
-            () => SqlAssistSettingsStore.Current.Enabled && ActiveSqlEditor.Current is not null);
+            HasActiveEditor);
 
         AddCommand(
             CommandIds.ShowObjectStructure,
             ShowObjectStructure,
-            () => SqlAssistSettingsStore.Current.Enabled && ActiveSqlEditor.Current is not null);
+            HasActiveEditor);
         AddCommand(
             CommandIds.RefreshSuggestions,
             RefreshSuggestions,
-            () => SqlAssistSettingsStore.Current.Enabled && ActiveSqlEditor.Current is not null);
+            HasActiveEditor);
         // 全域鍵繫結（Ctrl+Alt+S）、殼層命令濾鏡與右鍵選單都要問狀態；沒有選取時
         // 回報停用，右鍵選單上那一項就是灰的，Ctrl+Alt+S 也照常落回殼層。
         AddCommand(
@@ -91,17 +92,17 @@ internal sealed class SqlAssistCommands
 
         AddCommand(CommandIds.ManageSnippets, ManageSnippets);
         AddCommand(CommandIds.OpenSettings, OpenSettings);
-        AddCommand(CommandIds.ShowSqlHistory, (_, _) => SqlMemoryToolWindow.Show(_package));
-        AddCommand(CommandIds.ShowSqlFavorites, (_, _) => SqlMemoryToolWindow.Show(_package, SqlMemoryPage.Favorites));
-        AddCommand(CommandIds.ShowSqlMemoryUsage, (_, _) => SqlMemoryToolWindow.Show(_package, SqlMemoryPage.Usage));
+        AddCommand(CommandIds.ShowSqlHistory, () => SqlMemoryToolWindow.Show(_package));
+        AddCommand(CommandIds.ShowSqlFavorites, () => SqlMemoryToolWindow.Show(_package, SqlMemoryPage.Favorites));
+        AddCommand(CommandIds.ShowSqlMemoryUsage, () => SqlMemoryToolWindow.Show(_package, SqlMemoryPage.Usage));
         // 永遠可用：沒有查詢視窗時工具窗自己說「尚未連線」，做成灰的會讓人以為功能壞了。
         // Show 內部不走 Guard，開不起來會跳訊息方塊——使用者是自己點選單的。
-        AddCommand(CommandIds.ShowSqlSearch, (_, _) => SqlSearchToolWindow.Show(_package));
-        AddCommand(CommandIds.ShowDataDictionary, (_, _) => SqlDictionaryToolWindow.Show(_package));
+        AddCommand(CommandIds.ShowSqlSearch, () => SqlSearchToolWindow.Show(_package));
+        AddCommand(CommandIds.ShowDataDictionary, () => SqlDictionaryToolWindow.Show(_package));
         AddCommand(CommandIds.ShowDiagnostics, ShowAboutAndDiagnostics);
         // 問一次要幾秒，連按只送出一次；結論走通知，所以不必等視窗。
         AddCommand(CommandIds.CheckForUpdates,
-            (_, _) => SqlAssistUpdateCheckCommand.Execute(_package),
+            () => SqlAssistUpdateCheckCommand.Execute(_package),
             () => !SqlAssistUpdateCheckCommand.IsRunning);
         AddCommand(CommandIds.FocusNotifications, FocusNotifications);
 
@@ -109,7 +110,7 @@ internal sealed class SqlAssistCommands
         AddCommand(CommandIds.OpenDiagnosticsLog, OpenDiagnosticsLog);
         // 設定頁的 SQL Memory 分類只有這一個出口；整理、壓縮與備份都在用量分頁上。
         AddCommand(CommandIds.ShowSqlMemoryUsageFromSettings,
-            (_, _) => SqlMemoryToolWindow.Show(_package, SqlMemoryPage.Usage));
+            () => SqlMemoryToolWindow.Show(_package, SqlMemoryPage.Usage));
         AddColorCommand(CommandIds.PickBlockAccent, SqlAssistMonikers.BlockAccentColor, s => s.BlockAccentColor, ThemeBrush.AccentBorder);
         AddColorCommand(CommandIds.PickBlockKeywordForeground, SqlAssistMonikers.BlockKeywordForeground, s => s.BlockKeywordForeground, ThemeBrush.BlockKeywordForeground);
         AddColorCommand(CommandIds.PickBlockKeywordBackground, SqlAssistMonikers.BlockKeywordBackground, s => s.BlockKeywordBackground, ThemeBrush.BlockKeywordBackground);
@@ -121,32 +122,32 @@ internal sealed class SqlAssistCommands
 
         AddCommand(
             CommandIds.ResultGridTempTable,
-            (_, _) => ResultGridActions.CreateTempTableScript(_package),
+            () => ResultGridActions.CreateTempTableScript(_package),
             ResultGridActions.IsAvailable);
 
         AddCommand(
             CommandIds.ResultGridInPredicate,
-            (_, _) => ResultGridActions.CopyInPredicate(_package),
+            () => ResultGridActions.CopyInPredicate(_package),
             ResultGridActions.IsAvailable);
 
         AddCommand(
             CommandIds.ResultGridJson,
-            (_, _) => ResultGridActions.CopyJson(_package),
+            () => ResultGridActions.CopyJson(_package),
             ResultGridActions.IsAvailable);
 
         AddCommand(
             CommandIds.ResultGridProfile,
-            (_, _) => ResultGridActions.ShowProfile(_package),
+            () => ResultGridActions.ShowProfile(_package),
             ResultGridActions.IsAvailable);
 
         AddCommand(
             CommandIds.ResultGridCell,
-            (_, _) => ResultGridActions.ShowCell(_package),
+            () => ResultGridActions.ShowCell(_package),
             ResultGridActions.IsAvailable);
 
         AddCommand(
             CommandIds.ResultGridMarkdown,
-            (_, _) => ResultGridActions.CopyMarkdownTable(_package),
+            () => ResultGridActions.CopyMarkdownTable(_package),
             ResultGridActions.IsAvailable);
 
         // 探測只在「詳細記錄」打開時出現。它是診斷工具，不是功能。
@@ -256,13 +257,13 @@ internal sealed class SqlAssistCommands
     /// </remarks>
     private void AddCommand(
         int commandId,
-        EventHandler handler,
+        Action execute,
         Func<bool>? isEnabled = null,
         Func<bool>? isVisible = null)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         var menuCommand = new OleMenuCommand(
-            handler,
+            (_, _) => execute(),
             new CommandID(CommandIds.CommandSet, commandId));
 
         if (isEnabled is not null || isVisible is not null)
@@ -290,46 +291,47 @@ internal sealed class SqlAssistCommands
         Add(menuCommand);
     }
 
+    private static bool HasActiveEditor() =>
+        SqlAssistSettingsStore.Current.Enabled && ActiveSqlEditor.Current is not null;
+
     /// <summary>
-    /// 把游標處的物件定義開進新的查詢視窗。
+    /// 執行一個綁著按鍵的命令：回饋與失敗一律走狀態列，<b>不用對話框</b>。
     /// </summary>
     /// <remarks>
-    /// 與 F12 是同一份實作（<see cref="SqlDefinitionOpener"/>）。
-    ///
-    /// 回饋一律走狀態列，<b>不用對話框</b>——這個命令綁著 F12，而一個要按確定才
-    /// 消失的視窗出現在按鍵路徑上，比沒有反應更糟。其他工具選單命令維持對話框，
-    /// 它們都不在按鍵路徑上。
+    /// 一個要按確定才消失的視窗出現在按鍵路徑上，比沒有反應更糟；工具選單上其他不綁鍵的命令
+    /// 走 <see cref="RunFromMenu"/>。
     /// </remarks>
-    private void GoToDefinition(object? sender, EventArgs eventArgs)
+    /// <param name="action">回傳要顯示的訊息；空字串代表它自己交代過了。</param>
+    private void RunFromKey([Localizable(false)] string operation, string failure, Func<string> action)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
         try
         {
-            SqlAssistDiagnostics.Write("移至定義命令抵達 SqlAssist（命令表）");
-
-            // BeforeQueryStatus 已經擋掉這兩種，但殼層不保證每一次派送前都問過狀態。
-            if (!SqlAssistSettingsStore.Current.Enabled)
-            {
-                SqlAssistStatusBar.Show(_package, CommandText.Disabled);
-                return;
-            }
-
-            if (ActiveSqlEditor.Current is not { } textView)
-            {
-                SqlAssistStatusBar.Show(_package, CommandText.PlaceCaretInQueryWindow);
-                return;
-            }
-
-            SqlObjectNavigation.GoToDefinition(textView, textView.Caret.Position.BufferPosition, _package);
+            SqlAssistDiagnostics.Write($"{operation}命令抵達 SqlAssist（命令表）");
+            if (action() is { Length: > 0 } message) SqlAssistStatusBar.Show(_package, message);
         }
         catch (Exception exception)
         {
-            // 同上：這條路徑綁著按鍵，例外也走狀態列。
-            SqlAssistDiagnostics.WriteAlways($"開啟物件定義失敗：{exception}");
-            SqlAssistStatusBar.Show(_package, EditorText.DefinitionFailed);
+            SqlAssistDiagnostics.WriteAlways($"{operation}失敗：{exception}");
+            SqlAssistStatusBar.Show(_package, failure);
         }
     }
+
+    /// <summary>與 <see cref="RunFromKey"/> 相同，另外要求 SqlAssist 啟用中且游標在 SQL 查詢視窗裡。</summary>
+    /// <remarks>狀態查詢（<see cref="HasActiveEditor"/>）通常會先擋掉，但殼層不保證每一次派送前都問過。</remarks>
+    private void RunInEditor([Localizable(false)] string operation, string failure, Func<IWpfTextView, string> action) =>
+        RunFromKey(operation, failure, () =>
+            !SqlAssistSettingsStore.Current.Enabled ? CommandText.Disabled
+            : ActiveSqlEditor.Current is { } view ? action(view)
+            : CommandText.PlaceCaretInQueryWindow);
+
+    /// <summary>把游標處的物件定義開進新的查詢視窗；與 F12 是同一份實作。</summary>
+    private void GoToDefinition() => RunInEditor("移至定義", EditorText.DefinitionFailed, view =>
+    {
+        SqlObjectNavigation.GoToDefinition(view, view.Caret.Position.BufferPosition, _package);
+        return "";
+    });
 
     /// <summary>
     /// 在浮動預覽視窗顯示游標所在的物件。
@@ -338,117 +340,41 @@ internal sealed class SqlAssistCommands
     /// 平常的入口是建議清單的向右鍵與滑鼠停留提示裡的連結，
     /// 但前者要有清單、後者要求「滑鼠停留時顯示物件結構」是開著的。
     /// 這個命令讓預覽在任何設定下都還有一個入口，並由 Ctrl+F12 直接呼叫。
-    /// 回饋走狀態列而不是對話框，避免快捷鍵路徑打斷編輯。
     /// </remarks>
-    private void ShowObjectStructure(object? sender, EventArgs eventArgs)
+    private void ShowObjectStructure() => RunInEditor("顯示物件結構", EditorText.StructureFailed, view =>
     {
-        ThreadHelper.ThrowIfNotOnUIThread();
-        SqlAssistDiagnostics.WriteAlways("顯示物件結構命令抵達 SqlAssist（命令表）");
+        SqlObjectNavigation.ShowStructure(view, view.Caret.Position.BufferPosition, _package);
+        return "";
+    });
 
-        // BeforeQueryStatus 通常會擋掉，但殼層不保證每一次派送前都問過狀態。
-        if (!SqlAssistSettingsStore.Current.Enabled)
-        {
-            SqlAssistStatusBar.Show(_package, CommandText.Disabled);
-            return;
-        }
-
-        if (ActiveSqlEditor.Current is not { } textView)
-        {
-            SqlAssistStatusBar.Show(_package, CommandText.PlaceCaretInQueryWindow);
-            return;
-        }
-
-        SqlObjectNavigation.ShowStructure(textView, textView.Caret.Position.BufferPosition, _package);
-    }
-
-    /// <summary>
-    /// 以片段包住選取範圍。
-    /// </summary>
-    /// <remarks>
-    /// 與 <c>Edit.SurroundWith</c> 走同一份實作（<see cref="SqlSnippetSurroundAction"/>）。
-    /// 回饋一律走狀態列，<b>不用對話框</b>——這個命令也可能從濾鏡那條按鍵路徑進來，
-    /// 而一個要按確定才消失的視窗出現在按鍵路徑上，比沒有反應更糟。
-    /// </remarks>
-    private void SurroundWith(object? sender, EventArgs eventArgs)
-    {
-        ThreadHelper.ThrowIfNotOnUIThread();
-
-        try
-        {
-            SqlAssistDiagnostics.Write("包夾命令抵達 SqlAssist（命令表）");
-
-            // BeforeQueryStatus 已經擋掉這幾種，但殼層不保證每一次派送前都問過狀態。
-            if (!SqlAssistSettingsStore.Current.Enabled)
-            {
-                SqlAssistStatusBar.Show(_package, CommandText.Disabled);
-                return;
-            }
-
-            if (ActiveSqlEditor.Current is not { } textView)
-            {
-                SqlAssistStatusBar.Show(_package, CommandText.PlaceCaretInQueryWindow);
-                return;
-            }
-
-            if (!SqlSnippetSurroundAction.TryBegin(textView, out var message))
-            {
-                SqlAssistStatusBar.Show(_package, message);
-            }
-        }
-        catch (Exception exception)
-        {
-            // 同上：這條路徑綁著按鍵，例外也走狀態列。
-            SqlAssistDiagnostics.WriteAlways($"以片段包住選取範圍失敗：{exception}");
-            SqlAssistStatusBar.Show(_package, CommandText.SurroundFailed);
-        }
-    }
+    /// <summary>以片段包住選取範圍；與 <c>Edit.SurroundWith</c> 走同一份實作。</summary>
+    private void SurroundWith() => RunInEditor("以片段包住選取範圍", CommandText.SurroundFailed, view =>
+        SqlSnippetSurroundAction.TryBegin(view, out var message) ? "" : message);
 
     /// <summary>
     /// 把查詢視窗目前的 SQL 加進 SQL Memory 的收藏。
     /// </summary>
+    /// <remarks>成功與取消都已經由收藏對話框自己交代完，再彈一個要按確定的視窗只是多一次點擊。</remarks>
+    private void AddToFavorites() => RunInEditor("新增至收藏", CommandText.AddFavoriteFailed, view =>
+        SqlMemoryHost.Runtime.IsAvailable
+            ? SqlMemoryFavoriteAction.Begin(view, _package)
+            : CommandText.SqlMemoryDisabledForFavorite);
+
+    /// <summary>重新載入目前連線的物件。</summary>
     /// <remarks>
-    /// 回饋走狀態列而不是對話框：成功與取消都已經由收藏對話框自己交代完，
-    /// 再彈一個要按確定的視窗只是多一次點擊。失敗的原因仍然看得見。
+    /// 不必另外去戳已經開著的清單：原生管線每次觸發都會重新問來源。
+    /// 清的也不只是快取內容——連「現在連到哪個資料庫」都要重新確認，否則換過
+    /// 資料庫之後按下它，重新載入的仍然是舊資料庫的物件，而那正是使用者按它的
+    /// 原因；兩件事一起由 <see cref="SqlMetadataService.InvalidateAll"/> 做掉。
     /// </remarks>
-    private void AddToFavorites(object? sender, EventArgs eventArgs)
+    private void RefreshSuggestions() => RunFromKey("重新整理建議", CommandText.RefreshSuggestionsFailed, () =>
     {
-        ThreadHelper.ThrowIfNotOnUIThread();
-
-        try
-        {
-            // BeforeQueryStatus 通常會擋掉，但殼層不保證每一次派送前都問過狀態。
-            if (!SqlAssistSettingsStore.Current.Enabled)
-            {
-                SqlAssistStatusBar.Show(_package, CommandText.Disabled);
-                return;
-            }
-
-            if (!SqlMemoryHost.Runtime.IsAvailable)
-            {
-                SqlAssistStatusBar.Show(_package, CommandText.SqlMemoryDisabledForFavorite);
-                return;
-            }
-
-            if (ActiveSqlEditor.Current is not { } textView)
-            {
-                SqlAssistStatusBar.Show(_package, CommandText.PlaceCaretInQueryWindow);
-                return;
-            }
-
-            if (SqlMemoryFavoriteAction.Begin(textView, _package) is { Length: > 0 } message)
-            {
-                SqlAssistStatusBar.Show(_package, message);
-            }
-        }
-        catch (Exception exception)
-        {
-            SqlAssistDiagnostics.WriteAlways($"新增至收藏失敗：{exception}");
-            SqlAssistStatusBar.Show(_package, CommandText.AddFavoriteFailed);
-        }
-    }
+        SqlMetadataService.InvalidateAll();
+        return CommandText.SuggestionsRefreshed;
+    });
 
     /// <summary>「聚焦通知」：沒有東西可以聚焦時在狀態列說一聲，不是按了沒反應。</summary>
-    private void FocusNotifications(object? sender, EventArgs eventArgs)
+    private void FocusNotifications()
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         if (!NotificationIslandController.Default.Focus())
@@ -456,16 +382,25 @@ internal sealed class SqlAssistCommands
     }
 
     /// <summary>
-    /// 工具選單命令的失敗處理：記錄完整例外，並讓使用者看見原因。
+    /// 執行一個工具選單命令；失敗時記錄完整例外，並讓使用者看見原因。
     /// </summary>
     /// <remarks>
     /// 刻意不走 <see cref="SqlAssistPlatformGuard"/>。那一族的意思是「這一輪安靜地
     /// 什麼都不做」，但使用者是自己按下這個選單項目的——什麼都沒發生等於故障。
     /// </remarks>
-    private void Report(string operation, Exception exception)
+    private void RunFromMenu(string operation, Action action)
     {
-        SqlAssistDiagnostics.WriteAlways($"{operation}失敗：{exception}");
-        ShowMessage(CommandText.OperationFailed(operation, exception.Message), OLEMSGICON.OLEMSGICON_CRITICAL);
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        try
+        {
+            action();
+        }
+        catch (Exception exception)
+        {
+            SqlAssistDiagnostics.WriteAlways($"{operation}失敗：{exception}");
+            ShowMessage(CommandText.OperationFailed(operation, exception.Message), OLEMSGICON.OLEMSGICON_CRITICAL);
+        }
     }
 
     private void ShowMessage(string message, OLEMSGICON icon = OLEMSGICON.OLEMSGICON_WARNING)
@@ -490,41 +425,21 @@ internal sealed class SqlAssistCommands
     ///
     /// 成功只回報狀態列，完整報告留在紀錄檔；失敗仍以原生訊息框說明原因。
     /// </remarks>
-    private void ProbeResultGrid(object? sender, EventArgs eventArgs)
+    private void ProbeResultGrid() => RunFromMenu(CommandText.OperationProbeResultGrid, () =>
     {
-        ThreadHelper.ThrowIfNotOnUIThread();
+        var report = SqlAssistResultGridProbe.Run();
+        var summary = Array.Find(
+            report.Split('\n'),
+            line => line.StartsWith(SqlAssistResultGridProbe.GridCountLabel, StringComparison.Ordinal))
+            ?.Trim() ?? SqlAssistResultGridProbe.MissingGridCountLine;
 
-        try
-        {
-            var report = SqlAssistResultGridProbe.Run();
-            var summary = Array.Find(
-                report.Split('\n'),
-                line => line.StartsWith(SqlAssistResultGridProbe.GridCountLabel, StringComparison.Ordinal))
-                ?.Trim() ?? SqlAssistResultGridProbe.MissingGridCountLine;
+        SqlAssistStatusBar.Show(_package, CommandText.ProbeCompleted(summary));
+    });
 
-            SqlAssistStatusBar.Show(_package, CommandText.ProbeCompleted(summary));
-        }
-        catch (Exception exception)
-        {
-            Report(CommandText.OperationProbeResultGrid, exception);
-        }
-    }
-
-    private void ShowAboutAndDiagnostics(object? sender, EventArgs eventArgs)
-    {
-        ThreadHelper.ThrowIfNotOnUIThread();
-
-        try
-        {
-            var snapshot = SqlAssistDiagnosticSnapshotFactory.Create();
-            new SqlAssistAboutWindow(snapshot, TryOpenSettings, OpenDiagnosticsLogCore,
-                () => SqlAssistUpdateCheckCommand.Execute(_package)).ShowModal();
-        }
-        catch (Exception exception)
-        {
-            Report(CommandText.OperationOpenAbout, exception);
-        }
-    }
+    private void ShowAboutAndDiagnostics() => RunFromMenu(CommandText.OperationOpenAbout, () =>
+        new SqlAssistAboutWindow(
+            SqlAssistDiagnosticSnapshotFactory.Create(), () => TryOpenSettings(_package), OpenDiagnosticsLogCore,
+            () => SqlAssistUpdateCheckCommand.Execute(_package)).ShowModal());
 
     /// <summary>
     /// 開啟程式碼片段管理員。
@@ -533,41 +448,14 @@ internal sealed class SqlAssistCommands
     /// 存檔之後不必手動重整建議清單：清單的候選是依 <c>SqlSnippetStore.Current</c>
     /// 的參考重建的，存檔換掉了那份參考，下一次按鍵就會拿到新的。
     /// </remarks>
-    private void ManageSnippets(object? sender, EventArgs eventArgs)
-    {
-        ThreadHelper.ThrowIfNotOnUIThread();
-
-        try
-        {
-            new SqlSnippetManagerWindow().ShowModal();
-        }
-        catch (Exception exception)
-        {
-            Report(CommandText.OperationOpenSnippetManager, exception);
-        }
-    }
+    private void ManageSnippets() => RunFromMenu(CommandText.OperationOpenSnippetManager,
+        () => new SqlSnippetManagerWindow().ShowModal());
 
     /// <summary>開啟 Unified Settings 並定位到 SqlAssist 分類。</summary>
-    private void OpenSettings(object? sender, EventArgs eventArgs)
+    private void OpenSettings() => RunFromMenu(CommandText.OperationOpenSettings, () =>
     {
-        ThreadHelper.ThrowIfNotOnUIThread();
-
-        try
-        {
-            if (TryOpenSettings())
-            {
-                return;
-            }
-
-            ShowMessage(CommandText.SettingsUnavailable);
-        }
-        catch (Exception exception)
-        {
-            Report(CommandText.OperationOpenSettings, exception);
-        }
-    }
-
-    private bool TryOpenSettings() => TryOpenSettings(_package);
+        if (!TryOpenSettings(_package)) ShowMessage(CommandText.SettingsUnavailable);
+    });
 
     internal static bool TryOpenSettings(IServiceProvider serviceProvider)
     {
@@ -583,76 +471,30 @@ internal sealed class SqlAssistCommands
         return true;
     }
 
-    private void OpenDiagnosticsLog(object? sender, EventArgs eventArgs)
-    {
-        ThreadHelper.ThrowIfNotOnUIThread();
+    private void OpenDiagnosticsLog() => RunFromMenu(CommandText.OpenDiagnosticsLog, OpenDiagnosticsLogCore);
 
-        try
-        {
-            OpenDiagnosticsLogCore();
-        }
-        catch (Exception exception)
-        {
-            Report(CommandText.OpenDiagnosticsLog, exception);
-        }
-    }
-
-    private void AddColorCommand(int commandId, string moniker, Func<SqlAssistSettings, string> read, ThemeBrush role)
-    {
-        AddCommand(commandId, (_, _) =>
+    // 使用者選色與設定寫入失敗要顯示原因，不交給 Guard 靜默降級。
+    private void AddColorCommand(int commandId, string moniker, Func<SqlAssistSettings, string> read, ThemeBrush role) =>
+        AddCommand(commandId, () => RunFromMenu(CommandText.OperationPickColor, () =>
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            // 使用者選色與設定寫入失敗要顯示原因，不交給 Guard 靜默降級。
-            try
+            IServiceProvider services = _package;
+            if (services.GetService(typeof(SVsUIShell)) is not IVsUIShell shell)
             {
-                IServiceProvider services = _package;
-                if (services.GetService(typeof(SVsUIShell)) is not IVsUIShell shell)
-                {
-                    ShowMessage(CommandText.ColorPickerUnavailable);
-                    return;
-                }
-                Microsoft.VisualStudio.ErrorHandler.ThrowOnFailure(shell.GetDialogOwnerHwnd(out var owner));
-                var color = SqlColorPicker.Pick(owner, read(SqlAssistSettingsStore.Current), ((SolidColorBrush)VsThemeBrushes.Get(role)).Color);
-                if (color is not null && !SqlAssistSettingsStore.TrySetValue(moniker, color))
-                    ShowMessage(CommandText.ColorNotSaved);
+                ShowMessage(CommandText.ColorPickerUnavailable);
+                return;
             }
-            catch (Exception exception)
-            {
-                Report(CommandText.OperationPickColor, exception);
-            }
-        });
-    }
+
+            Microsoft.VisualStudio.ErrorHandler.ThrowOnFailure(shell.GetDialogOwnerHwnd(out var owner));
+            var color = SqlColorPicker.Pick(owner, read(SqlAssistSettingsStore.Current), ((SolidColorBrush)VsThemeBrushes.Get(role)).Color);
+            if (color is not null && !SqlAssistSettingsStore.TrySetValue(moniker, color))
+                ShowMessage(CommandText.ColorNotSaved);
+        }));
 
     private void OpenDiagnosticsLogCore()
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         SqlAssistDiagnostics.EnsureLogFile();
         VsShellUtilities.OpenDocument(_package, SqlAssistDiagnostics.LogPath);
-    }
-
-    /// <remarks>
-    /// 不必另外去戳已經開著的清單：原生管線每次觸發都會重新問來源。
-    /// 清的也不只是快取內容——連「現在連到哪個資料庫」都要重新確認，否則換過
-    /// 資料庫之後按下它，重新載入的仍然是舊資料庫的物件，而那正是使用者按它的
-    /// 原因；兩件事一起由 <see cref="SqlMetadataService.InvalidateAll"/> 做掉。
-    /// </remarks>
-    private void RefreshSuggestions(object? sender, EventArgs eventArgs)
-    {
-        ThreadHelper.ThrowIfNotOnUIThread();
-
-        try
-        {
-            SqlMetadataService.InvalidateAll();
-            SqlAssistDiagnostics.WriteAlways("使用者已要求重新整理建議");
-            SqlAssistStatusBar.Show(
-                _package,
-                CommandText.SuggestionsRefreshed);
-        }
-        catch (Exception exception)
-        {
-            // 這條路徑綁著按鍵，失敗必須可見，但不應用對話框打斷編輯。
-            SqlAssistDiagnostics.WriteAlways($"重新整理建議失敗：{exception}");
-            SqlAssistStatusBar.Show(_package, CommandText.RefreshSuggestionsFailed);
-        }
     }
 }
