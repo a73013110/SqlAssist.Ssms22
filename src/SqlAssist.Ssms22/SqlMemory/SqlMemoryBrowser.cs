@@ -87,12 +87,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         _commands = new SqlMemoryItemCommands(package);
         _commands.Removed += row => SqlAssistPlatformGuard.Run("移除 SQL Memory 列", () => RemoveRow(row));
         _commands.Replaced += (row, updated) => SqlAssistPlatformGuard.Run("更新 SQL Memory 列", () => ReplaceRow(row, updated));
-        VsThemeBrushes.Apply(this);
-        FontFamily = SqlAssistChrome.InterfaceFont;
-        FontSize = SqlAssistChrome.DefaultMetrics.Body;
-        SetResourceReference(BackgroundProperty, ThemeBrush.WindowBackground);
-        SetResourceReference(ForegroundProperty, ThemeBrush.WindowForeground);
-        MinWidth = 300;
+        SqlAssistSurface.ApplyToolWindow(this, "SQL Memory 搜尋快捷鍵", () => IsUsageSelected ? null : _search);
         // 勾選以列識別為鍵，與 ListBox 的焦點／預覽分開。刪除與列上的刪除同一條規則：隔一條線、一律確認；
         // 不給快捷鍵，Delete 在多選模式中仍只作用在焦點列，一個按鍵刪掉一整批太容易誤觸。
         _selection = new SqlCardSelection<SqlMemoryRow, Guid>(_rows, row => row.Id);
@@ -182,11 +177,6 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
             UpdateActions();
             UpdatePreview();
         });
-        PreviewKeyDown += (_, e) => SqlMemoryActions.Run(() =>
-        {
-            if (e.Key != Key.F || e.KeyboardDevice.Modifiers != ModifierKeys.Control || IsUsageSelected) return;
-            _search.Focus(); e.Handled = true;
-        }, Report);
         _searchTimer = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.MemorySearch, "重讀 SQL Memory 清單", () => Load());
         // 只刷新相對時間；宿主狀態由事件推過來，不輪詢。
         _clockTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMinutes(1) };

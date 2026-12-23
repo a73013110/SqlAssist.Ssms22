@@ -1,6 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace SqlAssist.Ssms22.UI;
 
@@ -8,7 +6,7 @@ namespace SqlAssist.Ssms22.UI;
 /// 所有 <c>DialogWindow</c> 共用的殼層設定；版面元件在 <see cref="SqlAssistChrome"/> 的對話框分部。
 /// </summary>
 /// <remarks>
-/// 與 <see cref="SqlAssistChrome"/> 分開，是因為這裡要向 SSMS 取主題資源，
+/// 與 <see cref="SqlAssistChrome"/> 分開，是因為 <see cref="SqlAssistSurface"/> 要向 SSMS 取主題資源，
 /// 而 Chrome 必須能單獨編進 WPF 測試。
 /// </remarks>
 internal static class SqlAssistDialogs
@@ -18,7 +16,7 @@ internal static class SqlAssistDialogs
     /// <param name="height">null 表示依內容決定高度（<see cref="SizeToContent.Height"/>）。</param>
     public static void Configure(Window window, string title, double width, double? height, double minWidth = 0, double minHeight = 0)
     {
-        VsThemeBrushes.Apply(window);
+        SqlAssistSurface.Apply(window);
         window.Title = title;
         window.Width = width;
         if (height is { } value) window.Height = value;
@@ -27,11 +25,5 @@ internal static class SqlAssistDialogs
         window.MinHeight = minHeight;
         window.ShowInTaskbar = false;
         window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        window.FontFamily = SqlAssistChrome.InterfaceFont;
-        window.FontSize = SqlAssistChrome.DefaultMetrics.Body;
-        window.SetResourceReference(Control.BackgroundProperty, ThemeBrush.WindowBackground);
-        window.SetResourceReference(Control.ForegroundProperty, ThemeBrush.WindowForeground);
-        // 字距交給排版而不是像素對齊，小字級下才不會忽寬忽窄。
-        TextOptions.SetTextFormattingMode(window, TextFormattingMode.Ideal);
     }
 }

@@ -100,12 +100,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         _scope.Changed += (_, _) => Run(Reload);
         _model.EditsChanged += OnEditsChanged;
 
-        VsThemeBrushes.Apply(this);
-        FontFamily = SqlAssistChrome.InterfaceFont;
-        FontSize = Metrics.Body;
-        SetResourceReference(BackgroundProperty, ThemeBrush.WindowBackground);
-        SetResourceReference(ForegroundProperty, ThemeBrush.WindowForeground);
-        MinWidth = 300;
+        SqlAssistSurface.ApplyToolWindow(this, "資料字典搜尋快捷鍵", () => _filter);
 
         _objects = CreateObjectGrid(out _kindColumn);
         _detail = CreateColumnGrid(showOwner: false, DictionaryText.ColumnsName);
@@ -147,13 +142,6 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         Content = root;
 
         _filterTimer = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.Search, "過濾資料字典", () => Run(FilterChanged));
-
-        PreviewKeyDown += (_, e) => Run(() =>
-        {
-            if (e.Key != Key.F || e.KeyboardDevice.Modifiers != ModifierKeys.Control) return;
-            _filter.Focus();
-            e.Handled = true;
-        });
 
         IsVisibleChanged += (_, _) => SqlAssistPlatformGuard.Run("切換資料字典可見度", () =>
         {

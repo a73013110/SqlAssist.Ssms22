@@ -13,6 +13,12 @@ public static class SqlMetadataQueries
     public const string ObjectIdParameterName = "@objectId";
 
     /// <summary>
+    /// <c>sys.objects.type</c> 裡使用者認得的那幾種；第一層與搜尋索引共用。種類由讀取端的 <see cref="Model.SqlObjectKind"/> 對應決定。
+    /// </summary>
+    /// <remarks>兩邊各寫一份的症狀是新增一種之後只有建議清單列得出來、SQL Search 搜不到，或反過來。</remarks>
+    internal const string UserObjectTypes = "('U', 'V', 'P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT', 'TR', 'TA', 'SO')";
+
+    /// <summary>
     /// 第一層：物件清單。只取識別欄位，不含定義本文——真實資料庫裡
     /// sys.sql_modules.definition 動輒數 MB，不能在每次開啟編輯器時全部拉回來。
     /// </summary>
@@ -34,7 +40,7 @@ SELECT
 FROM sys.objects AS o
 INNER JOIN sys.schemas AS s ON s.schema_id = o.schema_id
 WHERE o.is_ms_shipped = 0
-  AND o.type IN ('U', 'V', 'P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT', 'TR', 'TA', 'SO')
+  AND o.type IN " + UserObjectTypes + @"
 UNION ALL
 SELECT
     sn.object_id,

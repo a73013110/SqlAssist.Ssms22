@@ -71,7 +71,7 @@ SELECT
 FROM sys.objects AS o
 INNER JOIN sys.schemas AS s ON s.schema_id = o.schema_id
 WHERE o.is_ms_shipped = 0
-  AND o.type IN ('U', 'V', 'P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT', 'TR', 'TA', 'SO')
+  AND o.type IN " + Querying.SqlMetadataQueries.UserObjectTypes + @"
 UNION ALL
 SELECT
     sn.object_id,

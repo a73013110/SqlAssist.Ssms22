@@ -157,12 +157,9 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         _categoryOptions = SqlSearchBrowserModel.CategoryOptions(_providers.Aggregator.Providers);
         _model.UseCategories(_categoryOptions);
 
-        VsThemeBrushes.Apply(this);
-        FontFamily = SqlAssistChrome.InterfaceFont;
-        FontSize = SqlAssistChrome.DefaultMetrics.Body;
-        SetResourceReference(BackgroundProperty, ThemeBrush.WindowBackground);
-        SetResourceReference(ForegroundProperty, ThemeBrush.WindowForeground);
-        MinWidth = 300;
+        // 只攔 Ctrl+F。上一處／下一處沒有鍵盤捷徑：F3 被宿主在 WPF 看到之前就吃掉了
+        // （命令路由的 pretranslate），這裡接不到，理由見 SqlMatchNavigator。
+        SqlAssistSurface.ApplyToolWindow(this, "SQL Search 搜尋快捷鍵", () => _search);
 
         var root = new DockPanel { Margin = new Thickness(SqlAssistChrome.Spacing.Group) };
         // 工具窗沒有原生 Titlebar，第一列直接是工具列；不另做一條看起來像第二條標題列的粗體區塊。
@@ -207,16 +204,6 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         _settleTimer = new DelayedAction(Dispatcher, NewRowSettle, "結束 SQL Search 進場", () =>
         {
             foreach (var row in _rows) row.IsNew = false;
-        });
-
-        // 只攔 Ctrl+F。上一處／下一處沒有鍵盤捷徑：F3 被宿主在 WPF 看到之前就吃掉了
-        // （命令路由的 pretranslate），這裡接不到，理由見 SqlMatchNavigator。
-        PreviewKeyDown += (_, e) => Run(() =>
-        {
-            if (e.Key != Key.F || e.KeyboardDevice.Modifiers != ModifierKeys.Control) return;
-
-            _search.Focus();
-            e.Handled = true;
         });
 
         IsVisibleChanged += (_, _) => SqlAssistPlatformGuard.Run("切換 SQL Search 可見度", () =>
