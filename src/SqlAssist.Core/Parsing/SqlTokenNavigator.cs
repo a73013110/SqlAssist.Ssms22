@@ -414,6 +414,19 @@ public static class SqlTokenNavigator
     /// <remarks>括號裡的逗號屬於那一組（<c>decimal(10, 2)</c>），不算。</remarks>
     public static int FindListItemEnd(IReadOnlyList<SqlToken> tokens, int start, int end)
     {
+        var comma = FindTopLevel(tokens, start, end, static token => token.IsPunctuation(","));
+        return comma < 0 ? end : comma;
+    }
+
+    /// <summary>
+    /// 從 <paramref name="start"/> 往後、不進括號，第一個符合條件的詞元；沒有時為 -1。
+    /// </summary>
+    /// <remarks>
+    /// 巢狀查詢、引數與型別長度裡的字屬於它們自己。各處各寫一份深度計數的症狀是其中一份
+    /// 忘了跳過括號，把子查詢裡的 <c>INTO</c> 或逗號當成這一層的。
+    /// </remarks>
+    public static int FindTopLevel(IReadOnlyList<SqlToken> tokens, int start, int end, Func<SqlToken, bool> matches)
+    {
         var depth = 0;
 
         for (var index = start; index < end; index++)
@@ -423,22 +436,43 @@ public static class SqlTokenNavigator
             if (token.IsPunctuation("("))
             {
                 depth++;
-                continue;
             }
-
-            if (token.IsPunctuation(")"))
+            else if (token.IsPunctuation(")"))
             {
                 depth--;
-                continue;
             }
-
-            if (depth == 0 && token.IsPunctuation(","))
+            else if (depth == 0 && matches(token))
             {
                 return index;
             }
         }
 
-        return end;
+        return -1;
+    }
+
+    /// <summary>
+    /// 整份指令碼裡由 <paramref name="nameAt"/> 認出的名稱，依出現順序、不分大小寫不重複。
+    /// </summary>
+    /// <param name="nameAt">給一個詞元索引，回傳它引出的名稱的詞元索引；不是時回 -1。</param>
+    /// <remarks>絕大多數指令碼一個都沒有，所以找到第一個才配置。</remarks>
+    public static IReadOnlyList<string> CollectDistinctNames(
+        IReadOnlyList<SqlToken> tokens,
+        Func<IReadOnlyList<SqlToken>, int, int> nameAt)
+    {
+        List<string>? names = null;
+        HashSet<string>? seen = null;
+
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var name = nameAt(tokens, index);
+
+            if (name >= 0 && (seen ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(tokens[name].Value))
+            {
+                (names ??= new List<string>()).Add(tokens[name].Value);
+            }
+        }
+
+        return (IReadOnlyList<string>?)names ?? Array.Empty<string>();
     }
 
     /// <summary>

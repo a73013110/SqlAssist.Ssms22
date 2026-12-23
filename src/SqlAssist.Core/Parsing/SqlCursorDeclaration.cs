@@ -141,21 +141,7 @@ public static class SqlCursorDeclaration
             throw new ArgumentNullException(nameof(tokens));
         }
 
-        List<string>? names = null;
-        HashSet<string>? seen = null;
-
-        for (var index = 0; index < tokens.Count; index++)
-        {
-            var name = FindName(tokens, index);
-
-            if (name >= 0 &&
-                (seen ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(tokens[name].Value))
-            {
-                (names ??= new List<string>()).Add(tokens[name].Value);
-            }
-        }
-
-        return (IReadOnlyList<string>?)names ?? Array.Empty<string>();
+        return SqlTokenNavigator.CollectDistinctNames(tokens, FindName);
     }
 
     /// <summary>

@@ -197,23 +197,9 @@ public static class SqlScriptObjectSuggestions
     /// （含 <c>EXEC @rc = #p</c>）。呼叫也算數：程序可能是前一個工作階段建立的，
     /// 這份指令碼裡只剩呼叫。
     /// </remarks>
-    private static IReadOnlyCollection<string> CollectTemporaryProcedures(IReadOnlyList<SqlToken> tokens)
-    {
-        List<string>? names = null;
-        HashSet<string>? seen = null;
-
-        for (var index = 1; index < tokens.Count; index++)
-        {
-            if (IsTemporaryName(tokens[index]) &&
-                NamesProcedure(tokens, index) &&
-                (seen ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(tokens[index].Value))
-            {
-                (names ??= new List<string>()).Add(tokens[index].Value);
-            }
-        }
-
-        return (IReadOnlyCollection<string>?)names ?? Array.Empty<string>();
-    }
+    private static IReadOnlyCollection<string> CollectTemporaryProcedures(IReadOnlyList<SqlToken> tokens) =>
+        SqlTokenNavigator.CollectDistinctNames(tokens, static (all, index) =>
+            index >= 1 && IsTemporaryName(all[index]) && NamesProcedure(all, index) ? index : -1);
 
     private static bool NamesProcedure(IReadOnlyList<SqlToken> tokens, int name)
     {

@@ -830,28 +830,10 @@ public sealed class SqlColumnSourceResolver
     }
 
     /// <summary>DML 這一層（不進括號）的 OUTPUT 之後第一個詞元；沒有 OUTPUT 時是 -1。</summary>
-    private int FindOutputList(int start, int end)
-    {
-        var depth = 0;
-
-        for (var i = start; i < end; i++)
-        {
-            if (_tokens[i].IsPunctuation("("))
-            {
-                depth++;
-            }
-            else if (_tokens[i].IsPunctuation(")"))
-            {
-                depth--;
-            }
-            else if (depth == 0 && _tokens[i].IsKeyword("OUTPUT"))
-            {
-                return i + 1;
-            }
-        }
-
-        return -1;
-    }
+    private int FindOutputList(int start, int end) =>
+        SqlTokenNavigator.FindTopLevel(_tokens, start, end, static token => token.IsKeyword("OUTPUT")) is >= 0 and var output
+            ? output + 1
+            : -1;
 
     private bool TryResolveInnerWildcard(
         IReadOnlyList<SqlTableReference> innerSources,
@@ -936,43 +918,11 @@ public sealed class SqlColumnSourceResolver
     /// <summary>選取清單裡下一個逗號或子句關鍵字的位置。</summary>
     private int FindItemEnd(int index, int end)
     {
-        var depth = 0;
-
-        for (var i = index; i < end; i++)
-        {
-            var token = _tokens[i];
-
-            if (token.IsPunctuation("("))
-            {
-                depth++;
-                continue;
-            }
-
-            if (token.IsPunctuation(")"))
-            {
-                depth--;
-                continue;
-            }
-
-            if (depth > 0)
-            {
-                continue;
-            }
-
-            if (token.IsPunctuation(",") || token.IsPunctuation(";"))
-            {
-                return i;
-            }
-
-            if (token.Kind == SqlTokenKind.Identifier &&
-                !token.IsQuoted &&
-                SelectListEnd.Contains(token.Value))
-            {
-                return i;
-            }
-        }
-
-        return end;
+        var itemEnd = SqlTokenNavigator.FindTopLevel(_tokens, index, end, static token =>
+            token.IsPunctuation(",") ||
+            token.IsPunctuation(";") ||
+            (token.Kind == SqlTokenKind.Identifier && !token.IsQuoted && SelectListEnd.Contains(token.Value)));
+        return itemEnd < 0 ? end : itemEnd;
     }
 
     /// <summary>選取項是不是 <c>*</c> 或 <c>別名.*</c>。</summary>
@@ -1295,37 +1245,14 @@ public sealed class SqlColumnSourceResolver
     /// </remarks>
     private static int FindSelectIntoTarget(IReadOnlyList<SqlToken> tokens, int start, int end)
     {
-        var depth = 0;
+        var into = SqlTokenNavigator.FindTopLevel(tokens, start, end, static token => token.IsKeyword("INTO"));
 
-        for (var index = start; index < end; index++)
-        {
-            var token = tokens[index];
-
-            if (token.IsPunctuation("("))
-            {
-                depth++;
-                continue;
-            }
-
-            if (token.IsPunctuation(")"))
-            {
-                depth--;
-                continue;
-            }
-
-            if (depth != 0 || !token.IsKeyword("INTO"))
-            {
-                continue;
-            }
-
-            return index + 1 < end &&
-                tokens[index + 1].Kind == SqlTokenKind.Identifier &&
-                tokens[index + 1].Value.Length > 1 &&
-                tokens[index + 1].Value[0] == '#'
-                ? index + 1
+        return into >= 0 &&
+            into + 1 < end &&
+            tokens[into + 1].Kind == SqlTokenKind.Identifier &&
+            tokens[into + 1].Value.Length > 1 &&
+            tokens[into + 1].Value[0] == '#'
+                ? into + 1
                 : -1;
-        }
-
-        return -1;
     }
 }
