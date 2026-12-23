@@ -544,7 +544,7 @@ internal static partial class SqlAssistChrome
             SqlActionTone.Favorite => (ThemeBrush.FavoriteBackground, ThemeBrush.FavoritePressed, ThemeBrush.FavoriteForeground),
             _ => (ThemeBrush.RowSelected, ThemeBrush.RowPressed, ThemeBrush.SelectedForeground)
         };
-        var background = new FrameworkElementFactory(typeof(Border)) { Name = "bg" };
+        var background = CreateStateFrame("bg");
         // ContentPresenter 的附加前景預設是黑色；明確承接控制項，互動 trigger 才能覆寫同一來源。
         background.SetBinding(TextElement.ForegroundProperty, TemplatedParent(nameof(Control.Foreground)));
         if (primary)
@@ -552,15 +552,6 @@ internal static partial class SqlAssistChrome
             // 主要動作本身是破壞性時，靜止底色就用語意色；停駐底色與中性主要動作一樣不另外加深。
             background.SetResourceReference(Border.BackgroundProperty, tone == SqlActionTone.Danger ? hover : ThemeBrush.AccentBackground);
         }
-        else
-        {
-            background.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        }
-
-        background.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        background.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        background.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
-        background.SetBinding(Border.PaddingProperty, TemplatedParent(nameof(Control.Padding)));
 
         background.AppendChild(CenteredContent());
 
@@ -1073,6 +1064,7 @@ internal static partial class SqlAssistChrome
     {
         var style = new Style(typeof(TabItem));
         style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.DimForeground));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 3, 12, 4)));
         var tab = new TabItem { Header = header, Content = content, Template = CreateTabItemTemplate(), Style = style };
         tab.SetBinding(AutomationProperties.NameProperty,
             new Binding { Source = header, Path = new PropertyPath(AutomationProperties.NameProperty) });
@@ -1085,11 +1077,7 @@ internal static partial class SqlAssistChrome
     /// <summary>分段控制器裡的一段；只給 <see cref="CreateTab(SqlTabHeader, object?)"/> 用，前景的約定見那裡。</summary>
     private static ControlTemplate CreateTabItemTemplate()
     {
-        var segment = new FrameworkElementFactory(typeof(Border)) { Name = "segment" };
-        segment.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        segment.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        segment.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        segment.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
+        var segment = CreateStateFrame("segment");
         segment.SetValue(Border.PaddingProperty, new Thickness(12, 3, 12, 4));
 
         var label = new FrameworkElementFactory(typeof(ContentPresenter));

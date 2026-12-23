@@ -73,14 +73,8 @@ internal static partial class SqlAssistChrome
     /// <summary>工具列上的過濾下拉按鈕；與其他工具列按鈕同高，不另立一種外觀。</summary>
     public static Style CreateFilterButtonStyle()
     {
-        var style = new Style(typeof(Button));
-        style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, DefaultMetrics.Body));
-        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 26d));
+        var style = CreateClickableStyle(typeof(Button), template: null, DefaultMetrics.Body, minHeight: 26);
         style.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
-        style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
-        style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
-        style.Setters.Add(ClickCursorSetter());
         return style;
     }
 

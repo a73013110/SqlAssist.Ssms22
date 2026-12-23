@@ -36,6 +36,34 @@ internal static partial class SqlAssistChrome
         template.Triggers.Add(disabled);
     }
 
+    /// <summary>平常看不見的外框：狀態觸發器替它上底色與框線，寬度早就佔好，出現時內容不會跳動。</summary>
+    private static FrameworkElementFactory CreateStateFrame(string name)
+    {
+        var frame = new FrameworkElementFactory(typeof(Border)) { Name = name };
+        frame.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        frame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
+        frame.SetBinding(Border.PaddingProperty, TemplatedParent(nameof(Control.Padding)));
+        return frame;
+    }
+
+    /// <summary>工具列與分段開關上可點的控制項：介面字型、手形游標；焦點由樣板自己畫，不要內建的虛線。</summary>
+    /// <param name="template">null 時由呼叫端另外指定樣板。</param>
+    private static Style CreateClickableStyle(
+        Type targetType, ControlTemplate? template, double fontSize, double minHeight, ThemeBrush foreground = ThemeBrush.ListForeground)
+    {
+        var style = new Style(targetType);
+        if (template is not null) style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
+        style.Setters.Add(new Setter(Control.FontSizeProperty, fontSize));
+        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, minHeight));
+        style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
+        style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, foreground));
+        style.Setters.Add(ClickCursorSetter());
+        return style;
+    }
+
     /// <summary>自己畫外框與焦點的清單容器：內容撐滿、用介面字型，不要內建的焦點虛線。</summary>
     private static Style CreateRowContainerStyle(ControlTemplate template)
     {

@@ -263,16 +263,9 @@ internal static partial class SqlAssistChrome
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "pill");
         AddTrigger(template, ButtonBase.IsPressedProperty, Border.BackgroundProperty, ThemeBrush.RowPressed, "pill");
         FadeWhenDisabled(template, 0.45);
-        var style = new Style(typeof(RadioButton));
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
-        style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, DefaultMetrics.Caption));
+        var style = CreateClickableStyle(typeof(RadioButton), template, DefaultMetrics.Caption, minHeight: 24);
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 2, 4, 2)));
         style.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
-        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 24d));
-        style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
-        style.Setters.Add(ClickCursorSetter());
-        style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
         return style;
     }
 

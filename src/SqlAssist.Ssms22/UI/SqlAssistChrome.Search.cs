@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
-using System.Windows.Media;
 
 namespace SqlAssist.Ssms22.UI;
 
@@ -225,12 +224,7 @@ internal static partial class SqlAssistChrome
     /// </remarks>
     public static Style CreateSegmentToggleStyle()
     {
-        var segment = new FrameworkElementFactory(typeof(Border)) { Name = "segment" };
-        segment.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        segment.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        segment.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        segment.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
-        segment.SetBinding(Border.PaddingProperty, TemplatedParent(nameof(Control.Padding)));
+        var segment = CreateStateFrame("segment");
 
         var label = CenteredContent("label");
         label.SetResourceReference(TextElement.ForegroundProperty, ThemeBrush.DimForeground);
@@ -251,15 +245,8 @@ internal static partial class SqlAssistChrome
 
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "segment");
 
-        var style = new Style(typeof(ToggleButton));
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        var style = CreateClickableStyle(typeof(ToggleButton), template, DefaultMetrics.Caption, minHeight: 22, ThemeBrush.DimForeground);
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 3, 10, 4)));
-        style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, DefaultMetrics.Caption));
-        style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
-        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 22d));
-        style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.DimForeground));
-        style.Setters.Add(ClickCursorSetter());
         return style;
     }
 
@@ -305,12 +292,7 @@ internal static partial class SqlAssistChrome
     /// </remarks>
     public static Style CreateToggleStyle()
     {
-        var box = new FrameworkElementFactory(typeof(Border)) { Name = "toggle" };
-        box.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        box.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        box.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        box.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
-        box.SetBinding(Border.PaddingProperty, TemplatedParent(nameof(Control.Padding)));
+        var box = CreateStateFrame("toggle");
 
         box.AppendChild(CenteredContent());
 
@@ -328,16 +310,9 @@ internal static partial class SqlAssistChrome
 
         FadeWhenDisabled(template, 0.45);
 
-        var style = new Style(typeof(ToggleButton));
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        var style = CreateClickableStyle(typeof(ToggleButton), template, DefaultMetrics.Caption, minHeight: 22);
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4)));
-        style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, DefaultMetrics.Caption));
-        style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
-        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 22d));
         style.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
-        style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
-        style.Setters.Add(ClickCursorSetter());
         return style;
     }
 }
