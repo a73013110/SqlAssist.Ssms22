@@ -33,6 +33,24 @@ public sealed class NotificationPresenterTests
         Assert.Equal("", item.Message);
     }
 
+    /// <remarks>做完了但少一部分，不是取消也不是失敗；整批的狀態也要看得出來，不能被成功的那幾件蓋掉。</remarks>
+    [Fact]
+    public void 降級有自己的狀態且蓋過成功()
+    {
+        var center = new NotificationCenter();
+        using (center.Begin(NotificationCatalog.LoadingObjects, NotificationKind.Metadata,
+                   NotificationOrigin.User, NotificationLevel.Info)) { }
+        using (var scope = center.Begin(NotificationCatalog.LoadingColumns, NotificationKind.Metadata,
+                   NotificationOrigin.User, NotificationLevel.Info, "dbo.Loan"))
+            scope.Degrade();
+
+        var island = NotificationPresenter.ProjectIsland(Read(center), new SqlAssistSettings());
+
+        Assert.Contains(island.Activities, item => item.Status == NotificationVisualStatus.Degraded);
+        Assert.Equal(1, island.Completed);
+        Assert.Equal(NotificationVisualStatus.Degraded, island.Status);
+    }
+
     [Fact]
     public void 內容沒變不重新投影()
     {
