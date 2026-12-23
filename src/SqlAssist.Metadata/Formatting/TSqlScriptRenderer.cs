@@ -806,7 +806,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         if (options.PrimaryKeyPlacement == SqlConstraintPlacement.Inline &&
             structure.PrimaryKey is { } primaryKey)
         {
-            constraints.Add(InlineConstraintBody(primaryKey, options));
+            constraints.Add(KeyConstraintBody(primaryKey, options));
         }
 
         if (options.IncludeIndexes && options.UniqueConstraintPlacement == SqlConstraintPlacement.Inline)
@@ -815,7 +815,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             {
                 if (index.IsUniqueConstraint)
                 {
-                    constraints.Add(InlineConstraintBody(index, options));
+                    constraints.Add(KeyConstraintBody(index, options));
                 }
             }
         }
@@ -823,7 +823,8 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         return constraints;
     }
 
-    private static string InlineConstraintBody(SqlIndexInfo index, SqlScriptOptions options)
+    /// <summary>主索引鍵與唯一條件約束的本文；寫在 <c>CREATE TABLE</c> 括號裡或接在 <c>ALTER TABLE … ADD</c> 之後都是這一段。</summary>
+    private static string KeyConstraintBody(SqlIndexInfo index, SqlScriptOptions options)
     {
         var builder = new StringBuilder();
         AppendConstraintName(builder, index.Name, systemNamed: false, options);
@@ -1041,13 +1042,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     {
         var options = context.Options;
         var builder = new StringBuilder();
-        builder.Append("ALTER TABLE ").Append(tableName).Append(" ADD ");
-        AppendConstraintName(builder, index.Name, systemNamed: false, options);
-        builder.Append(index.IsPrimaryKey ? "PRIMARY KEY " : "UNIQUE ")
-            .Append(index.TypeDescription)
-            .Append(" (").Append(KeyColumns(index, options)).Append(')');
-        AppendIndexOptions(builder, index, options);
-        AppendDataSpace(builder, index.DataSpace, options);
+        builder.Append("ALTER TABLE ").Append(tableName).Append(" ADD ").Append(KeyConstraintBody(index, options));
 
         var statement = Terminate(builder, options).ToString();
 
