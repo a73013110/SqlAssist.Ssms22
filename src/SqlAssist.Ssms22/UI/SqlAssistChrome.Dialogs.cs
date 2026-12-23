@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using SqlAssist.Core.Localization;
 
 namespace SqlAssist.Ssms22.UI;
 
@@ -74,6 +75,52 @@ internal static partial class SqlAssistChrome
         }
         DockPanel.SetDock(row, dock);
         return row;
+    }
+
+    /// <summary>檢視型對話框的關閉：唯一的主要動作，Enter 與 Esc 都是它。</summary>
+    public static Button CreateCloseButton(Window dialog)
+    {
+        var close = CreateButton(CommonText.Close, DefaultMetrics, primary: true);
+        close.IsDefault = true;
+        close.IsCancel = true;
+        // IsCancel 只在以對話框方式顯示時才關得掉視窗。
+        close.Click += (_, _) => dialog.Close();
+        return close;
+    }
+
+    /// <summary>標籤在上、欄位在下，間距 4；區塊之間的距離由呼叫端的版面決定。</summary>
+    /// <param name="input">真正接受輸入的控制項；外框可能包著它，自動化名稱仍要落在輸入本身。</param>
+    public static DockPanel CreateField(string label, FrameworkElement field, Control input)
+    {
+        var panel = new DockPanel();
+        var caption = CreateLabel(label, DefaultMetrics);
+        caption.Margin = new Thickness(0, 0, 0, 4);
+        DockPanel.SetDock(caption, Dock.Top);
+        panel.Children.Add(caption);
+        panel.Children.Add(field);
+        AutomationProperties.SetName(input, label);
+        return panel;
+    }
+
+    /// <summary>單獨一個帶字的核取方塊；一組選項用 <see cref="CreateOptionRow"/>。</summary>
+    public static CheckBox CreateCheckBox(string text, string? toolTip = null) =>
+        new CheckBox
+        {
+            Content = text, ToolTip = toolTip, Template = CreateCheckBoxTemplate(),
+            FontFamily = InterfaceFont, FontSize = DefaultMetrics.Body, Padding = default,
+            VerticalAlignment = VerticalAlignment.Center, FocusVisualStyle = null
+        }.WithTheme(Control.ForegroundProperty, ThemeBrush.ListForeground);
+
+    /// <summary>蓋在內容中央的一句說明：沒有列、NULL、還沒選。不攔滑鼠，也不混進內容本身。</summary>
+    public static TextBlock CreateOverlayHint(string text)
+    {
+        var hint = CreateHint(text, DefaultMetrics);
+        hint.Margin = new Thickness(Spacing.Block);
+        hint.HorizontalAlignment = HorizontalAlignment.Center;
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        hint.TextAlignment = TextAlignment.Center;
+        hint.IsHitTestVisible = false;
+        return hint;
     }
 
     /// <summary>破壞性的主要動作：靜止就是語意色淡底，文字寫明動作與數量；不得設為預設按鈕。</summary>

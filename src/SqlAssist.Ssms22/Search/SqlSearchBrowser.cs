@@ -41,9 +41,6 @@ namespace SqlAssist.Ssms22.Search;
 /// </remarks>
 internal sealed class SqlSearchBrowser : UserControl, IDisposable
 {
-    /// <summary>新列的進場旗標保留多久；比進場動畫長一點，之後捲動重用容器不會重播。</summary>
-    private static readonly TimeSpan NewRowSettle = TimeSpan.FromMilliseconds(400);
-
     /// <summary>一次套用幾列；兩百列一次塞進集合會讓清單重算一整份版面。</summary>
     private const int RowBatch = 40;
 
@@ -201,7 +198,7 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         _searchTimer = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.Search, "開始 SQL Search", Search);
         _progressTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(150) };
         _progressTimer.Tick += (_, _) => SqlAssistPlatformGuard.Run("更新 SQL Search 進度", OnProgressTick);
-        _settleTimer = new DelayedAction(Dispatcher, NewRowSettle, "結束 SQL Search 進場", () =>
+        _settleTimer = new DelayedAction(Dispatcher, SqlAssistChrome.CardSettleDelay, "結束 SQL Search 進場", () =>
         {
             foreach (var row in _rows) row.IsNew = false;
         });
@@ -1050,42 +1047,10 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
     /// 它要的是編輯器文字裡的一段錨點，工具窗的一列結果沒有那個東西，理由見
     /// <see cref="SqlSearchActivation"/>。
     /// </remarks>
-    private ContextMenu CreateRowMenu()
-    {
-        var menu = new ContextMenu();
-        var items = new List<(SqlSearchRowAction Action, MenuItem Item)>();
-
-        foreach (var command in SqlSearchRowCommand.All)
-        {
-            var item = new MenuItem { Header = command.Label, Icon = SqlAssistChrome.CreateIcon(command.Icon) };
-            var action = command.Action;
-            item.Click += (_, _) => Run(() => RunRowAction(action));
-            items.Add((action, item));
-            menu.Items.Add(item);
-        }
-
-        VsThemeBrushes.Apply(menu);
-
-        menu.Opened += (_, _) => SqlAssistPlatformGuard.Run("更新 SQL Search 快捷選單", () =>
-        {
-            var row = _list.SelectedItem as SqlSearchRow;
-
-            foreach (var (action, item) in items)
-            {
-                item.IsEnabled = row is not null && IsAvailable(action, row);
-                item.Header = row is not null && LabelOf(action, row) is { } label
-                    ? label
-                    : SqlSearchRowCommand.For(action).Label;
-
-                // 空字串會畫成一個空的提示框；沒有描述就整個不掛。
-                item.ToolTip = row is not null && DescribeAction(action, row) is { Length: > 0 } description
-                    ? description
-                    : null;
-            }
-        });
-
-        return menu;
-    }
+    private ContextMenu CreateRowMenu() => SqlAssistChrome.CreateRowMenu(SqlSearchRowCommand.All,
+        () => _list.SelectedItem as SqlSearchRow, Run, command => RunRowAction(command.Action),
+        canRun: (command, row) => IsAvailable(command.Action, row),
+        describe: (command, row) => DescribeAction(command.Action, row));
 
     /// <summary>這一列做不做得到這個操作；做不到的不讓它亮著。</summary>
     /// <remarks>
@@ -1098,14 +1063,6 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         SqlSearchRowAction.Activate => row.CanActivate,
         SqlSearchRowAction.SelectInExplorer => row.CanSelectInExplorer,
         _ => true
-    };
-
-    /// <summary>名稱隨列而變的操作在這一列叫什麼；固定名稱的操作為 null。</summary>
-    /// <remarks>讀的是列上算好的那一個值，與停駐那一顆的繫結（<c>SqlSearchRowCommand.LabelPath</c>）同一份。</remarks>
-    private static string? LabelOf(SqlSearchRowAction action, SqlSearchRow row) => action switch
-    {
-        SqlSearchRowAction.Activate => row.ActivateLabel,
-        _ => null
     };
 
     /// <summary>這個操作會做什麼；沒有話可說時是空字串，呼叫端據此不掛提示框。</summary>

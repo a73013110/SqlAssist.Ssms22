@@ -23,7 +23,10 @@
 | 卡片清單的鍵盤、滑鼠、續頁與頁尾 | `Ssms22/UI/SqlCardList.cs`、頁尾 `SqlListPager.cs` |
 | 清單多選：以 Id 為鍵的勾選、錨點、全部符合、動作派送、勾選欄與外觀 | `Ssms22/UI/SqlCardSelection.cs`（清單端 `SqlCardListBase.EnableSelection`）、`SqlRowCheck.cs`、`SqlAssistChrome.Selection.cs` |
 | 蓋在輸入列上的選取工具列（筆數、全選、動作、進度與取消） | `Ssms22/UI/SqlSelectionBar.cs` |
-| 剪貼簿寫入純文字或 TSV＋HTML、鎖住時重試與回報字 | `Ssms22/UI/SqlClipboard.cs` |
+| 剪貼簿寫入純文字或 TSV＋HTML、鎖住時重試與回報字 | `Ssms22/UI/SqlClipboard.cs`；在同一個視窗的狀態列說結果用 `SqlStatusCopy` |
+| 列操作的外觀、繫結路徑與分隔（卡片、結果列、時間軸、預覽工具列與快捷選單同一份） | `Ssms22/UI/SqlRowCommand.cs`；建按鈕在 `SqlAssistChrome.Commands.cs`，選單在 `SqlAssistChrome.Menus.cs` |
+| 可選取列與膠囊的停駐、選取、焦點，以及淡入滑入 | `SqlAssistChrome.Parts.cs` 的 `AddSelectableStates`、`FadeAndSlide` |
+| 資料格文字欄（數字靠右、抬頭說明、可編輯） | `SqlAssistChrome.CreateTextColumn` |
 | 選取驅動的去彈跳、取消與 stale guard | `Ssms22/UI/SqlSelectionLoader.cs` |
 | 載入、空、失敗、權限不足、不完整與行內忙碌狀態 | `Ssms22/UI/SqlStateSurface.cs`、`SqlSurfaceState.cs`、`SqlBusyNotice.cs` |
 | 清單上方的進度條、說明與停止 | `Ssms22/UI/SqlProgressStrip.cs`（進度條沿用 `SqlUsageMeter`） |

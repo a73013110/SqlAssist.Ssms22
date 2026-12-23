@@ -1,10 +1,7 @@
-using System;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Microsoft.VisualStudio.PlatformUI;
-using SqlAssist.Core.Localization;
 using SqlAssist.Metadata.ResultGrid;
 using SqlAssist.Ssms22.UI;
 
@@ -44,14 +41,8 @@ internal sealed class ResultGridCellWindow : DialogWindow
         var root = SqlAssistChrome.CreateDialogGrid(rows: 3, fill: 1);
 
         var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var wrap = new CheckBox
-        {
-            Content = ResultGridWindowText.WordWrap,
-            Margin = new Thickness(16, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Template = SqlAssistChrome.CreateCheckBoxTemplate(),
-            ToolTip = ResultGridWindowText.WordWrapTip
-        }.WithTheme(CheckBox.ForegroundProperty, ThemeBrush.ListForeground);
+        var wrap = SqlAssistChrome.CreateCheckBox(ResultGridWindowText.WordWrap, ResultGridWindowText.WordWrapTip);
+        wrap.Margin = new Thickness(16, 0, 0, 0);
         DockPanel.SetDock(wrap, Dock.Right);
         toolbar.Children.Add(wrap);
         toolbar.Children.Add(SqlAssistChrome.CreateMetadataText(_cell.Headline, Metrics));
@@ -81,13 +72,8 @@ internal sealed class ResultGridCellWindow : DialogWindow
         if (_cell.Text.Length == 0)
         {
             // 說明是覆蓋層，不混進 Text，避免把 NULL 或空字串複製成提示文字。
-            var empty = SqlAssistChrome.CreateHint(
-                _cell.IsNull ? ResultGridWindowText.CellIsNull : ResultGridWindowText.CellIsEmpty, Metrics);
-            empty.Margin = new Thickness(16);
-            empty.HorizontalAlignment = HorizontalAlignment.Center;
-            empty.VerticalAlignment = VerticalAlignment.Center;
-            empty.IsHitTestVisible = false;
-            body.Children.Add(empty);
+            body.Children.Add(SqlAssistChrome.CreateOverlayHint(
+                _cell.IsNull ? ResultGridWindowText.CellIsNull : ResultGridWindowText.CellIsEmpty));
         }
         Grid.SetRow(body, 1);
         root.Children.Add(body);
@@ -97,33 +83,12 @@ internal sealed class ResultGridCellWindow : DialogWindow
 
         // NULL 沒有東西可以複製，而一顆按下去什麼都不會發生的按鈕比停用的按鈕難懂。
         copy.IsEnabled = !_cell.IsNull;
-        copy.Click += OnCopy;
+        copy.Click += (_, _) => SqlStatusCopy.Text(() => _cell.Text, ResultGridWindowText.CellCopied, message => _statusText.Text = message);
 
-        var close = SqlAssistChrome.CreateButton(CommonText.Close, Metrics, primary: true);
-        close.IsDefault = true;
-        close.IsCancel = true;
-        close.Click += (_, _) => Close();
-
-        var footer = SqlAssistChrome.CreateDialogFooter(new[] { copy }, _statusText, close);
+        var footer = SqlAssistChrome.CreateDialogFooter(new[] { copy }, _statusText, SqlAssistChrome.CreateCloseButton(this));
         Grid.SetRow(footer, 2);
         root.Children.Add(footer);
 
         return root;
-    }
-
-    private void OnCopy(object sender, RoutedEventArgs eventArgs) => _ = CopyAsync();
-
-    private async Task CopyAsync()
-    {
-        // 剪貼簿被鎖住由 SqlClipboard 重試並回報；其他例外也不值得關掉視窗。
-        try
-        {
-            _statusText.Text = await SqlClipboard.WriteTextAsync(_cell.Text).ConfigureAwait(true) ?? ResultGridWindowText.CellCopied;
-        }
-        catch (Exception exception)
-        {
-            SqlAssistDiagnostics.WriteAlways($"複製儲存格內容失敗：{exception.Message}");
-            _statusText.Text = CommonText.CopyFailed(exception.Message);
-        }
     }
 }

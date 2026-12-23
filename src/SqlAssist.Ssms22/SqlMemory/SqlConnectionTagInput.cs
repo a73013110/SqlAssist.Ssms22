@@ -28,8 +28,9 @@ internal static class SqlConnectionTagInput
         bool databases, Func<string?> server, bool includeFavorites, Action<string> report)
     {
         var dropDown = SqlAssistChrome.CreateChevronButton(FavoriteText.ChooseKnown(label));
-        var menu = new ContextMenu { PlacementTarget = input, Placement = PlacementMode.Bottom };
-        VsThemeBrushes.Apply(menu);
+        var menu = SqlAssistChrome.CreateMenu();
+        menu.PlacementTarget = input;
+        menu.Placement = PlacementMode.Bottom;
         dropDown.Click += (_, _) => _ = SqlMemoryActions.RunAsync(
             () => OpenSuggestionsAsync(package, menu, input, label, databases, server(), includeFavorites, report), report);
         return SqlAssistChrome.CreateInputBar(icon, input, dropDown);
@@ -47,15 +48,14 @@ internal static class SqlConnectionTagInput
                 if (!names.Contains(name)) names.Add(name);
 
         menu.Items.Clear();
-        var clear = new MenuItem { Header = FavoriteText.ClearLabel(label), Icon = SqlAssistChrome.CreateIcon(SqlIcon.Clear) };
-        clear.Click += (_, _) => input.Clear();
-        menu.Items.Add(clear);
+        menu.Items.Add(SqlAssistChrome.CreateMenuItem(FavoriteText.ClearLabel(label), input.Clear, SqlIcon.Clear));
         menu.Items.Add(new Separator());
         if (names.Count == 0) menu.Items.Add(new MenuItem { Header = FavoriteText.NoKnownNames(label), IsEnabled = false });
         foreach (var name in names)
         {
-            var item = new MenuItem { Header = name, IsCheckable = true, IsChecked = string.Equals(name, input.Text.Trim(), StringComparison.Ordinal) };
-            item.Click += (_, _) => { input.Text = name; input.CaretIndex = name.Length; };
+            var item = SqlAssistChrome.CreateMenuItem(name, () => { input.Text = name; input.CaretIndex = name.Length; });
+            item.IsCheckable = true;
+            item.IsChecked = string.Equals(name, input.Text.Trim(), StringComparison.Ordinal);
             menu.Items.Add(item);
         }
         menu.IsOpen = true;

@@ -23,6 +23,9 @@
 | `CreateOptionGroup`／`CreateOptionRow` | 一塊表面裝一組選項；整列可點，標題＋一行淡色說明，右側放只屬於該選項的附屬設定；核取方塊或單選鈕（單選整列點下去是選它） |
 | `CreateChoiceTile` | 並排互斥的選項卡（例如檔案格式）：圖示、標題、說明，選到的換強調色外框與底並打勾 |
 | `CreateDialogFooter` | 單一頁尾，見下節 |
+| `CreateField`／`CreateCheckBox` | 標籤在上的欄位、單獨一個帶字的核取方塊 |
+| `CreateOverlayHint` | 蓋在內容中央的一句說明（沒有列、NULL），不混進內容 |
+| `CreateCloseButton` | 檢視型的關閉：主要動作，Enter 與 Esc 都是它 |
 | `CreateDangerButton` | 主要動作本身是破壞性時使用：語意色淡底與配對前景 |
 
 ## 頁尾

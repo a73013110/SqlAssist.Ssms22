@@ -10,7 +10,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Microsoft.VisualStudio.PlatformUI;
-using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.Settings;
 using SqlAssist.Ssms22.UI;
@@ -46,7 +45,6 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
     private readonly TextBlock _placeholder = SqlAssistChrome.CreateHint("", SqlAssistChrome.DefaultMetrics);
     private readonly WrapPanel _actions = new() { HorizontalAlignment = HorizontalAlignment.Right };
     private readonly List<(Button Button, SqlFavoriteRevisionCommand Command)> _actionButtons = new();
-    private readonly List<(MenuItem Item, SqlFavoriteRevisionCommand Command)> _menuItems = new();
     private readonly TextBlock _status = SqlAssistChrome.CreateStatusText(SqlAssistChrome.DefaultMetrics);
     private readonly Grid _body = new();
     private readonly FrameworkElement _timelinePane;
@@ -79,9 +77,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
         DockPanel.SetDock(retention, Dock.Top); root.Children.Add(retention);
 
         // 檢視型對話框：回溯等動作都在內容工具列，頁尾只有結束對話框的關閉，它就是主要動作。
-        var close = SqlAssistChrome.CreateButton(CommonText.Close, SqlAssistChrome.DefaultMetrics, primary: true);
-        close.IsCancel = true; close.IsDefault = true;
-        var footer = SqlAssistChrome.CreateDialogFooter(_status, close);
+        var footer = SqlAssistChrome.CreateDialogFooter(_status, SqlAssistChrome.CreateCloseButton(this));
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
 
         _list.SetRowsSource(_rows, _pager);
@@ -98,7 +94,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
 
         _delay = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.Preview, "讀取收藏版本",
             () => _ = SqlMemoryActions.RunAsync(ReadSelectionAsync, Report));
-        _settle = new DelayedAction(Dispatcher, SqlAssistChrome.CardEnterDuration + TimeSpan.FromMilliseconds(60), "結束收藏版本進場", () =>
+        _settle = new DelayedAction(Dispatcher, SqlAssistChrome.CardSettleDelay, "結束收藏版本進場", () =>
         {
             foreach (var row in _rows) row.IsNew = false;
         });
@@ -137,10 +133,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
         {
             // 全文模式已由左側「全文」膠囊切換；面板不再放一顆同義的預覽按鈕。
             if (command.Action == SqlFavoriteRevisionAction.Preview) continue;
-            var action = command.Action;
-            var button = SqlAssistChrome.CreateIconButton(command.Icon, command.Label, command.Tone);
-            ToolTipService.SetShowOnDisabled(button, true);
-            button.Click += (_, _) => SqlMemoryActions.Run(() => Run(action), Report);
+            var button = SqlAssistChrome.CreateCommandButton(command, () => SqlMemoryActions.Run(() => Run(command.Action), Report));
             _actionButtons.Add((button, command));
             SqlAssistChrome.AddToolbarAction(_actions, button, command.IsSeparated);
         }
@@ -173,30 +166,10 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
     }
 
     /// <summary>快捷選單與列按鈕同一份清單；不適用的項目收起，不能執行的停用並保留說明。</summary>
-    private ContextMenu CreateContextMenu()
-    {
-        var menu = new ContextMenu();
-        foreach (var command in SqlFavoriteRevisionCommand.All)
-        {
-            if (command.IsSeparated) menu.Items.Add(new Separator());
-            var action = command.Action;
-            var item = new MenuItem { Header = command.Label, Icon = SqlAssistChrome.CreateIcon(command.Icon) };
-            item.Click += (_, _) => SqlMemoryActions.Run(() => Run(action), Report);
-            menu.Items.Add(item); _menuItems.Add((item, command));
-        }
-        VsThemeBrushes.Apply(menu);
-        menu.Opened += (_, _) => SqlMemoryActions.Run(() =>
-        {
-            var row = _list.SelectedItem as SqlFavoriteRevisionRow;
-            foreach (var (item, command) in _menuItems)
-            {
-                item.Visibility = SqlAssistChrome.VisibleWhen(row is not null && command.AppliesTo(row.IsCurrent));
-                item.IsEnabled = !_commands.IsBusy && SqlFavoriteRevisionCommands.CanRun(command.Action, row);
-                if (command.Action == SqlFavoriteRevisionAction.Revert) item.Header = row?.RevertLabel ?? command.Label;
-            }
-        }, Report);
-        return menu;
-    }
+    private ContextMenu CreateContextMenu() => SqlAssistChrome.CreateRowMenu(SqlFavoriteRevisionCommand.All,
+        () => _list.SelectedItem as SqlFavoriteRevisionRow, action => SqlMemoryActions.Run(action, Report), command => Run(command.Action),
+        canRun: (command, row) => !_commands.IsBusy && SqlFavoriteRevisionCommands.CanRun(command.Action, row),
+        applies: (command, row) => command.AppliesTo(row.IsCurrent));
 
     /// <summary>寬窗左右並排；窄窗改上下疊放，時間軸在上。不隨寬度來回交換閱讀方向以外的東西。</summary>
     private void UpdateLayoutMode()
@@ -442,13 +415,11 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
     private void UpdateActions()
     {
         var row = _selected;
+        _actions.DataContext = row;
+        // 能不能回溯由那一顆自己繫結；這裡只管整排都做不了的那幾種情況。
+        _actions.IsEnabled = _selectedSql is not null && !_commands.IsBusy && SqlFavoriteRevisionCommands.IsReadable(row);
         foreach (var (button, command) in _actionButtons)
-        {
             button.Visibility = SqlAssistChrome.VisibleWhen(row is not null && command.AppliesTo(row.IsCurrent));
-            button.IsEnabled = _selectedSql is not null && !_commands.IsBusy && SqlFavoriteRevisionCommands.CanRun(command.Action, row);
-            var label = command.Action == SqlFavoriteRevisionAction.Revert && row is not null ? row.RevertLabel : command.Label;
-            button.ToolTip = label; AutomationProperties.SetName(button, label);
-        }
         _mode.IsEnabled = row is not null && !row.ContentMissing;
     }
 

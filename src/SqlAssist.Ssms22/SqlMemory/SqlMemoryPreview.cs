@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using SqlAssist.Core.Localization;
@@ -43,10 +42,10 @@ internal sealed class SqlMemoryPreview : UserControl, IDisposable
         foreach (var item in _matches.ToolbarItems) _actions.Children.Add(item);
         foreach (var command in SqlMemoryRowCommand.All)
         {
-            var action = command.Action;
-            var button = Button(command.Icon, command.Label, () => Run(action), command.Tone);
-            // 開啟是這個面板的主要動作；只換靜止底色，位置仍跟著共用順序排在操作的最前面。
-            if (command.IsPrimary) button.Template = SqlAssistChrome.CreatePrimaryButtonTemplate();
+            var button = SqlAssistChrome.CreateCommandButton(command, () => SqlMemoryActions.Run(() =>
+            {
+                if (_loaded && SqlMemoryHost.Runtime.IsAvailable) Run(command.Action);
+            }, Report));
             SqlAssistChrome.AddToolbarAction(_actions, button, command.IsSeparated);
             _rowActions.Add((button, command));
         }
@@ -82,12 +81,9 @@ internal sealed class SqlMemoryPreview : UserControl, IDisposable
         _detail.Visibility = SqlAssistChrome.VisibleWhen(row is not null);
         _detail.ToolTip = row is null ? SqlMemoryUiText.SelectFromListHint : row.Name + " · " + row.Detail;
         _matches.Clear();
+        _actions.DataContext = row;
         foreach (var (button, command) in _rowActions)
-        {
             button.Visibility = SqlAssistChrome.VisibleWhen(row is not null && command.AppliesTo(row.IsFavorite));
-            var label = command.Action == SqlMemoryRowAction.Delete ? row?.DeleteLabel ?? command.Label : command.Label;
-            button.ToolTip = label; AutomationProperties.SetName(button, label);
-        }
         Report("");
         // 「還沒選」與「讀不到」是同一塊表面上的兩種狀態；寫在狀態列的話，刪一列之後
         // 那一句會被列操作的結果蓋掉，而畫面上仍是一塊空白。
@@ -179,16 +175,6 @@ internal sealed class SqlMemoryPreview : UserControl, IDisposable
         toggle.Checked += (_, _) => SqlMemoryActions.Run(() => apply(true), Report);
         toggle.Unchecked += (_, _) => SqlMemoryActions.Run(() => apply(false), Report);
         return toggle;
-    }
-
-    private Button Button(SqlIcon icon, string text, Action action, SqlActionTone tone = SqlActionTone.Neutral)
-    {
-        var button = SqlAssistChrome.CreateIconButton(icon, text, tone);
-        button.Click += (_, _) => SqlMemoryActions.Run(() =>
-        {
-            if (_loaded && SqlMemoryHost.Runtime.IsAvailable) action();
-        }, Report);
-        return button;
     }
 
     private void Report(string message)

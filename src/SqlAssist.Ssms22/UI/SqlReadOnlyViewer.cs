@@ -54,15 +54,9 @@ internal sealed class SqlReadOnlyViewer : UserControl, IDisposable
                 Copy(SelectedSql);
             }
         };
-        var menu = new ContextMenu();
-        foreach (var entry in new[] { (ChromeText.CopySelection, (Func<string>)(() => SelectedSql)), (ChromeText.CopyAll, () => Sql) })
-        {
-            var item = new MenuItem { Header = entry.Item1 };
-            item.Click += (_, _) => Copy(entry.Item2());
-            menu.Items.Add(item);
-        }
-        VsThemeBrushes.Apply(menu);
-        _viewer.ContextMenu = menu;
+        _viewer.ContextMenu = SqlAssistChrome.CreateMenu(
+            SqlAssistChrome.CreateMenuItem(ChromeText.CopySelection, () => Copy(SelectedSql)),
+            SqlAssistChrome.CreateMenuItem(ChromeText.CopyAll, () => Copy(Sql)));
     }
 
     /// <summary>右鍵選單；宿主若要把它算進自己的焦點範圍（浮動預覽），從這裡接事件。</summary>

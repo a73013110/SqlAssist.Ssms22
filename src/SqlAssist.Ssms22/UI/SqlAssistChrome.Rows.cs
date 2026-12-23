@@ -195,31 +195,6 @@ internal static partial class SqlAssistChrome
         return badge;
     }
 
-    /// <summary>
-    /// 在操作那一排接上一顆幽靈操作按鈕；清單卡片、SQL Search 結果列與版本時間軸共用尺寸、色調與前景跟隨規則。
-    /// </summary>
-    /// <param name="action">按鈕的 Tag；清單以它派送，不拿圖示或文字當識別。</param>
-    /// <param name="separated">與前一組隔開（破壞性操作、會產生新版本的操作）；先接一條分隔線再接按鈕。</param>
-    /// <param name="availabilityPath">
-    /// 這一列的哪一個屬性說得出「做不做得到這個操作」；null 表示一律可用。
-    /// 變灰而不是收起來：收起來會讓同一列的圖示位置隨內容變，而使用者是照位置按的。
-    /// </param>
-    /// <returns>按鈕本身；呼叫端可以再繫結 Tooltip、自動化名稱或依名稱收起。</returns>
-    internal static FrameworkElementFactory AppendRowActionButton(FrameworkElementFactory actions, string name, object action,
-        SqlIcon icon, string label, SqlActionTone tone, bool separated, string? availabilityPath = null)
-    {
-        if (separated) actions.AppendChild(CreateRowActionDivider(name));
-        var button = CreateRowActionButton(name, icon, label, tone);
-        button.SetValue(FrameworkElement.TagProperty, action);
-        if (availabilityPath is { Length: > 0 })
-        {
-            button.SetBinding(UIElement.IsEnabledProperty, new Binding(availabilityPath));
-        }
-
-        actions.AppendChild(button);
-        return button;
-    }
-
     /// <summary>列上那一排圖示鈕的一顆；操作與窄版的 overflow 同一個尺寸與前景規則。</summary>
     private static FrameworkElementFactory CreateRowActionButton(string name, SqlIcon icon, string label, SqlActionTone tone)
     {
@@ -238,13 +213,6 @@ internal static partial class SqlAssistChrome
         glyph.SetValue(SqlIconImage.IconProperty, icon);
         button.AppendChild(glyph);
         return button;
-    }
-
-    /// <summary>名稱隨列內容變的操作（例如收藏／取消收藏）；Tooltip 與自動化名稱讀同一個屬性。</summary>
-    private static void BindRowActionLabel(FrameworkElementFactory button, string property)
-    {
-        button.SetBinding(FrameworkElement.ToolTipProperty, new Binding(property));
-        button.SetBinding(AutomationProperties.NameProperty, new Binding(property));
     }
 
     /// <summary>操作那一排裡分隔線的高度；比按鈕（22）矮一截，讀起來是界線不是邊框。</summary>

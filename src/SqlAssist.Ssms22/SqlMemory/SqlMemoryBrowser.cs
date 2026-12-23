@@ -28,9 +28,6 @@ namespace SqlAssist.Ssms22.SqlMemory;
 /// </summary>
 internal sealed class SqlMemoryBrowser : UserControl, IDisposable
 {
-    /// <summary>新列的進場旗標保留多久；比進場動畫長一點，之後捲動重用容器不會重播。</summary>
-    private static readonly TimeSpan NewRowSettle = TimeSpan.FromMilliseconds(400);
-
     private readonly SqlAssistPackage _package;
     private readonly SqlMemoryBrowserModel _model = new();
     private readonly SqlMemoryItemCommands _commands;
@@ -181,7 +178,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         // 只刷新相對時間；宿主狀態由事件推過來，不輪詢。
         _clockTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMinutes(1) };
         _clockTimer.Tick += (_, _) => SqlAssistPlatformGuard.Run("更新 SQL Memory 時間", () => { foreach (var row in _rows) row.RefreshTime(); });
-        _settleTimer = new DelayedAction(Dispatcher, NewRowSettle, "結束 SQL Memory 進場", () =>
+        _settleTimer = new DelayedAction(Dispatcher, SqlAssistChrome.CardSettleDelay, "結束 SQL Memory 進場", () =>
         {
             foreach (var row in _rows) row.IsNew = false;
         });
@@ -332,30 +329,10 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
     }
 
     /// <summary>快捷選單與卡片共用同一份操作清單；不適用於目前列的項目收起，而不是停用佔位。</summary>
-    private ContextMenu CreateContextMenu()
-    {
-        var menu = new ContextMenu();
-        var entries = new List<(MenuItem Item, SqlMemoryRowCommand Command)>();
-        foreach (var command in SqlMemoryRowCommand.All)
-        {
-            if (command.IsSeparated) menu.Items.Add(new Separator());
-            var item = new MenuItem { Header = command.Label, Icon = SqlAssistChrome.CreateIcon(command.Icon) };
-            item.Click += (_, _) => SqlMemoryActions.Run(() => RunCommand(command.Action), Report);
-            menu.Items.Add(item); entries.Add((item, command));
-        }
-        VsThemeBrushes.Apply(menu);
-        menu.Opened += (_, _) => SqlAssistPlatformGuard.Run("更新 SQL Memory 快捷選單", () =>
-        {
-            var row = _list.SelectedItem as SqlMemoryRow;
-            foreach (var (item, command) in entries)
-            {
-                item.Visibility = SqlAssistChrome.VisibleWhen(row is not null && command.AppliesTo(row.IsFavorite));
-                item.IsEnabled = SqlMemoryItemCommands.CanRun(command.Action, row);
-                if (command.Action == SqlMemoryRowAction.Delete) item.Header = row?.DeleteLabel ?? command.Label;
-            }
-        });
-        return menu;
-    }
+    private ContextMenu CreateContextMenu() => SqlAssistChrome.CreateRowMenu(SqlMemoryRowCommand.All,
+        () => _list.SelectedItem as SqlMemoryRow, action => SqlMemoryActions.Run(action, Report), command => RunCommand(command.Action),
+        canRun: (command, row) => SqlMemoryItemCommands.CanRun(command.Action, row),
+        applies: (command, row) => command.AppliesTo(row.IsFavorite));
 
     private void RunCommand(SqlMemoryRowAction action)
     {

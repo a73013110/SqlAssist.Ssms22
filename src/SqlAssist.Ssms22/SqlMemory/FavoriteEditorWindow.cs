@@ -68,9 +68,9 @@ internal sealed class FavoriteEditorWindow : DialogWindow
         for (var row = 0; row < 5; row++)
             _form.RowDefinitions.Add(new RowDefinition { Height = row % 2 == 1 ? new GridLength(12) : GridLength.Auto });
         _name.MaxLength = 200;
-        Place(SqlAssistChrome.CreateMemoryField(CommonText.Name, _name, _name), 0, 0, 5);
-        Place(SqlAssistChrome.CreateMemoryField(SqlKindText.Server, TagBar(SqlIcon.Server, _server, SqlKindText.Server, databases: false), _server), 2, 0);
-        Place(SqlAssistChrome.CreateMemoryField(SqlKindText.Database, TagBar(SqlIcon.Database, _database, SqlKindText.Database, databases: true), _database), 2, 2);
+        Place(SqlAssistChrome.CreateField(CommonText.Name, _name, _name), 0, 0, 5);
+        Place(SqlAssistChrome.CreateField(SqlKindText.Server, TagBar(SqlIcon.Server, _server, SqlKindText.Server, databases: false), _server), 2, 0);
+        Place(SqlAssistChrome.CreateField(SqlKindText.Database, TagBar(SqlIcon.Database, _database, SqlKindText.Database, databases: true), _database), 2, 2);
         var connection = SqlAssistChrome.CreateButton("", SqlAssistChrome.DefaultMetrics);
         connection.Template = SqlAssistChrome.CreateGhostButtonTemplate();
         connection.Content = SqlAssistChrome.CreateIconLabel(SqlIcon.Connection, FavoriteText.UseEditorConnection);
@@ -81,7 +81,7 @@ internal sealed class FavoriteEditorWindow : DialogWindow
         _description.MaxLength = 2000; _description.AcceptsReturn = true; _description.TextWrapping = TextWrapping.Wrap;
         _description.MinHeight = 52; _description.MaxHeight = 88;
         _description.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        Place(SqlAssistChrome.CreateMemoryField(FavoriteText.DescriptionLabel, _description, _description), 4, 0, 5);
+        Place(SqlAssistChrome.CreateField(FavoriteText.DescriptionLabel, _description, _description), 4, 0, 5);
         DockPanel.SetDock(_form, Dock.Top); root.Children.Add(_form);
 
         _cancel = SqlAssistChrome.CreateButton(CommonText.Cancel, SqlAssistChrome.DefaultMetrics); _cancel.IsCancel = true;

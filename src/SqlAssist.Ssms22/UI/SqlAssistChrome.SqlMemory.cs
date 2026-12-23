@@ -227,18 +227,7 @@ internal static partial class SqlAssistChrome
         root.Children.Add(viewer); return root;
     }
 
-    /// <summary>標籤在上、欄位在下，間距 4；區塊之間的距離由呼叫端的版面決定。</summary>
-    /// <param name="input">真正接受輸入的控制項；外框可能包著它，自動化名稱仍要落在輸入本身。</param>
-    public static DockPanel CreateMemoryField(string label, FrameworkElement field, Control input)
-    {
-        var panel = new DockPanel();
-        var caption = CreateLabel(label, DefaultMetrics); caption.Margin = new Thickness(0, 0, 0, 4);
-        DockPanel.SetDock(caption, Dock.Top); panel.Children.Add(caption);
-        panel.Children.Add(field);
-        AutomationProperties.SetName(input, label); return panel;
-    }
-
-    public static Style CreateMemoryPillStyle()
+    public static Style CreatePillOptionStyle()
     {
         var border = new FrameworkElementFactory(typeof(Border)) { Name = "pill" };
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
@@ -290,14 +279,10 @@ internal static partial class SqlAssistChrome
         IconOnlyInNarrow(narrow, "server"); IconOnlyInNarrow(narrow, "database");
         foreach (var command in SqlMemoryRowCommand.All)
         {
-            var button = AppendRowActionButton(row.Actions, "action" + command.Action, command.Action, command.Icon, command.Label,
-                command.Tone, command.IsSeparated);
-            if (command.LabelProperty is { } labelProperty) BindRowActionLabel(button, labelProperty);
+            var button = AppendRowAction(row.Actions, command, narrow);
             // 不適用的操作直接收起，不留停用的灰色按鈕；判斷來源與快捷選單、Preview 相同。
             if (command.Kind == SqlMemoryRowKind.History) favorite.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
             else if (command.Kind == SqlMemoryRowKind.Favorite) history.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
-            if (!command.IsPrimary)
-                narrow.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
         }
         // 多選模式才出現的勾選欄在整列左邊，跨過兩列內容；平常收起，版面與沒有多選時相同。
         var template = new DataTemplate { VisualTree = WrapWithRowCheck(panel, "Name") };

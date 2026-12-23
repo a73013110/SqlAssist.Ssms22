@@ -38,7 +38,7 @@ internal sealed class SqlPillSelector : WrapPanel
             var content = icon is { } glyph
                 ? (object)SqlAssistChrome.CreateIconLabel(glyph, label)
                 : SqlAssistChrome.CreateButtonText(label);
-            var button = new RadioButton { Content = content, GroupName = group, Style = SqlAssistChrome.CreateMemoryPillStyle() };
+            var button = new RadioButton { Content = content, GroupName = group, Style = SqlAssistChrome.CreatePillOptionStyle() };
             AutomationProperties.SetName(button, label);
             button.Checked += (_, _) => SelectedIndex = index;
             _buttons.Add(button); Children.Add(button);

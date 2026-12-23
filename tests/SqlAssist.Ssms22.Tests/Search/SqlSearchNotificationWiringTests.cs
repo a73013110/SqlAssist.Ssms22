@@ -72,7 +72,7 @@ public sealed class SqlSearchNotificationWiringTests
     public void 預覽的列操作與清單同一份()
     {
         var preview = ReadProduct(Preview);
-        Assert.Contains("foreach (var command in SqlSearchRowCommand.Preview) _tools.Children.Add(CreateRowAction(command, runAction));",
+        Assert.Contains("_tools.Children.Add(SqlAssistChrome.CreateCommandButton(command, () => Guarded(() => runAction(command.Action))));",
             preview, StringComparison.Ordinal);
         Assert.Contains("new SqlSearchPreview(_catalogs, action => Run(() => RunRowAction(action)))",
             ReadProduct(Browser), StringComparison.Ordinal);

@@ -1115,6 +1115,34 @@ internal static partial class SqlAssistChrome
         return style;
     }
 
+    /// <summary>
+    /// 資料格的一個文字欄；內容與抬頭同一種對齊。
+    /// </summary>
+    /// <param name="toolTip">抬頭的說明；欄名說不清楚算法或單位時才給。</param>
+    /// <param name="numeric">數字靠右並加千分位，同一欄才比得出大小。</param>
+    /// <param name="editable">可以直接改：編輯時換成有外框的輸入欄，而不是內建的白底輸入框。</param>
+    public static DataGridTextColumn CreateTextColumn(string header, string path, DataGridLength width,
+        string? toolTip = null, bool numeric = false, bool editable = false)
+    {
+        var column = new DataGridTextColumn
+        {
+            Header = header,
+            Binding = new Binding(path)
+            {
+                Mode = editable ? BindingMode.TwoWay : BindingMode.OneWay,
+                StringFormat = numeric ? "N0" : null,
+                ConverterCulture = System.Globalization.CultureInfo.InvariantCulture
+            },
+            IsReadOnly = !editable,
+            ElementStyle = CreateCellTextStyle(numeric ? TextAlignment.Right : TextAlignment.Left),
+            Width = width
+        };
+        if (numeric || toolTip is not null)
+            column.HeaderStyle = CreateColumnHeaderStyle(DefaultMetrics, numeric ? HorizontalAlignment.Right : HorizontalAlignment.Left, toolTip);
+        if (editable) column.EditingElementStyle = CreateCellEditorStyle();
+        return column;
+    }
+
     /// <summary>資料格裡的文字：垂直置中，左右留出與標題一致的內距。</summary>
     public static Style CreateCellTextStyle(TextAlignment alignment = TextAlignment.Left)
     {

@@ -105,14 +105,7 @@ internal static partial class SqlAssistChrome
         var template = new DataTemplate { VisualTree = panel };
         foreach (var command in SqlFavoriteRevisionCommand.All)
         {
-            var button = AppendRowActionButton(actions, "action" + command.Action, command.Action, command.Icon, command.Label,
-                command.Tone, command.IsSeparated);
-            if (command.LabelProperty is { } labelProperty)
-            {
-                BindRowActionLabel(button, labelProperty);
-                button.SetValue(ToolTipService.ShowOnDisabledProperty, true);
-            }
-            if (command.Action == SqlFavoriteRevisionAction.Revert) button.SetBinding(UIElement.IsEnabledProperty, new Binding("CanRevert"));
+            var button = AppendRowAction(actions, command);
             if (command.HiddenOnCurrent)
                 AddDataTrigger(template.Triggers, "IsCurrent", true, new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
         }

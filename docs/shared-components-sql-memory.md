@@ -47,7 +47,6 @@
 | 清單的鍵盤、續頁、右鍵選取與列按鈕派送 | `Ssms22/UI/SqlCardList.cs` 的 `SqlCardListBase<TAction>`（Delete 鍵在 `SqlMemoryList`） |
 | 等儲存的使用者操作：拒絕重入與宿主世代檢查 | `Ssms22/SqlMemory/SqlMemoryOperationGate.cs` |
 | 收藏版本操作清單與執行（時間軸列、快捷選單、差異面板共用） | `Ssms22/UI/SqlFavoriteRevisionList.cs` 的 `SqlFavoriteRevisionCommand`、`Ssms22/SqlMemory/SqlFavoriteRevisionCommands.cs` |
-| 列上的幽靈操作按鈕與破壞性操作前的分隔線（卡片、Search 結果列與時間軸共用） | `Ssms22/UI/SqlAssistChrome.Rows.cs` 的 `AppendRowActionButton` |
 | 行級差異的虛擬化呈現（標記、行號、語意底色） | `Ssms22/UI/SqlTextDiffView.cs`（樣板在 `SqlAssistChrome.Revisions.cs`） |
 | 清單頁尾的文案 | `SqlMemoryBrowserModel.Footer`（呈現是共用的 `SqlListPager`） |
 | 量表（分級色、長度動畫、不確定進度） | `Ssms22/UI/SqlUsageMeter.cs` |

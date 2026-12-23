@@ -260,7 +260,7 @@ internal static partial class SqlAssistChrome
     /// </summary>
     /// <remarks>
     /// 線跟著那顆按鈕的可見度走：按鈕因列種類收起時，線不能單獨留下來。清單卡片上的同一條規則在
-    /// <see cref="AppendRowActionButton"/>，預覽、對話框與選取工具列走這裡。
+    /// <see cref="AppendRowAction"/>，預覽、對話框與選取工具列走這裡。
     /// </remarks>
     public static void AddToolbarAction(Panel toolbar, UIElement action, bool separated)
     {

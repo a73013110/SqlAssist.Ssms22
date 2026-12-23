@@ -385,26 +385,11 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
             CreateButton(AboutText.OpenLog, OnOpenLog),
             CreateButton(AboutText.OpenSettings, OnOpenSettings)
         };
-        var close = CreateButton(CommonText.Close, (_, _) => Close(), primary: true);
-        close.IsDefault = true;
-        close.IsCancel = true;
-        return SqlAssistChrome.CreateDialogFooter(utilities, _statusText, close);
+        return SqlAssistChrome.CreateDialogFooter(utilities, _statusText, SqlAssistChrome.CreateCloseButton(this));
     }
 
-    private void OnCopyDiagnostics(object sender, RoutedEventArgs eventArgs) => _ = CopyDiagnosticsAsync();
-
-    private async Task CopyDiagnosticsAsync()
-    {
-        try
-        {
-            var failure = await SqlClipboard.WriteTextAsync(SqlAssistDiagnosticReport.Create(_snapshot)).ConfigureAwait(true);
-            _statusText.Text = failure ?? AboutText.DiagnosticsCopied;
-        }
-        catch (Exception exception)
-        {
-            ReportActionFailure(AboutText.CopyDiagnostics, exception);
-        }
-    }
+    private void OnCopyDiagnostics(object sender, RoutedEventArgs eventArgs) =>
+        SqlStatusCopy.Text(() => SqlAssistDiagnosticReport.Create(_snapshot), AboutText.DiagnosticsCopied, message => _statusText.Text = message);
 
     private void OnOpenLog(object sender, RoutedEventArgs eventArgs)
     {

@@ -492,22 +492,12 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         _codeBox.MinHeight = 180;
         _codeBox.MaxHeight = 280;
 
-        _followUpBox = new CheckBox
-        {
-            Content = SnippetWindowText.FollowUpCheckboxLabel,
-            Margin = new Thickness(0, 16, 0, 0),
-            Padding = default,
-            Template = SqlAssistChrome.CreateCheckBoxTemplate()
-        }.WithTheme(CheckBox.ForegroundProperty, ThemeBrush.ListForeground);
+        _followUpBox = SqlAssistChrome.CreateCheckBox(SnippetWindowText.FollowUpCheckboxLabel);
+        _followUpBox.Margin = new Thickness(0, 16, 0, 0);
         _expansionModeBox.SelectionChanged += (_, _) => UpdateFollowUpAvailability();
 
-        _destructiveBox = new CheckBox
-        {
-            Content = SnippetWindowText.DestructiveCheckboxLabel,
-            Margin = new Thickness(0, 10, 0, 0),
-            Padding = default,
-            Template = SqlAssistChrome.CreateCheckBoxTemplate()
-        }.WithTheme(CheckBox.ForegroundProperty, ThemeBrush.ListForeground);
+        _destructiveBox = SqlAssistChrome.CreateCheckBox(SnippetWindowText.DestructiveCheckboxLabel);
+        _destructiveBox.Margin = new Thickness(0, 8, 0, 0);
 
         _placeholderGrid = CreatePlaceholderGrid();
 
@@ -551,36 +541,13 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         grid.MinHeight = 110;
         grid.MaxHeight = 200;
 
-        var cellText = SqlAssistChrome.CreateCellTextStyle();
-        var cellEditor = SqlAssistChrome.CreateCellEditorStyle();
-
         // 名稱唯讀：它是從程式碼裡的 $名稱$ 推導出來的，在這裡改只會與程式碼分岔。
-        grid.Columns.Add(new DataGridTextColumn
-        {
-            Header = SnippetWindowText.PlaceholderLabel,
-            Binding = new System.Windows.Data.Binding(nameof(PlaceholderDraft.Id)),
-            IsReadOnly = true,
-            ElementStyle = cellText,
-            Width = new DataGridLength(140)
-        });
-
-        grid.Columns.Add(new DataGridTextColumn
-        {
-            Header = SnippetWindowText.DefaultValueColumnHeader,
-            Binding = new System.Windows.Data.Binding(nameof(PlaceholderDraft.DefaultValue)),
-            ElementStyle = cellText,
-            EditingElementStyle = cellEditor,
-            Width = new DataGridLength(200)
-        });
-
-        grid.Columns.Add(new DataGridTextColumn
-        {
-            Header = CommonText.Description,
-            Binding = new System.Windows.Data.Binding(nameof(PlaceholderDraft.ToolTip)),
-            ElementStyle = cellText,
-            EditingElementStyle = cellEditor,
-            Width = new DataGridLength(1, DataGridLengthUnitType.Star)
-        });
+        grid.Columns.Add(SqlAssistChrome.CreateTextColumn(
+            SnippetWindowText.PlaceholderLabel, nameof(PlaceholderDraft.Id), new DataGridLength(140)));
+        grid.Columns.Add(SqlAssistChrome.CreateTextColumn(
+            SnippetWindowText.DefaultValueColumnHeader, nameof(PlaceholderDraft.DefaultValue), new DataGridLength(200), editable: true));
+        grid.Columns.Add(SqlAssistChrome.CreateTextColumn(
+            CommonText.Description, nameof(PlaceholderDraft.ToolTip), new DataGridLength(1, DataGridLengthUnitType.Star), editable: true));
 
         return grid;
     }
@@ -631,12 +598,7 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
 
         void AddField(string title, Control control, int column)
         {
-            var field = new StackPanel();
-            var label = SqlAssistChrome.CreateLabel(title, Metrics);
-            label.Margin = new Thickness(0, 0, 0, 4);
-            field.Children.Add(label);
-            field.Children.Add(control);
-            System.Windows.Automation.AutomationProperties.SetName(control, title);
+            var field = SqlAssistChrome.CreateField(title, control, control);
             Grid.SetColumn(field, column);
             pair.Children.Add(field);
         }

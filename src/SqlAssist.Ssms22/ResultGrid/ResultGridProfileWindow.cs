@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -55,12 +54,7 @@ internal sealed class ResultGridProfileWindow : DialogWindow
         var grid = CreateGrid();
         var body = new Grid();
         body.Children.Add(grid);
-        var empty = SqlAssistChrome.CreateHint(ResultGridWindowText.NoMatchingColumns, Metrics);
-        empty.Margin = new Thickness(16);
-        empty.HorizontalAlignment = HorizontalAlignment.Center;
-        empty.VerticalAlignment = VerticalAlignment.Center;
-        empty.Visibility = Visibility.Collapsed;
-        empty.IsHitTestVisible = false;
+        var empty = SqlAssistChrome.CreateOverlayHint(ResultGridWindowText.NoMatchingColumns);
         body.Children.Add(empty);
 
         var surface = SqlAssistChrome.CreateSurface(body);
@@ -68,7 +62,7 @@ internal sealed class ResultGridProfileWindow : DialogWindow
 
         var copy = SqlAssistChrome.CreateButton(ResultGridWindowText.CopyTable, Metrics);
         copy.ToolTip = ResultGridWindowText.CopyTableTip;
-        copy.Click += OnCopy;
+        copy.Click += (_, _) => SqlStatusCopy.Run(BuildCopy, message => _statusText.Text = message);
 
         var toolbar = new DockPanel { Margin = new Thickness(0, 12, 0, 12) };
         var count = SqlAssistChrome.CreateMetadataText(string.Empty, Metrics);
@@ -118,12 +112,7 @@ internal sealed class ResultGridProfileWindow : DialogWindow
         kind.SelectionChanged += (_, _) => RefreshFilter();
         RefreshCount();
 
-        var close = SqlAssistChrome.CreateButton(CommonText.Close, Metrics, primary: true);
-        close.IsDefault = true;
-        close.IsCancel = true;
-        close.Click += (_, _) => Close();
-
-        var footer = SqlAssistChrome.CreateDialogFooter(new[] { copy }, _statusText, close);
+        var footer = SqlAssistChrome.CreateDialogFooter(new[] { copy }, _statusText, SqlAssistChrome.CreateCloseButton(this));
         Grid.SetRow(footer, 3);
         root.Children.Add(footer);
 
@@ -146,52 +135,29 @@ internal sealed class ResultGridProfileWindow : DialogWindow
         grid.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
         AutomationProperties.SetName(grid, ResultGridWindowText.ProfileGridName);
 
-        var cellText = SqlAssistChrome.CreateCellTextStyle();
-        var numberText = SqlAssistChrome.CreateCellTextStyle(TextAlignment.Right);
+        void Add(string header, string property, double width, bool numeric = false, string? toolTip = null)
+        {
+            var column = SqlAssistChrome.CreateTextColumn(header, property, new DataGridLength(width), toolTip, numeric);
+            column.MinWidth = 60;
+            grid.Columns.Add(column);
+        }
 
-        Add(grid, SqlKindText.Column, nameof(ResultGridColumnProfile.Name), 180, cellText);
-        Add(grid, CommonText.Type, nameof(ResultGridColumnProfile.DataType), 120, cellText);
-        Add(grid, ResultGridWindowText.NullCount, nameof(ResultGridColumnProfile.NullCount), 80, numberText, numeric: true);
-        Add(grid, ResultGridWindowText.EmptyTextCount, nameof(ResultGridColumnProfile.EmptyTextCount), 80, numberText, numeric: true);
-        Add(grid, ResultGridWindowText.DistinctCount, nameof(ResultGridColumnProfile.DistinctCount), 80, numberText, numeric: true,
-            tooltip: ResultGridWindowText.DistinctCountTip);
-        Add(grid, ResultGridWindowText.TextLength, nameof(ResultGridColumnProfile.TextLength), 110, cellText,
-            tooltip: ResultGridWindowText.TextLengthTip);
-        Add(grid, ResultGridWindowText.Minimum, nameof(ResultGridColumnProfile.Minimum), 140, cellText,
-            tooltip: ResultGridWindowText.MinMaxTip);
-        Add(grid, ResultGridWindowText.Maximum, nameof(ResultGridColumnProfile.Maximum), 1, cellText, star: true,
-            tooltip: ResultGridWindowText.MinMaxTip);
+        Add(SqlKindText.Column, nameof(ResultGridColumnProfile.Name), 180);
+        Add(CommonText.Type, nameof(ResultGridColumnProfile.DataType), 120);
+        Add(ResultGridWindowText.NullCount, nameof(ResultGridColumnProfile.NullCount), 80, numeric: true);
+        Add(ResultGridWindowText.EmptyTextCount, nameof(ResultGridColumnProfile.EmptyTextCount), 80, numeric: true);
+        Add(ResultGridWindowText.DistinctCount, nameof(ResultGridColumnProfile.DistinctCount), 80, numeric: true,
+            toolTip: ResultGridWindowText.DistinctCountTip);
+        Add(ResultGridWindowText.TextLength, nameof(ResultGridColumnProfile.TextLength), 110, toolTip: ResultGridWindowText.TextLengthTip);
+        Add(ResultGridWindowText.Minimum, nameof(ResultGridColumnProfile.Minimum), 140, toolTip: ResultGridWindowText.MinMaxTip);
+        Add(ResultGridWindowText.Maximum, nameof(ResultGridColumnProfile.Maximum), 140, toolTip: ResultGridWindowText.MinMaxTip);
+
+        // 最後一欄吃剩下的寬度；固定寬的話視窗拉寬之後右邊空一塊。
+        var last = grid.Columns[grid.Columns.Count - 1];
+        last.MinWidth = 140;
+        last.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
 
         return grid;
-    }
-
-    private static void Add(
-        DataGrid grid,
-        string header,
-        string property,
-        double width,
-        Style cellText,
-        bool star = false,
-        bool numeric = false,
-        string? tooltip = null)
-    {
-        grid.Columns.Add(new DataGridTextColumn
-        {
-            Header = header,
-            Binding = new Binding(property)
-            {
-                StringFormat = numeric ? "N0" : null,
-                ConverterCulture = CultureInfo.InvariantCulture
-            },
-            IsReadOnly = true,
-            ElementStyle = cellText,
-            HeaderStyle = SqlAssistChrome.CreateColumnHeaderStyle(Metrics,
-                numeric ? HorizontalAlignment.Right : HorizontalAlignment.Left, tooltip),
-            MinWidth = star ? 140 : 60,
-            Width = star
-                ? new DataGridLength(width, DataGridLengthUnitType.Star)
-                : new DataGridLength(width)
-        });
     }
 
     private static string Describe(ResultGridTable table) =>
@@ -214,27 +180,14 @@ internal sealed class ResultGridProfileWindow : DialogWindow
             new(ResultGridWindowText.Maximum, profile => profile.Maximum)
         };
 
-
     /// <remarks>
     /// 與清單的批次複製同一份產生器：TSV 給查詢視窗與記事本，HTML 給 Excel、Word 與郵件，
     /// 順序照目前的篩選與排序。最小值、最大值是 T-SQL 字面值，字串裡的換行與定位字元
     /// 照 Excel 規則包引號，不會把一欄拆成好幾列。
     /// </remarks>
-    private void OnCopy(object sender, RoutedEventArgs eventArgs) => _ = CopyAsync();
-
-    private async Task CopyAsync()
+    private (IDataObject Data, string Copied) BuildCopy()
     {
-        // 剪貼簿被鎖住由 SqlClipboard 重試並回報；其他例外也不值得關掉視窗。
-        try
-        {
-            var content = SqlTabularText.Build(CopyColumns(), _profileView.Cast<ResultGridColumnProfile>());
-            var failure = await SqlClipboard.WriteAsync(SqlClipboard.CreateDataObject(content)).ConfigureAwait(true);
-            _statusText.Text = failure ?? ResultGridWindowText.ProfileCopied(content.RowCount);
-        }
-        catch (Exception exception)
-        {
-            SqlAssistDiagnostics.WriteAlways($"複製欄位剖析失敗：{exception.Message}");
-            _statusText.Text = CommonText.CopyFailed(exception.Message);
-        }
+        var content = SqlTabularText.Build(CopyColumns(), _profileView.Cast<ResultGridColumnProfile>());
+        return (SqlClipboard.CreateDataObject(content), ResultGridWindowText.ProfileCopied(content.RowCount));
     }
 }

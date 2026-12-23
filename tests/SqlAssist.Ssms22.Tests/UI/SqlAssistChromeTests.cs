@@ -335,7 +335,7 @@ public sealed class SqlAssistChromeTests
                 SqlAssistChrome.CreateIconToggle(SqlIcon.Pin, "釘住"),
                 SqlAssistChrome.CreateSearchToggle(SqlIcon.MatchCase, "大小寫", "大小寫"),
                 new ToggleButton { Style = SqlAssistChrome.CreateSegmentToggleStyle() },
-                new RadioButton { Style = SqlAssistChrome.CreateMemoryPillStyle() },
+                new RadioButton { Style = SqlAssistChrome.CreatePillOptionStyle() },
                 new Button { Style = SqlAssistChrome.CreateFilterButtonStyle() },
                 SqlAssistChrome.CreateListPagerButton(),
                 SqlAssistChrome.CreateNotificationButton("關閉", "M 0,0 L 10,10"),
@@ -346,8 +346,7 @@ public sealed class SqlAssistChromeTests
 
             // 清單列上的操作鈕是列樣板的一部分，建出一列來看。
             var actions = new FrameworkElementFactory(typeof(StackPanel));
-            SqlAssistChrome.AppendRowActionButton(actions, "remove", "remove", SqlIcon.Remove, "移除",
-                SqlActionTone.Danger, separated: false);
+            SqlAssistChrome.AppendRowAction(actions, SqlMemoryRowCommand.For(SqlMemoryRowAction.Delete));
             actions.AppendChild(SqlAssistChrome.CreateRowOverflowButton());
             var template = new DataTemplate { VisualTree = actions };
             template.Seal();

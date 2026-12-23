@@ -107,8 +107,7 @@ public sealed class SqlMemoryVisualTests
             var previewButtons = new List<Button>();
             foreach (var command in SqlMemoryRowCommand.All)
             {
-                var button = SqlAssistChrome.CreateIconButton(command.Icon, command.Label, command.Tone); button.Tag = command.Icon;
-                if (command.IsPrimary) button.Template = SqlAssistChrome.CreatePrimaryButtonTemplate();
+                var button = SqlAssistChrome.CreateCommandButton(command, () => { }); button.Tag = command.Icon;
                 SqlAssistChrome.AddToolbarAction(previewActions, button, command.IsSeparated);
                 previewButtons.Add(button);
             }
@@ -745,7 +744,7 @@ public sealed class SqlMemoryVisualTests
         {
             var card = (ControlTemplate)SqlAssistChrome.CreateSqlCardStyle().Setters.OfType<Setter>()
                 .Single(setter => setter.Property == Control.TemplateProperty).Value;
-            var pill = (ControlTemplate)SqlAssistChrome.CreateMemoryPillStyle().Setters.OfType<Setter>()
+            var pill = (ControlTemplate)SqlAssistChrome.CreatePillOptionStyle().Setters.OfType<Setter>()
                 .Single(setter => setter.Property == Control.TemplateProperty).Value;
             var layoutProperties = new[] { FrameworkElement.MarginProperty, Control.PaddingProperty, Border.PaddingProperty,
                 Control.BorderThicknessProperty, Border.BorderThicknessProperty, FrameworkElement.HeightProperty, FrameworkElement.WidthProperty };

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Linq;
 using System.Windows.Input;
+using SqlAssist.Ssms22.Search;
 
 namespace SqlAssist.Ssms22.UI;
 
@@ -19,93 +19,33 @@ internal enum SqlSearchRowAction
     Copy
 }
 
-/// <summary>
-/// 一個結果列操作的外觀。卡片與快捷選單從 <see cref="All"/> 建立，預覽工具列從它篩出來的
-/// <see cref="Preview"/> 建立，三處不會漏掉或順序不一。
-/// </summary>
-/// <remarks>
-/// 順序就是三處的呈現順序：主要動作（移至定義）在前，其餘照使用頻率。
-/// 沒有「在預覽中顯示」：左鍵點一下就是預覽，停駐時多一顆同義的按鈕只是讓其餘幾顆更難找。
-/// 與 SQL Memory 的 <c>SqlMemoryRowCommand</c> 分開兩份，是因為兩邊能做的事不一樣——
-/// 併成一份就得在每一個操作上多掛一個「這一種列適不適用」，而那是同一件事做兩次。
-/// </remarks>
-internal sealed class SqlSearchRowCommand
+/// <summary>結果列的操作：主要動作（移至定義）在前，其餘照使用頻率。</summary>
+/// <remarks>沒有「在預覽中顯示」：左鍵點一下就是預覽，停駐時多一顆同義的按鈕只是讓其餘幾顆更難找。</remarks>
+internal sealed class SqlSearchRowCommand : SqlRowCommand<SqlSearchRowAction>
 {
-    /// <param name="availabilityPath">
-    /// 列上那顆按鈕的 <c>IsEnabled</c> 要讀這一列的哪一個屬性；一律可用的操作傳 null。
-    /// </param>
-    /// <param name="labelPath">名稱隨列而變時讀哪一個屬性；固定用 <paramref name="label"/> 時傳 null。</param>
-    /// <param name="toolTipPath">停駐那一顆的提示隨列而變時讀哪一個屬性；null 表示提示就是名稱。</param>
-    /// <param name="inPreview">是否也排在預覽工具列上；理由見 <see cref="IsInPreview"/>。</param>
-    private SqlSearchRowCommand(
-        SqlSearchRowAction action,
-        SqlIcon icon,
-        Func<string> label,
-        bool primary = false,
-        string? availabilityPath = null,
-        string? labelPath = null,
-        string? toolTipPath = null,
-        bool inPreview = true)
+    private SqlSearchRowCommand(SqlSearchRowAction action, SqlIcon icon, Func<string> label) : base(action, icon, label)
     {
-        Action = action;
-        Icon = icon;
-        _label = label;
-        IsPrimary = primary;
-        AvailabilityPath = availabilityPath;
-        LabelPath = labelPath;
-        ToolTipPath = toolTipPath;
-        IsInPreview = inPreview;
     }
 
     public static IReadOnlyList<SqlSearchRowCommand> All { get; } = new[]
     {
-        new SqlSearchRowCommand(
-            SqlSearchRowAction.Activate, SqlIcon.Open, () => Search.SqlSearchText.Activate, primary: true,
-            availabilityPath: nameof(Search.SqlSearchRow.CanActivate),
-            labelPath: nameof(Search.SqlSearchRow.ActivateLabel),
-            toolTipPath: nameof(Search.SqlSearchRow.ActivateToolTip)),
-        new SqlSearchRowCommand(
-            SqlSearchRowAction.SelectInExplorer, SqlIcon.Locate, () => Search.SqlSearchText.SelectInExplorer,
-            availabilityPath: nameof(Search.SqlSearchRow.CanSelectInExplorer)),
-        new SqlSearchRowCommand(SqlSearchRowAction.Copy, SqlIcon.Copy, () => Search.SqlSearchText.CopyQualifiedName, inPreview: false)
+        // 結果不在查詢視窗那一台時會開未連線的視窗，名稱上要先說，所以名稱與提示都讀列上的屬性。
+        new SqlSearchRowCommand(SqlSearchRowAction.Activate, SqlIcon.Open, () => SqlSearchText.Activate)
+        {
+            IsPrimary = true,
+            AvailabilityPath = nameof(SqlSearchRow.CanActivate),
+            LabelPath = nameof(SqlSearchRow.ActivateLabel),
+            ToolTipPath = nameof(SqlSearchRow.ActivateToolTip)
+        },
+        new SqlSearchRowCommand(SqlSearchRowAction.SelectInExplorer, SqlIcon.Locate, () => SqlSearchText.SelectInExplorer)
+        {
+            AvailabilityPath = nameof(SqlSearchRow.CanSelectInExplorer)
+        },
+        new SqlSearchRowCommand(SqlSearchRowAction.Copy, SqlIcon.Copy, () => SqlSearchText.CopyQualifiedName) { IsInPreview = false }
     };
 
     /// <summary>預覽工具列上的列操作：<see cref="All"/> 裡 <see cref="IsInPreview"/> 的那幾個，順序不變。</summary>
     public static IReadOnlyList<SqlSearchRowCommand> Preview { get; } = All.Where(command => command.IsInPreview).ToArray();
-
-    public SqlSearchRowAction Action { get; }
-
-    public SqlIcon Icon { get; }
-
-    private readonly Func<string> _label;
-
-    public string Label => _label();
-
-    /// <summary>這一列的主要動作；窄版只留它，其餘收進 overflow。</summary>
-    public bool IsPrimary { get; }
-
-    /// <summary>
-    /// 停駐時那顆按鈕的可用性讀哪一個屬性；null 表示一律可用。
-    /// </summary>
-    /// <remarks>
-    /// 做成繫結路徑而不是在樣板裡判斷：樣板是每一列共用的一份，而「做不做得到」是每一列
-    /// 自己的事。少了它的症狀正是右鍵選單上那一項已經變灰，停駐時的同一顆卻按得下去，
-    /// 按了只得到一句「這一筆沒有…」。
-    /// </remarks>
-    public string? AvailabilityPath { get; }
-
-    /// <summary>
-    /// 名稱隨列而變時讀這一列的哪一個屬性；null 表示一律是 <see cref="Label"/>。
-    /// </summary>
-    /// <remarks>
-    /// 「移至定義」在結果不在查詢視窗那一台時會開未連線的視窗，名稱上要先說。與
-    /// <see cref="AvailabilityPath"/> 同一個道理做成繫結路徑：快捷選單與停駐那一顆讀同一個值，
-    /// 各寫一次的症狀是選單說未連線、停駐那一顆的提示卻沒說。
-    /// </remarks>
-    public string? LabelPath { get; }
-
-    /// <summary>停駐那一顆的提示讀這一列的哪一個屬性；null 表示提示就是名稱。</summary>
-    public string? ToolTipPath { get; }
 
     /// <summary>是否也排在預覽工具列上。</summary>
     /// <remarks>
@@ -113,14 +53,7 @@ internal sealed class SqlSearchRowCommand
     /// 圖示的複製並排，只剩提示分得出來。名稱在清單上本來就拿得到（停駐、快捷選單、Ctrl+C），
     /// 所以預覽不放它，而不是替兩顆各找一個讀不出差別的圖示。
     /// </remarks>
-    public bool IsInPreview { get; }
-
-    [Localizable(false)]
-    public static SqlSearchRowCommand For(SqlSearchRowAction action)
-    {
-        foreach (var command in All) if (command.Action == action) return command;
-        throw new ArgumentOutOfRangeException(nameof(action), action, "沒有這個結果列操作。");
-    }
+    public bool IsInPreview { get; private init; } = true;
 }
 
 /// <summary>

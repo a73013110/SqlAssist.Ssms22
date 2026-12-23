@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -1210,37 +1209,16 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     {
         if (!string.IsNullOrEmpty(text))
         {
-            _ = CopyAsync(text, successMessage);
-        }
-    }
-
-    private async Task CopyAsync(string text, string successMessage)
-    {
-        // 剪貼簿被鎖住由 SqlClipboard 重試並回報；這裡只接其他例外，不值得中斷預覽。
-        try
-        {
-            _status.Text = await SqlClipboard.WriteTextAsync(text).ConfigureAwait(true) ?? successMessage;
-        }
-        catch (Exception exception)
-        {
-            SqlAssistDiagnostics.WriteAlways($"複製預覽內容失敗：{exception.Message}");
-            _status.Text = CommonText.CopyFailed(exception.Message);
+            SqlStatusCopy.Text(() => text, successMessage, message => _status.Text = message);
         }
     }
 
     private ContextMenu CreateGridMenu()
     {
-        var menu = new ContextMenu();
-        VsThemeBrushes.Apply(menu);
-        var copy = new MenuItem { Header = PreviewText.MenuCopySelectedCells };
-        copy.Click += (_, _) => CopySelection();
-        var copyAll = new MenuItem { Header = PreviewText.MenuCopyWholeGrid };
-        copyAll.Click += (_, _) => CopyGridAll();
-        var copyScript = new MenuItem { Header = PreviewText.MenuCopyFullScript };
-        copyScript.Click += (_, _) => CopyAll();
-        menu.Items.Add(copy);
-        menu.Items.Add(copyAll);
-        menu.Items.Add(copyScript);
+        var menu = SqlAssistChrome.CreateMenu(
+            SqlAssistChrome.CreateMenuItem(PreviewText.MenuCopySelectedCells, () => SqlAssistPlatformGuard.Run("複製預覽選取的儲存格", CopySelection)),
+            SqlAssistChrome.CreateMenuItem(PreviewText.MenuCopyWholeGrid, () => SqlAssistPlatformGuard.Run("複製預覽整張表", CopyGridAll)),
+            SqlAssistChrome.CreateMenuItem(PreviewText.MenuCopyFullScript, () => SqlAssistPlatformGuard.Run("複製預覽指令碼", CopyAll)));
         TrackContextMenu(menu);
         return menu;
     }

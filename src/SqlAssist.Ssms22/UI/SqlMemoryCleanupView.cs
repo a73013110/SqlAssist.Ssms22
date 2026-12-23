@@ -109,8 +109,8 @@ internal sealed class SqlMemoryCleanupView : DockPanel
         connection.ColumnDefinitions.Add(new ColumnDefinition());
         connection.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         connection.ColumnDefinitions.Add(new ColumnDefinition());
-        connection.Children.Add(SqlAssistChrome.CreateMemoryField(SqlKindText.Server, serverBar, server));
-        var databaseField = SqlAssistChrome.CreateMemoryField(SqlKindText.Database, databaseBar, database);
+        connection.Children.Add(SqlAssistChrome.CreateField(SqlKindText.Server, serverBar, server));
+        var databaseField = SqlAssistChrome.CreateField(SqlKindText.Database, databaseBar, database);
         Grid.SetColumn(databaseField, 2); connection.Children.Add(databaseField);
         scope.Children.Add(connection);
 

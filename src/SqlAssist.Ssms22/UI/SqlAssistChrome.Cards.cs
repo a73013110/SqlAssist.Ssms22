@@ -66,6 +66,9 @@ internal static partial class SqlAssistChrome
     /// <summary>新列淡入上移、被刪除的列淡出；揭露動畫只給列本身，不改卡片量測。</summary>
     internal static readonly System.TimeSpan CardEnterDuration = System.TimeSpan.FromMilliseconds(180);
 
+    /// <summary>新列的進場旗標保留多久；比進場動畫長一點，之後捲動重用容器不會重播。</summary>
+    internal static readonly System.TimeSpan CardSettleDelay = System.TimeSpan.FromMilliseconds(400);
+
     /// <summary>刪除列淡出的時間；清單等它結束才真正移除，動畫關閉時立即移除。</summary>
     internal static readonly System.TimeSpan CardExitDuration = System.TimeSpan.FromMilliseconds(140);
 

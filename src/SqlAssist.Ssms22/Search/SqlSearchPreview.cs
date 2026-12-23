@@ -1,12 +1,10 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Matching;
 using SqlAssist.Core.Notifications;
@@ -45,7 +43,6 @@ internal sealed class SqlSearchPreview : UserControl, IDisposable
     private readonly ToggleButton _wrap;
     private readonly SqlMatchNavigation _matches;
     private readonly WrapPanel _tools = new();
-    private readonly List<Button> _rowActions = new();
     private readonly DockPanel _toolbar;
     private readonly SqlSelectionLoader<SqlSearchRow> _selection;
     private bool _disposed;
@@ -89,7 +86,8 @@ internal sealed class SqlSearchPreview : UserControl, IDisposable
 
         // 導覽與界線排在最前面、換行在右緣，排法與 SQL Memory 預覽同一份（SqlMatchNavigation、CreatePreviewToolbar）。
         foreach (var item in _matches.ToolbarItems) _tools.Children.Add(item);
-        foreach (var command in SqlSearchRowCommand.Preview) _tools.Children.Add(CreateRowAction(command, runAction));
+        foreach (var command in SqlSearchRowCommand.Preview)
+            _tools.Children.Add(SqlAssistChrome.CreateCommandButton(command, () => Guarded(() => runAction(command.Action))));
         SqlAssistChrome.AddToolbarAction(_tools, _copyScript, separated: true);
         _toolbar = SqlAssistChrome.CreatePreviewToolbar(_tools, _wrap);
 
@@ -125,26 +123,6 @@ internal sealed class SqlSearchPreview : UserControl, IDisposable
         // 那一塊沒有字的灰色方塊——看起來像是有一筆結果，只是它的名稱沒載進來。
         Visibility = Visibility.Collapsed
     };
-
-    /// <summary>
-    /// 預覽工具列上的一顆列操作：可用性、名稱與提示繫結在這一列上，與清單卡片讀同一組屬性。
-    /// </summary>
-    /// <remarks>
-    /// 在這裡判斷一次的症狀正是清單上那一顆變灰、預覽上的同一顆卻按得下去。主要動作只換靜止底色，
-    /// 位置仍照共用順序排在操作的最前面，與 SQL Memory 預覽同一條規則。
-    /// </remarks>
-    private Button CreateRowAction(SqlSearchRowCommand command, Action<SqlSearchRowAction> runAction)
-    {
-        var button = SqlAssistChrome.CreateIconButton(command.Icon, command.Label);
-        if (command.IsPrimary) button.Template = SqlAssistChrome.CreatePrimaryButtonTemplate();
-        if (command.AvailabilityPath is { } availability) button.SetBinding(IsEnabledProperty, new Binding(availability));
-        if (command.LabelPath is { } label) button.SetBinding(AutomationProperties.NameProperty, new Binding(label));
-        if (command.ToolTipPath is { } toolTip) button.SetBinding(ToolTipProperty, new Binding(toolTip));
-        var action = command.Action;
-        button.Click += (_, _) => Guarded(() => runAction(action));
-        _rowActions.Add(button);
-        return button;
-    }
 
     /// <summary>
     /// 工具列上的「複製定義」：複製畫面上這一份，成功與失敗都送通知。
@@ -197,7 +175,7 @@ internal sealed class SqlSearchPreview : UserControl, IDisposable
         _matches.Clear();
         _surface.State = SqlSurfaceState.None;
         _snippetSurface.Visibility = Visibility.Collapsed;
-        foreach (var button in _rowActions) button.DataContext = row;
+        _tools.DataContext = row;
 
         // 抬頭那一列直接吃這一筆；分類與命中部位是兩件事，同一個物件可以同時被名稱與本文命中，
         // 所以兩顆膠囊各自出現，不併成一句話。

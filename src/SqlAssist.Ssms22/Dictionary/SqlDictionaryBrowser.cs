@@ -300,7 +300,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         grid.Columns.Add(TextColumn(DictionaryText.ObjectHeader, nameof(SqlDictionaryObjectRow.Name), 200));
         grid.Columns.Add(kind = TextColumn(CommonText.Kind, nameof(SqlDictionaryObjectRow.Kind), 70));
         grid.Columns.Add(TextColumn(DictionaryText.CoverageHeader, nameof(SqlDictionaryObjectRow.Coverage), 70,
-            headerToolTip: DictionaryText.CoverageHeaderToolTip, alignment: TextAlignment.Right));
+            toolTip: DictionaryText.CoverageHeaderToolTip, numeric: true));
         grid.Columns.Add(DescriptionColumn(DictionaryText.TableDescription, suggestion: false));
 
         grid.SelectionChanged += (_, _) => SqlAssistPlatformGuard.Run("切換資料字典資料表", RenderDetail);
@@ -309,7 +309,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
             _model.Revert(SelectedObjects().SelectMany(row => row.Object.Columns.Select(row.Object.TargetOf).Prepend(row.Target))));
         var copy = MenuItem(DictionaryText.CopyNames, () => CopyNames(SelectedObjects().Select(row => row.Target)));
         var export = MenuItem(DictionaryText.ExportSelected, () => Export(preferSelected: true), DictionaryText.ExportToolTip);
-        grid.ContextMenu = CreateMenu(revert, copy, export);
+        grid.ContextMenu = SqlAssistChrome.CreateMenu(revert, copy, export);
         grid.ContextMenu.Opened += (_, _) =>
         {
             revert.IsEnabled = SelectedObjects().Any(row => row.HasChanges);
@@ -344,7 +344,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         var paste = MenuItem(DictionaryText.PasteDescriptions, () => Paste(grid, Rows()), DictionaryText.PasteDescriptionsToolTip);
         var revert = MenuItem(DictionaryText.RevertSelected, () => _model.Revert(Selected().Select(row => row.Target)));
         var copy = MenuItem(DictionaryText.CopyNames, () => CopyNames(Selected().Select(row => row.Target)));
-        grid.ContextMenu = CreateMenu(suggest, paste, revert, copy);
+        grid.ContextMenu = SqlAssistChrome.CreateMenu(suggest, paste, revert, copy);
         grid.ContextMenu.Opened += (_, _) =>
         {
             var selected = Selected();
@@ -385,16 +385,8 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         return grid;
     }
 
-    private static DataGridTextColumn TextColumn(string header, string path, double width,
-        string? headerToolTip = null, TextAlignment alignment = TextAlignment.Left) =>
-        new()
-        {
-            Header = headerToolTip is null ? header : new TextBlock { Text = header, ToolTip = headerToolTip },
-            Binding = new Binding(path) { Mode = BindingMode.OneWay },
-            IsReadOnly = true,
-            ElementStyle = SqlAssistChrome.CreateCellTextStyle(alignment),
-            Width = new DataGridLength(width),
-        };
+    private static DataGridTextColumn TextColumn(string header, string path, double width, string? toolTip = null, bool numeric = false) =>
+        SqlAssistChrome.CreateTextColumn(header, path, new DataGridLength(width), toolTip, numeric);
 
     /// <summary>還沒套用的記號；強調色，一眼看得出這一頁哪幾格動過，出現的那一下彈一次。</summary>
     private static DataGridColumn MarkColumn() =>
@@ -403,20 +395,14 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
     /// <summary>同名那一格：不一致時換警示色，停留時列出型別與每一種寫法。</summary>
     private static DataGridTextColumn SameNameColumn()
     {
-        var style = new Style(typeof(TextBlock), SqlAssistChrome.CreateCellTextStyle());
+        var column = TextColumn(DictionaryText.SameNameHeader, nameof(SqlDictionaryColumnRow.SameName), 120, DictionaryText.SameNameHeaderToolTip);
+        var style = new Style(typeof(TextBlock), column.ElementStyle);
         style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(nameof(SqlDictionaryColumnRow.SameNameDetail))));
         var inconsistent = new DataTrigger { Binding = new Binding(nameof(SqlDictionaryColumnRow.IsInconsistent)), Value = true };
         inconsistent.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.MeterWarning));
         style.Triggers.Add(inconsistent);
-
-        return new DataGridTextColumn
-        {
-            Header = new TextBlock { Text = DictionaryText.SameNameHeader, ToolTip = DictionaryText.SameNameHeaderToolTip },
-            Binding = new Binding(nameof(SqlDictionaryColumnRow.SameName)) { Mode = BindingMode.OneWay },
-            IsReadOnly = true,
-            ElementStyle = style,
-            Width = new DataGridLength(120),
-        };
+        column.ElementStyle = style;
+        return column;
     }
 
     /// <summary>
@@ -444,20 +430,8 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         };
     }
 
-    private static MenuItem MenuItem(string header, Action action, string? toolTip = null)
-    {
-        var item = new MenuItem { Header = header, ToolTip = toolTip };
-        item.Click += (_, _) => SqlAssistPlatformGuard.Run("資料字典選單：" + header, action);
-        return item;
-    }
-
-    private static ContextMenu CreateMenu(params MenuItem[] items)
-    {
-        var menu = new ContextMenu();
-        VsThemeBrushes.Apply(menu);
-        foreach (var item in items) menu.Items.Add(item);
-        return menu;
-    }
+    private static MenuItem MenuItem(string header, Action action, string? toolTip = null) =>
+        SqlAssistChrome.CreateMenuItem(header, () => SqlAssistPlatformGuard.Run("資料字典選單：" + header, action), toolTip: toolTip);
 
     private static bool IsEditing(DataGrid grid) =>
         Keyboard.FocusedElement is TextBox box && grid.IsAncestorOf(box);

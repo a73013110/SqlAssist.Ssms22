@@ -72,19 +72,7 @@ internal static partial class SqlAssistChrome
         identity.AppendChild(title);
 
         // 窄版：連線膠囊降成 icon-only，次要操作收進 overflow；名稱與物件類型一直看得見。
-        var narrow = row.Narrow;
-        foreach (var command in SqlSearchRowCommand.All)
-        {
-            var button = AppendRowActionButton(row.Actions,
-                "action" + command.Action, command.Action, command.Icon, command.Label,
-                SqlActionTone.Neutral, separated: false, availabilityPath: command.AvailabilityPath);
-            if (command.LabelPath is { } labelPath)
-                button.SetBinding(AutomationProperties.NameProperty, new Binding(labelPath));
-            if (command.ToolTipPath is { } toolTipPath)
-                button.SetBinding(FrameworkElement.ToolTipProperty, new Binding(toolTipPath));
-            if (!command.IsPrimary)
-                narrow.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
-        }
+        foreach (var command in SqlSearchRowCommand.All) AppendRowAction(row.Actions, command, row.Narrow);
 
         // 連線膠囊靠右並固定在自己的寬度上；與名稱之間的彈性空白由 DockPanel 留著。
         var badges = CreateBadgeStrip("Badges", "badges", CreateSearchBadgeTemplate());

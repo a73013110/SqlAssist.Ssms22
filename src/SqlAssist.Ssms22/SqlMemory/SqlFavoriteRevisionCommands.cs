@@ -32,8 +32,11 @@ internal sealed class SqlFavoriteRevisionCommands
     public bool IsBusy => _gate.IsBusy;
 
     public static bool CanRun(SqlFavoriteRevisionAction action, SqlFavoriteRevisionRow? row) =>
-        row is not null && SqlMemoryHost.Runtime.IsAvailable && !row.ContentMissing &&
-        (action != SqlFavoriteRevisionAction.Revert || row.CanRevert);
+        IsReadable(row) && (action != SqlFavoriteRevisionAction.Revert || row!.CanRevert);
+
+    /// <summary>這個版本的全文還讀得到；每一個操作都要先過這一關。</summary>
+    public static bool IsReadable(SqlFavoriteRevisionRow? row) =>
+        row is not null && SqlMemoryHost.Runtime.IsAvailable && !row.ContentMissing;
 
     // 只有傳進未定義的列舉值才會走到，給維護者看的，不翻。
     [Localizable(false)]
