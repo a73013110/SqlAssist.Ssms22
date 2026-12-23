@@ -1073,8 +1073,14 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         NotificationCenter.Default.Post(title, NotificationKind.Search, NotificationOrigin.User, NotificationLevel.Info,
             status, subject, message: message);
 
-    // 使用者主動觸發的失敗要看得見，所以這裡不是 SqlAssistPlatformGuard 而是送通知。
-    private void Run(Action action) => _ = RunAsync(() => { action(); return Task.CompletedTask; });
+    private void Run(Action action) => SqlUserAction.Run("SQL Search 操作", action, Failed);
+
+    private Task RunAsync(Func<Task> action) => SqlUserAction.RunAsync("SQL Search 操作", action, Failed);
+
+    private void Failed(string message)
+    {
+        if (!_disposed) Notify(NotificationCatalog.RunningSearchAction, NotificationStatus.Failed, message: message);
+    }
 
     /// <summary>等這一輪事件走完再做；失敗仍然送通知。</summary>
     /// <remarks>
@@ -1087,20 +1093,4 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
             if (_disposed) return;
             Run(action);
         }));
-
-    private async Task RunAsync(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception error)
-        {
-            SqlAssistDiagnostics.WriteAlways("SQL Search 操作失敗：" + error.Message);
-            if (!_disposed) Notify(NotificationCatalog.RunningSearchAction, NotificationStatus.Failed, message: error.Message);
-        }
-    }
 }

@@ -747,23 +747,13 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         NotificationCenter.Default.Post(title, NotificationKind.Dictionary, NotificationOrigin.User, NotificationLevel.Info,
             status, subject.Length == 0 ? _model.Dictionary?.DatabaseName ?? "" : subject, message: message);
 
-    // 使用者主動觸發的失敗要看得見，所以這裡不是 SqlAssistPlatformGuard 而是送通知。
-    private void Run(Action action) => _ = RunAsync(() => { action(); return Task.CompletedTask; });
+    private void Run(Action action) => SqlUserAction.Run("資料字典操作", action, Failed);
 
-    private async Task RunAsync(Func<Task> action)
+    private Task RunAsync(Func<Task> action) => SqlUserAction.RunAsync("資料字典操作", action, Failed);
+
+    private void Failed(string message)
     {
-        try
-        {
-            await action().ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception error)
-        {
-            SqlAssistDiagnostics.WriteAlways("資料字典操作失敗：" + error.Message);
-            if (!_disposed) Notify(NotificationCatalog.RunningDictionaryAction, NotificationStatus.Failed, message: error.Message);
-        }
+        if (!_disposed) Notify(NotificationCatalog.RunningDictionaryAction, NotificationStatus.Failed, message: message);
     }
 
     /// <summary>

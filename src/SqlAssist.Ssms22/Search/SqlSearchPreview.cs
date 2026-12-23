@@ -254,23 +254,12 @@ internal sealed class SqlSearchPreview : UserControl, IDisposable
     /// <summary>命中位置對不上這一份定義時的那一句；少標了的那一句在 <see cref="MatchHighlightSet.Notice"/>，兩個預覽共用。</summary>
     private static string Unmatched => SqlSearchText.Unmatched;
 
-    // 使用者自己按的按鈕失敗要看得見，所以這裡不是 SqlAssistPlatformGuard 而是送通知。
-    private void Guarded(Action action) => _ = RunAsync(() => { action(); return Task.CompletedTask; });
+    private void Guarded(Action action) => SqlUserAction.Run("SQL Search 預覽", action, Failed);
 
-    private async Task RunAsync(Func<Task> action)
+    private Task RunAsync(Func<Task> action) => SqlUserAction.RunAsync("SQL Search 預覽", action, Failed);
+
+    private void Failed(string message)
     {
-        try
-        {
-            await action();
-        }
-        catch (OperationCanceledException)
-        {
-            // 取消是換一列的正常流程，不是失敗。
-        }
-        catch (Exception error)
-        {
-            SqlAssistDiagnostics.WriteAlways("SQL Search 預覽失敗：" + error.Message);
-            if (!_disposed) SqlSearchBrowser.Notify(NotificationCatalog.RunningSearchAction, NotificationStatus.Failed, message: error.Message);
-        }
+        if (!_disposed) SqlSearchBrowser.Notify(NotificationCatalog.RunningSearchAction, NotificationStatus.Failed, message: message);
     }
 }

@@ -16,20 +16,9 @@ namespace SqlAssist.Ssms22.SqlMemory;
 
 internal static class SqlMemoryActions
 {
-    // 這是使用者動作的可見錯誤邊界；不把儲存失敗轉成「成功但沒有資料」。
-    public static async Task RunAsync(Func<Task> action, Action<string> report)
-    {
-        try { await action(); }
-        catch (OperationCanceledException) { }
-        catch (Exception error)
-        {
-            SqlAssistDiagnostics.WriteAlways("SQL Memory 操作失敗：" + error.Message);
-            report(error.Message);
-        }
-    }
+    public static Task RunAsync(Func<Task> action, Action<string> report) => SqlUserAction.RunAsync("SQL Memory 操作", action, report);
 
-    public static void Run(Action action, Action<string> report) =>
-        _ = RunAsync(() => { action(); return Task.CompletedTask; }, report);
+    public static void Run(Action action, Action<string> report) => SqlUserAction.Run("SQL Memory 操作", action, report);
 
     /// <summary>
     /// 使用者動作的結果：清單、預覽與查詢視窗上按下去、效果在視窗外的那幾件事（剪貼簿、新查詢、儲存）。
