@@ -36,6 +36,7 @@ Ssms22 接線層見[平台共用元件](shared-components-platform.md)，SQL Mem
 | 指令碼的所有開關與三組具名風格 | `Core/Scripting/SqlScriptOptions.cs` |
 | 內建名稱的簽章、用途與範例；游標處或清單候選是不是語句 | `Core/Keywords/SqlBuiltInDocCatalog.cs`（清單端記答案 `SqlStatementCandidates.cs`） |
 | 分隔字元自動配對的判斷與「這一個是我補的」 | `Core/Pairing/SqlAutoPairAnalyzer.cs`、`Ssms22/Editor/SqlAutoPairing.cs` |
+| 整份寫完才換成正式檔名（失敗、取消時原檔不動） | `Core/Storage/AtomicFile.cs` |
 | 版本顯示、健康檢查，「關於與診斷」與匿名摘要共用的欄位 | `Core/Diagnostics/` |
 | 介面文字與目前語言（取值、切換、固定語言的範圍、句子外的數字） | `Core/Localization/SqlText.cs`；文字在各資料夾的 `*.resjson` |
 | 跨功能共用詞與 SQL 種類名稱 | `Core/Localization/CommonText`、`SqlKindText`（`.resjson`） |
