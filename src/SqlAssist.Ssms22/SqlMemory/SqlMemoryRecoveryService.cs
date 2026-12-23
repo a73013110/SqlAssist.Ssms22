@@ -1,6 +1,4 @@
 using System;
-using System.Diagnostics;
-using System.IO;
 using System.Threading.Tasks;
 
 namespace SqlAssist.Ssms22.SqlMemory;
@@ -34,24 +32,5 @@ internal static class SqlMemoryRecoveryService
     }
 
     /// <summary>在檔案總管中顯示資料庫檔案；檔案不在就開資料夾本身。</summary>
-    public static void OpenDatabaseFolder()
-    {
-        var databasePath = DatabasePath;
-        if (File.Exists(databasePath))
-        {
-            using var reveal = Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{databasePath}\"")
-            {
-                UseShellExecute = true
-            });
-            return;
-        }
-
-        var directory = Path.GetDirectoryName(databasePath);
-        if (string.IsNullOrEmpty(directory))
-            throw new InvalidOperationException(SqlMemoryUiText.DatabaseDirectoryUnavailable);
-
-        // 重建之前資料夾可能還不存在；開一個空資料夾比按了沒反應清楚，備份與新資料庫也都落在這裡。
-        Directory.CreateDirectory(directory);
-        using var open = Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true });
-    }
+    public static void OpenDatabaseFolder() => SqlShellOpen.Reveal(DatabasePath);
 }

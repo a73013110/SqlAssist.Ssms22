@@ -68,8 +68,6 @@
   // 傳給 SqlMemoryTimeText.Failure 當動作名稱。
   "SqlLoadAction": "SQL 載入",
   "OutsideSqlNotice": "SQL 內文沒有命中；這一筆是名稱或說明符合。",
-  // ── SqlMemoryRecoveryService ──
-  "DatabaseDirectoryUnavailable": "無法取得 SQL Memory 資料庫目錄。",
   // ── SqlMemoryRow ──
   "FavoriteStatusLabel": "收藏",
   "NoServerLabel": "無伺服器",

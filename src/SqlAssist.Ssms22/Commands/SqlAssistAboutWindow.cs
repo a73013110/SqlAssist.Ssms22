@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -261,9 +261,8 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
         return CreateScrollViewer(content);
     }
 
-    private void FillNotificationDigest(Panel rows, int selectedOrder)
-    {
-        try
+    private void FillNotificationDigest(Panel rows, int selectedOrder) =>
+        Act("排序本次統計", AboutText.SortSessionStats, () =>
         {
             rows.Children.Clear();
             var entries = NotificationCenter.Default.Digest.Snapshot(selectedOrder == 1
@@ -281,13 +280,7 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
                     entry.IsOther ? CommonText.Other : NotificationKindToggle.Label(entry.Kind),
                     DescribeDigestEntry(entry)));
             }
-        }
-        catch (Exception exception)
-        {
-            // 使用者剛切換的排序不能沒有反應；這裡不走安靜略過的平台探測。
-            ReportActionFailure(AboutText.SortSessionStats, exception);
-        }
-    }
+        });
 
     private static string DescribeDigestEntry(NotificationDigestEntry entry)
     {
@@ -325,7 +318,7 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
         foreach (var scenario in NotificationRehearsal.All)
         {
             var button = CreateButton(NotificationRehearsal.Label(scenario), (_, _) => Rehearse(scenario));
-            button.Margin = new Thickness(0, 0, 6, 6);
+            button.Margin = new Thickness(0, 0, SqlAssistChrome.Spacing.Group, SqlAssistChrome.Spacing.Group);
             buttons.Children.Add(button);
         }
 
@@ -335,21 +328,15 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
             buttons);
     }
 
-    private void Rehearse(NotificationRehearsalScenario scenario)
-    {
-        try
+    private void Rehearse(NotificationRehearsalScenario scenario) =>
+        Act("測試通知", AboutText.RehearsalOperation, () =>
         {
             var running = NotificationRehearsal.RunAsync(scenario, NotificationCenter.Default, Task.Delay);
             // 活動的情境要幾秒後才完成，沒有人等它；之後才出的錯交給 Guard 記下。
             SqlAssistPlatformGuard.BeginProbe("通知測試", running);
             _statusText.Text = NotificationRehearsal.HiddenReason(scenario, SqlAssistSettingsStore.Current)
                 ?? AboutText.RehearsalSent(NotificationRehearsal.Label(scenario));
-        }
-        catch (Exception exception)
-        {
-            ReportActionFailure(AboutText.RehearsalOperation, exception);
-        }
-    }
+        });
 
     /// <remarks>不重複抬頭已顯示的狀態徽章。</remarks>
     private Border CreateHealthSummary()
@@ -391,22 +378,15 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
     private void OnCopyDiagnostics(object sender, RoutedEventArgs eventArgs) =>
         SqlStatusCopy.Text(() => SqlAssistDiagnosticReport.Create(_snapshot), AboutText.DiagnosticsCopied, message => _statusText.Text = message);
 
-    private void OnOpenLog(object sender, RoutedEventArgs eventArgs)
-    {
-        try
+    private void OnOpenLog(object sender, RoutedEventArgs eventArgs) =>
+        Act("開啟診斷紀錄", CommandText.OpenDiagnosticsLog, () =>
         {
             _openLog();
             Close();
-        }
-        catch (Exception exception)
-        {
-            ReportActionFailure(CommandText.OpenDiagnosticsLog, exception);
-        }
-    }
+        });
 
-    private void OnOpenSettings(object sender, RoutedEventArgs eventArgs)
-    {
-        try
+    private void OnOpenSettings(object sender, RoutedEventArgs eventArgs) =>
+        Act("開啟設定", AboutText.OpenSettings, () =>
         {
             if (_openSettings())
             {
@@ -415,45 +395,27 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
             }
 
             _statusText.Text = AboutText.SettingsUnavailable;
-        }
-        catch (Exception exception)
-        {
-            ReportActionFailure(AboutText.OpenSettings, exception);
-        }
-    }
+        });
 
-    private void CheckForUpdates()
-    {
-        try
+    private void CheckForUpdates() =>
+        Act("檢查更新", AboutText.CheckForUpdates, () =>
         {
             _checkForUpdates();
             _statusText.Text = AboutText.CheckingForUpdates;
-        }
-        catch (Exception exception)
-        {
-            ReportActionFailure(AboutText.CheckForUpdates, exception);
-        }
-    }
+        });
 
-    private void OpenExternal(string target, string operation)
-    {
-        try
+    private void OpenExternal(string target, string label) =>
+        Act("開啟專案網頁", label, () =>
         {
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-            _statusText.Text = AboutText.OpenedInBrowser(operation);
-        }
-        catch (Exception exception)
-        {
-            ReportActionFailure(operation, exception);
-        }
-    }
+            SqlShellOpen.Target(target);
+            _statusText.Text = AboutText.OpenedInBrowser(label);
+        });
 
-    private void ReportActionFailure(string operation, Exception exception)
-    {
-        // 這些都是使用者主動按下的動作；失敗時不能像平台探測一樣安靜略過。
-        SqlAssistDiagnostics.WriteAlways($"{operation}失敗：{exception}");
-        _statusText.Text = CommandText.OperationFailed(operation, exception.Message);
-    }
+    /// <summary>這個視窗裡使用者按下的每個動作：失敗時狀態列說得出是哪一個、為什麼。</summary>
+    /// <param name="operation">寫進診斷紀錄的名稱，固定繁中。</param>
+    /// <param name="label">狀態列上的名稱，跟著介面語言。</param>
+    private void Act([Localizable(false)] string operation, string label, Action action) =>
+        SqlUserAction.Run(operation, action, reason => _statusText.Text = CommandText.OperationFailed(label, reason));
 
     private static TabItem CreateTab(string header, UIElement content) =>
         SqlAssistChrome.CreateTab(new SqlTabHeader(header), SqlAssistChrome.CreateSurface(content));
@@ -561,7 +523,8 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
         {
             Text = Glyph(check.Level),
             FontWeight = FontWeights.SemiBold
-        }.WithTheme(TextBlock.ForegroundProperty, ThemeBrush.ListForeground));
+        }.WithTheme(TextBlock.ForegroundProperty,
+            check.Level == SqlAssistHealthLevel.Warning ? ThemeBrush.WarningForeground : ThemeBrush.ListForeground));
 
         var state = new StackPanel();
         state.Children.Add(new TextBlock
@@ -601,13 +564,10 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
         };
     }
 
-    private static Button CreateButton(
-        string text,
-        RoutedEventHandler handler,
-        bool primary = false)
+    private static Button CreateButton(string text, RoutedEventHandler handler)
     {
-        var button = SqlAssistChrome.CreateButton(text, Metrics, primary);
-        button.Margin = new Thickness(0, 0, 6, 0);
+        var button = SqlAssistChrome.CreateButton(text, Metrics);
+        button.Margin = new Thickness(0, 0, SqlAssistChrome.Spacing.Group, 0);
         button.Click += handler;
         return button;
     }

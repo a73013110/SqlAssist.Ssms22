@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -629,38 +627,11 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         UpdateEditorEnabled();
     }
 
-    private void OnRevealFile(object sender, RoutedEventArgs eventArgs)
-    {
-        try
-        {
-            var path = SqlSnippetStore.FilePath;
-
-            // 檔案還沒建立時退而求其次開資料夾，總比彈一個「找不到」好。
-            if (File.Exists(path))
-            {
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
-                {
-                    UseShellExecute = true
-                });
-                return;
-            }
-
-            var directory = Path.GetDirectoryName(path);
-
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-                Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true });
-            }
-        }
-        catch (Exception exception)
-        {
-            // 不走 SqlAssistPlatformGuard：使用者按了按鈕卻什麼都沒開，
-            // 沒有訊息的話只會被當成按鈕壞了。
-            SqlAssistDiagnostics.WriteAlways($"開啟 Snippet 檔案位置失敗：{exception}");
-            _statusText.Text = SnippetWindowText.RevealFileFailedStatus(exception.Message);
-        }
-    }
+    private void OnRevealFile(object sender, RoutedEventArgs eventArgs) =>
+        SqlUserAction.Run(
+            "開啟片段檔案位置",
+            () => SqlShellOpen.Reveal(SqlSnippetStore.FilePath),
+            reason => _statusText.Text = SnippetWindowText.RevealFileFailedStatus(reason));
 
     private void OnSave(object sender, RoutedEventArgs eventArgs)
     {

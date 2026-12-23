@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -92,7 +91,7 @@ internal static class SqlAssistUpdateCheckCommand
                      uri.Host == "github.com"
             ? uri.AbsoluteUri
             : SqlAssistUpdateCheck.LatestReleasePageUrl;
-        Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        SqlShellOpen.Target(target);
     }
 
     /// <summary>自動檢查的結論：只有新版、而且不是被略過的那一版才提醒；已是最新與查不到都不出聲。</summary>

@@ -21,6 +21,7 @@
 | 自製 Popup 握著鍵盤時把殼層命令換回按鍵交還 | `Ssms22/Editor/ShellKeyCapture.cs`、`ShellKeyMap.cs` |
 | ALTER／INSERT／MERGE／EXEC／函式引數的提交後改寫 | `Ssms22/Completion/SqlCommitExpander.cs` |
 | 平台邊界例外處理；使用者動作失敗要看得見的那一份 | `Ssms22/SqlAssistPlatformGuard.cs`；`SqlUserAction.cs` |
+| 交給系統開檔案、網址，在檔案總管選到檔案 | `Ssms22/SqlShellOpen.cs` |
 | 重開建議清單 | `Ssms22/Completion/SqlCompletionReopen.cs` |
 | SQL 語言服務 GUID | `Ssms22/SqlLanguageService.cs` |
 | 抑制 SSMS 內建自動建議清單 | `Ssms22/Settings/NativeMemberList.cs` |

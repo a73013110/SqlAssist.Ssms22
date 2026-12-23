@@ -28,7 +28,7 @@ internal static class SqlUserAction
         }
         catch (Exception error)
         {
-            SqlAssistDiagnostics.WriteAlways(operation + "失敗：" + error.Message);
+            SqlAssistDiagnostics.WriteAlways(operation + "失敗：" + error);
             report(error.Message);
         }
     }

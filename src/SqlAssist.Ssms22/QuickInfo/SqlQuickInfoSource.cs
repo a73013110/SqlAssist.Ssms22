@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Language.Intellisense;
@@ -279,7 +278,7 @@ internal sealed class SqlQuickInfoSource : IAsyncQuickInfoSource
 
         return () => SqlAssistPlatformGuard.Run(
             "開啟線上文件",
-            () => Process.Start(uri.AbsoluteUri));
+            () => SqlShellOpen.Target(uri.AbsoluteUri));
     }
 
     /// <summary>

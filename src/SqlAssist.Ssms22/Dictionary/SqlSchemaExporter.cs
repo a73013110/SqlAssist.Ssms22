@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -178,7 +177,7 @@ internal sealed class SqlSchemaExporter : IDisposable
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            SqlShellOpen.Target(path);
         }
         catch (Exception failure) when (failure is Win32Exception or InvalidOperationException or FileNotFoundException)
         {

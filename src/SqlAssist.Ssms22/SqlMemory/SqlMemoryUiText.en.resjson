@@ -47,7 +47,6 @@
   "BlankSqlDetail": "You can still open or delete it.",
   "SqlLoadAction": "SQL load",
   "OutsideSqlNotice": "No matches in the SQL; this item matched on its name or description.",
-  "DatabaseDirectoryUnavailable": "Can't get the SQL Memory database folder.",
   "FavoriteStatusLabel": "Favorite",
   "NoServerLabel": "No server",
   "NoDatabaseLabel": "No database",
