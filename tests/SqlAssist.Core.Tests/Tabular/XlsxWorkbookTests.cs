@@ -117,11 +117,24 @@ public sealed class XlsxWorkbookTests
         Assert.Equal("借閱\t日期\n", XlsxCell.Clean("借\u0001閱\t日期\n\u000B"));
         Assert.Equal("😀", XlsxCell.Clean("😀"));
         Assert.Equal(32767, XlsxCell.Clean(new string('a', 40000)).Length);
+        Assert.Equal(new string('a', 32766), XlsxCell.Clean(new string('a', 32766) + "😀"));
 
         var workbook = new XlsxWorkbook();
         workbook.AddSheet("Loan").SetText(1, 1, "a\u0002b");
         var parts = Save(workbook, null);
         Assert.Equal("ab", parts["xl/worksheets/sheet1.xml"].Descendants(Main + "t").Single().Value);
+    }
+
+    /// <summary>被切斷的表情符號只剩半個時照樣匯得出來。</summary>
+    [Fact]
+    public void 落單的代理字元換成替代字元()
+    {
+        var workbook = new XlsxWorkbook();
+        workbook.AddSheet("總覽").SetText(1, 1, "\uDE00借閱\uD83D");
+
+        var sheet = Save(workbook, null)["xl/worksheets/sheet1.xml"];
+
+        Assert.Equal("\uFFFD借閱\uFFFD", sheet.Descendants(Main + "t").Single().Value);
     }
 
     /// <summary>

@@ -117,10 +117,7 @@ internal sealed class SsmsResultGrid
             return false;
         }
 
-        var getCellData = GridReflection.BindCell(_storage, "GetCellData");
-        var isCellDataNull = GridReflection.BindCellFlag(_storage, "IsCellDataNull");
-
-        if (getCellData is null || isCellDataNull is null)
+        if (BindCells() is not { } read)
         {
             failure = ResultGridWindowText.CellReaderMissing;
             return false;
@@ -136,13 +133,7 @@ internal sealed class SsmsResultGrid
 
             for (var columnIndex = 0; columnIndex < columns.Count; columnIndex++)
             {
-                var gridColumn = columns[columnIndex] + RowNumberColumns;
-
-                // 一定要先問 IsCellDataNull。真正的 NULL 與內容剛好是 NULL 這四個字
-                // 的字串，取回來之後分不出來——那正是這個功能不走剪貼簿的理由。
-                values[columnIndex] = isCellDataNull(row, gridColumn)
-                    ? null
-                    : getCellData(row, gridColumn);
+                values[columnIndex] = read(row, columns[columnIndex]);
             }
 
             data[rowIndex] = values;
@@ -194,20 +185,33 @@ internal sealed class SsmsResultGrid
             return false;
         }
 
-        var getCellData = GridReflection.BindCell(_storage, "GetCellData");
-        var isCellDataNull = GridReflection.BindCellFlag(_storage, "IsCellDataNull");
-
-        if (getCellData is null || isCellDataNull is null)
+        if (BindCells() is not { } read)
         {
             failure = ResultGridWindowText.CellReaderMissing;
             return false;
         }
 
-        var gridColumn = dataColumn + RowNumberColumns;
         column = ReadColumns(new[] { dataColumn })[0];
-        value = isCellDataNull(row, gridColumn) ? null : getCellData(row, gridColumn);
+        value = read(row, dataColumn);
         failure = string.Empty;
         return true;
+    }
+
+    /// <summary>綁好讀一格的方法，吃 0 起算的資料欄；SQL 的 <c>NULL</c> 是 null。綁不到時整個為 null。</summary>
+    /// <remarks>
+    /// 一定要先問 <c>IsCellDataNull</c>。真正的 <c>NULL</c> 與內容剛好是 NULL 這四個字
+    /// 的字串，取回來之後分不出來——那正是這個功能不走剪貼簿的理由。
+    /// </remarks>
+    private Func<long, int, object?>? BindCells()
+    {
+        var getCellData = GridReflection.BindCell(_storage, "GetCellData");
+        var isCellDataNull = GridReflection.BindCellFlag(_storage, "IsCellDataNull");
+
+        return getCellData is null || isCellDataNull is null
+            ? null
+            : (row, dataColumn) => isCellDataNull(row, dataColumn + RowNumberColumns)
+                ? null
+                : getCellData(row, dataColumn + RowNumberColumns);
     }
 
     /// <summary>
