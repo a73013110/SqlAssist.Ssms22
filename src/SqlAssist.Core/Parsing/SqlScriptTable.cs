@@ -23,7 +23,7 @@ namespace SqlAssist.Core.Parsing;
 /// 一個，是為了讓下游（圖示、提交後的整句展開、滑鼠停留、結構預覽）一個字都不必
 /// 分辨——它們問的都是同一件事：這個名稱有哪些資料行。
 /// </remarks>
-public sealed class SqlScriptTable
+public sealed class SqlScriptTable : ISqlScriptDeclaration
 {
     /// <summary>資料行還沒算出來時留著的那一份；算完就丟。</summary>
     private Func<IReadOnlyList<SqlScriptColumn>>? _resolveColumns;

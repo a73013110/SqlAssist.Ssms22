@@ -592,7 +592,7 @@ internal sealed class SqlStructurePreview
             _declarations = SqlScriptDeclarations.Create(snapshot.GetText());
         }
 
-        return _declarations?.Find(name);
+        return _declarations?.Find(name, _view.Caret.Position.BufferPosition.Position);
     }
 
     /// <summary>

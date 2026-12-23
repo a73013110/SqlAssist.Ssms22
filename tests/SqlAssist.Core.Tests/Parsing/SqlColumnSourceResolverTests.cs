@@ -35,7 +35,7 @@ public sealed class SqlColumnSourceResolverTests
     {
         var resolver = Resolve("SELECT * FROM dbo.Lib_Reader");
 
-        Assert.Null(resolver.FindCommonTableExpression("Lib_Reader"));
+        Assert.Null(resolver.FindCommonTableExpression("Lib_Reader", int.MaxValue));
     }
 
     /// <summary>選取清單寫得出名稱時，輸出欄位就是那幾個。</summary>
@@ -43,7 +43,7 @@ public sealed class SqlColumnSourceResolverTests
     public void 讀出選取清單的輸出欄位()
     {
         var resolver = Resolve(";WITH c AS (SELECT CopyNo, ReaderId FROM dbo.Loan) SELECT * FROM c");
-        var cte = resolver.FindCommonTableExpression("c");
+        var cte = resolver.FindCommonTableExpression("c", int.MaxValue);
 
         Assert.NotNull(cte);
         Assert.Equal(new[] { "CopyNo", "ReaderId" }, resolver.ResolveCommonTableExpressionColumns(cte!));
@@ -57,7 +57,7 @@ public sealed class SqlColumnSourceResolverTests
 
         Assert.Equal(
             new[] { "a", "b" },
-            resolver.ResolveCommonTableExpressionColumns(resolver.FindCommonTableExpression("c")!));
+            resolver.ResolveCommonTableExpressionColumns(resolver.FindCommonTableExpression("c", int.MaxValue)!));
     }
 
     /// <summary>主體的 <c>SELECT *</c> 打在暫存資料表上時，欄位仍然讀得出來。</summary>
@@ -71,7 +71,7 @@ public sealed class SqlColumnSourceResolverTests
 
         Assert.Equal(
             new[] { "CopyNo", "ReaderId" },
-            resolver.ResolveCommonTableExpressionColumns(resolver.FindCommonTableExpression("c")!));
+            resolver.ResolveCommonTableExpressionColumns(resolver.FindCommonTableExpression("c", int.MaxValue)!));
     }
 
     /// <summary>
@@ -86,7 +86,7 @@ public sealed class SqlColumnSourceResolverTests
     {
         var resolver = Resolve(";WITH c AS (SELECT Id, * FROM dbo.Loan) SELECT * FROM c");
 
-        Assert.Empty(resolver.ResolveCommonTableExpressionColumns(resolver.FindCommonTableExpression("c")!));
+        Assert.Empty(resolver.ResolveCommonTableExpressionColumns(resolver.FindCommonTableExpression("c", int.MaxValue)!));
     }
 
     /// <summary>
@@ -148,8 +148,23 @@ public sealed class SqlColumnSourceResolverTests
     {
         const string sql = ";WITH a AS (SELECT 1 AS Id), b AS (SELECT 2 AS Id) SELECT * FROM b";
         var resolver = Resolve(sql);
-        var second = resolver.FindCommonTableExpression("b")!;
+        var second = resolver.FindCommonTableExpression("b", int.MaxValue)!;
 
         Assert.Equal("b AS (SELECT 2 AS Id)", sql.Substring(second.Start, second.End - second.Start));
+    }
+
+    /// <summary>
+    /// 每一句各寫自己的 <c>WITH cte</c> 是常態；欄位要是這一句自己的那一份。
+    /// </summary>
+    [Theory]
+    [InlineData("SELECT f.| FROM cte f; WITH cte AS (SELECT 2 AS ReaderId) SELECT * FROM cte g;", "CopyNo")]
+    [InlineData("SELECT * FROM cte f; WITH cte AS (SELECT 2 AS ReaderId) SELECT g.| FROM cte g;", "ReaderId")]
+    [InlineData("SELECT * FROM cte f; WITH cte AS (SELECT 2 AS ReaderId UNION ALL SELECT g.| FROM cte g) SELECT * FROM cte;", "ReaderId")]
+    public void 同名的CTE取這一句自己的那一份(string rest, string expected)
+    {
+        var input = SqlWithCaret.Parse("WITH cte AS (SELECT 1 AS CopyNo) " + rest);
+        var context = SqlAssist.Core.Completion.SqlCompletionContextAnalyzer.Analyze(input.Text, input.Caret);
+
+        Assert.Equal(new[] { expected }, Assert.Single(context.ScopeSources).Names);
     }
 }

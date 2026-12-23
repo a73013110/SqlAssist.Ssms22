@@ -23,7 +23,8 @@ public sealed class SqlScriptTableDetailTests
     {
         var tables = SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize(sql));
 
-        Assert.True(tables.TryGetValue(name, out var table), $"沒有讀出 {name} 的宣告。");
+        var table = tables.Find(name, int.MaxValue);
+        Assert.True(table is not null, $"沒有讀出 {name} 的宣告。");
         return SqlScriptTableDetail.Create(table!, script);
     }
 
@@ -135,7 +136,7 @@ public sealed class SqlScriptTableDetailTests
     {
         const string script = ";WITH c AS (SELECT Id, CopyNo FROM dbo.Loan) SELECT * FROM c";
         var resolver = new SqlColumnSourceResolver(script, SqlTokenizer.Tokenize(script));
-        var cte = resolver.FindCommonTableExpression("c");
+        var cte = resolver.FindCommonTableExpression("c", int.MaxValue);
 
         Assert.NotNull(cte);
 

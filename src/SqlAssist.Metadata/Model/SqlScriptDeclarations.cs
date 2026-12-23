@@ -70,12 +70,12 @@ public sealed class SqlScriptDeclarations
             : SqlObjectKind.TemporaryTable;
     }
 
-    /// <summary>這個名稱是不是這份指令碼宣告的；是的話連明細一起讀出來。</summary>
+    /// <summary>從 <paramref name="position"/> 引用這個名稱時，它是不是這份指令碼宣告的；是的話連明細一起讀出來。</summary>
     /// <remarks>
     /// 井號與小老鼠開頭是暫存資料表與資料表變數的必要條件，而那是一個字元的判斷：
     /// 絕大多數的名稱落在一般識別字上，那時連資料表名冊都不必建。
     /// </remarks>
-    public SqlObjectDetail? Find(string name)
+    public SqlObjectDetail? Find(string name, int position)
     {
         if (string.IsNullOrEmpty(name))
         {
@@ -87,14 +87,14 @@ public sealed class SqlScriptDeclarations
             // 帶型別的宣告與 SELECT … INTO 投影出來的那一份走同一條，順序與取捨都在
             // FindScriptTable 裡。資料行一個都讀不出來時交回 null——空的資料行清單會
             // 讓提示寫出「沒有欄位」，而那是假話；呼叫端交回 null 時說的則是實情。
-            var table = _resolver.FindScriptTable(name);
+            var table = _resolver.FindScriptTable(name, position);
 
             return table is { } declared && declared.Columns.Count > 0
                 ? SqlScriptTableDetail.Create(declared, _text)
                 : null;
         }
 
-        return _resolver.FindCommonTableExpression(name) is { } commonTableExpression
+        return _resolver.FindCommonTableExpression(name, position) is { } commonTableExpression
             ? SqlScriptTableDetail.Create(
                 commonTableExpression,
                 _resolver.ResolveCommonTableExpressionColumns(commonTableExpression),

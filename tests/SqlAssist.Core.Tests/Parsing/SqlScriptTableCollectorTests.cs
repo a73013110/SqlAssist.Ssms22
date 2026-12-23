@@ -28,7 +28,8 @@ public sealed class SqlScriptTableCollectorTests
     {
         var tables = SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize(sql));
 
-        Assert.True(tables.TryGetValue(name, out var table), $"沒有讀出 {name} 的宣告。");
+        var table = tables.Find(name, int.MaxValue);
+        Assert.True(table is not null, $"沒有讀出 {name} 的宣告。");
         return table!;
     }
 
@@ -120,7 +121,7 @@ public sealed class SqlScriptTableCollectorTests
         var tables = SqlScriptTableCollector.Collect(
             SqlTokenizer.Tokenize("DECLARE @readerId INT, @Loan TABLE (CopyNo NVARCHAR(20));"));
 
-        Assert.Equal(new[] { "@Loan" }, tables.Keys);
+        Assert.Equal(new[] { "@Loan" }, tables.Names);
     }
 
     /// <summary>
@@ -165,7 +166,7 @@ public sealed class SqlScriptTableCollectorTests
     public void 一般資料表不收()
     {
         Assert.Empty(SqlScriptTableCollector.Collect(
-            SqlTokenizer.Tokenize("CREATE TABLE dbo.Loan (CopyNo NVARCHAR(20));")));
+            SqlTokenizer.Tokenize("CREATE TABLE dbo.Loan (CopyNo NVARCHAR(20));")).Names);
     }
 
     /// <summary>計算資料行插不進去，型別也推不出來。</summary>
@@ -191,7 +192,7 @@ public sealed class SqlScriptTableCollectorTests
     public void 括號還沒關起來就不收()
     {
         Assert.Empty(SqlScriptTableCollector.Collect(
-            SqlTokenizer.Tokenize("CREATE TABLE #Loan (CopyNo NVARCHAR(20),")));
+            SqlTokenizer.Tokenize("CREATE TABLE #Loan (CopyNo NVARCHAR(20),")).Names);
     }
 
     /// <summary>全域暫存資料表與方括號寫法都是同一件事。</summary>
@@ -214,7 +215,7 @@ public sealed class SqlScriptTableCollectorTests
             "AS SELECT * FROM @rows";
 
         Assert.Equal(new[] { "CopyNo", "ReaderId" }, Collect(sql, "@rows").ColumnNames);
-        Assert.False(SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize(sql)).ContainsKey("@days"));
+        Assert.False(SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize(sql)).Contains("@days"));
     }
 
     /// <summary>型別在資料庫裡時只有名稱；沒有 READONLY 的分不出是資料表型別，不收。</summary>
@@ -223,7 +224,7 @@ public sealed class SqlScriptTableCollectorTests
     {
         Assert.Empty(Collect("CREATE PROCEDURE p @rows AS LoanRows READONLY AS SELECT 1", "@rows").ColumnNames);
         Assert.Empty(Collect("@t TABLE (a int) CREATE PROCEDURE p @rows LoanRows READONLY AS SELECT 1", "@rows").ColumnNames);
-        Assert.Empty(SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize("DECLARE @rows dbo.LoanRows")));
+        Assert.Empty(SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize("DECLARE @rows dbo.LoanRows")).Names);
     }
 
     /// <summary>沒有 READONLY 的宣告：同一份指令碼寫了 CREATE TYPE … AS TABLE 時分得出是資料表型別。</summary>
@@ -235,7 +236,7 @@ public sealed class SqlScriptTableCollectorTests
         var sql = "CREATE TYPE dbo.LoanRows AS TABLE (CopyNo NVARCHAR(20), ReaderId INT)\nGO\n" + declaration + "\nINSERT INTO @rows";
 
         Assert.Equal(new[] { "CopyNo", "ReaderId" }, Collect(sql, "@rows").ColumnNames);
-        Assert.False(SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize(sql)).ContainsKey("@days"));
+        Assert.False(SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize(sql)).Contains("@days"));
     }
 
     /// <summary>型別名稱以外的寫法不算宣告：選取清單的別名碰巧與型別同名。</summary>
@@ -244,6 +245,6 @@ public sealed class SqlScriptTableCollectorTests
     {
         const string sql = "CREATE TYPE LoanRows AS TABLE (CopyNo INT)\nSELECT @a AS LoanRows";
 
-        Assert.False(SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize(sql)).ContainsKey("@a"));
+        Assert.False(SqlScriptTableCollector.Collect(SqlTokenizer.Tokenize(sql)).Contains("@a"));
     }
 }

@@ -205,7 +205,7 @@ public sealed class SqlObjectLookup
                 return null;
             }
 
-            return Declarations.Find(owner.ObjectName) is { } ownerDetail
+            return Declarations.Find(owner.ObjectName, owner.Start) is { } ownerDetail
                 ? new Candidate(ownerDetail.Object, needsColumn: true, ownerDetail)
                 : null;
         }
@@ -214,12 +214,12 @@ public sealed class SqlObjectLookup
         // c 是 Loan，即使這份指令碼別的地方剛好有一個叫 c 的 CTE。
         if (_scope.TryResolve(Reference.Name, Reference.Start, out var aliased))
         {
-            return aliased.IsLocal && aliased.SchemaName is null && Declarations.Find(aliased.ObjectName) is { } aliasedDetail
+            return aliased.IsLocal && aliased.SchemaName is null && Declarations.Find(aliased.ObjectName, aliased.Start) is { } aliasedDetail
                 ? new Candidate(aliasedDetail.Object, needsColumn: false, aliasedDetail)
                 : null;
         }
 
-        return Declarations.Find(Reference.Name) is { } detail
+        return Declarations.Find(Reference.Name, Reference.Start) is { } detail
             ? new Candidate(detail.Object, needsColumn: false, detail)
             : null;
     }
@@ -373,7 +373,7 @@ public sealed class SqlObjectLookup
         Func<SqlObjectInfo, SqlObjectDetail?>? peekDetail)
     {
         // 順序與整支一樣：先問這份指令碼宣告了什麼，再問快照。
-        if (table.IsLocal && table.SchemaName is null && Declarations.Find(table.ObjectName) is { } declared)
+        if (table.IsLocal && table.SchemaName is null && Declarations.Find(table.ObjectName, table.Start) is { } declared)
         {
             return (declared.Object, declared, true);
         }

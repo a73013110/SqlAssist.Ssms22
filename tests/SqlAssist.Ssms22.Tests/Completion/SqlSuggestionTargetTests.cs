@@ -25,7 +25,7 @@ public sealed class SqlSuggestionTargetTests
 
     private static SqlScriptTable Declaration(string name) =>
         SqlScriptTableCollector.Collect(
-            SqlTokenizer.Tokenize($"DECLARE {name} TABLE (CopyNo NVARCHAR(20))"))[name];
+            SqlTokenizer.Tokenize($"DECLARE {name} TABLE (CopyNo NVARCHAR(20))")).Find(name, int.MaxValue)!;
 
     /// <summary>資料庫物件早就掛在項目上，原封不動交出去。</summary>
     [Fact]

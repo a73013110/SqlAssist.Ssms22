@@ -114,7 +114,7 @@ public static class SqlScopeAliasSuggestions
         table.ServerName is null &&
         !string.IsNullOrEmpty(table.ObjectName) &&
         (table.ObjectName.StartsWith("#", StringComparison.Ordinal) ||
-            resolver.FindCommonTableExpression(table.ObjectName) is not null);
+            resolver.FindCommonTableExpression(table.ObjectName, table.Start) is not null);
 
     private static SqlSuggestion Create(string alias, SqlTableReference table)
     {

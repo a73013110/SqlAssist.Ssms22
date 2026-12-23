@@ -43,11 +43,14 @@ public static class SqlScriptVariableSuggestions
     /// <remarks>
     /// 只收<b>結束於游標之前</b>的詞元。少了這一條，使用者打到一半的 <c>@pu</c>
     /// 自己會出現在清單裡，而選它等於什麼都沒做。
+    ///
+    /// 每個程序各宣告一次 <c>@readerId</c> 時只列一項，型別與資料行取游標之前最近的那一份宣告
+    /// （<see cref="SqlScriptRoster{T}"/> 同一條規則）。
     /// </remarks>
     public static IReadOnlyList<SqlSuggestion> Create(
         IReadOnlyList<SqlToken> tokens,
         int caretPosition,
-        IReadOnlyDictionary<string, SqlScriptTable> scriptTables)
+        SqlScriptRoster<SqlScriptTable> scriptTables)
     {
         if (tokens is null)
         {
@@ -59,8 +62,8 @@ public static class SqlScriptVariableSuggestions
             throw new ArgumentNullException(nameof(scriptTables));
         }
 
-        List<SqlSuggestion>? suggestions = null;
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<string>? names = null;
+        var types = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
         for (var index = 0; index < tokens.Count; index++)
         {
@@ -68,25 +71,49 @@ public static class SqlScriptVariableSuggestions
 
             if (token.Kind != SqlTokenKind.Variable ||
                 token.End >= caretPosition ||
-                !IsLocalVariable(token.Value) ||
-                !seen.Add(token.Value))
+                !IsLocalVariable(token.Value))
             {
                 continue;
             }
 
-            var description = DescribeType(tokens, index);
-            scriptTables.TryGetValue(token.Value, out var table);
+            var type = DeclaredType(tokens, index);
 
-            (suggestions ??= new List<SqlSuggestion>()).Add(new SqlSuggestion(
-                token.Value,
-                token.Value,
-                description,
-                ScriptSuggestionText.NameWithDescription(token.Value, description),
-                SuggestionKind.Variable,
-                tag: table));
+            if (!types.ContainsKey(token.Value))
+            {
+                (names ??= new List<string>()).Add(token.Value);
+                types.Add(token.Value, type);
+            }
+            else if (type is not null)
+            {
+                types[token.Value] = type;
+            }
         }
 
-        return (IReadOnlyList<SqlSuggestion>?)suggestions ?? Array.Empty<SqlSuggestion>();
+        if (names is null)
+        {
+            return Array.Empty<SqlSuggestion>();
+        }
+
+        var suggestions = new SqlSuggestion[names.Count];
+
+        for (var index = 0; index < names.Count; index++)
+        {
+            var name = names[index];
+
+            // 宣告時寫的型別；不是宣告的位置就只寫「變數」。不含長度與有效位數：要組出 NVARCHAR(50) 得把
+            // 括號裡的詞元再拼回字串，而使用者在這份清單裡要挑的是名字，型別只是用來認人。
+            var description = types[name]?.ToUpperInvariant() ?? SqlKindText.Variable;
+
+            suggestions[index] = new SqlSuggestion(
+                name,
+                name,
+                description,
+                ScriptSuggestionText.NameWithDescription(name, description),
+                SuggestionKind.Variable,
+                tag: scriptTables.Find(name, caretPosition));
+        }
+
+        return suggestions;
     }
 
     /// <summary>
@@ -195,18 +222,6 @@ public static class SqlScriptVariableSuggestions
     private static bool IsLocalVariable(string value)
     {
         return value.Length >= 2 && value[0] == '@' && value[1] != '@';
-    }
-
-    /// <summary>
-    /// 宣告時寫的型別；不是宣告的位置就只寫「變數」。
-    /// </summary>
-    /// <remarks>
-    /// 不含長度與有效位數。要組出 <c>NVARCHAR(50)</c> 得把括號裡的詞元再拼回字串，
-    /// 而使用者在這份清單裡要挑的是名字，型別只是用來認人。
-    /// </remarks>
-    private static string DescribeType(IReadOnlyList<SqlToken> tokens, int index)
-    {
-        return DeclaredType(tokens, index)?.ToUpperInvariant() ?? SqlKindText.Variable;
     }
 
     /// <summary>

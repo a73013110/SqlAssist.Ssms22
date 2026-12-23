@@ -66,12 +66,6 @@ public sealed class SqlColumnSourceResolver
             "UNION", "EXCEPT", "INTERSECT"
         };
 
-    private static readonly Dictionary<string, SqlCommonTableExpression> NoCommonTableExpressions =
-        new(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly Dictionary<string, SqlSelectIntoTable> NoSelectIntoTables =
-        new(StringComparer.OrdinalIgnoreCase);
-
     private readonly string _text;
     private readonly IReadOnlyList<SqlToken> _tokens;
 
@@ -81,7 +75,7 @@ public sealed class SqlColumnSourceResolver
 
     /// <summary>指令碼裡宣告的暫存資料表與資料表變數，第一次真的要用到才收集。</summary>
     /// <remarks>與 <see cref="_commonTableExpressions"/> 同一條理由與同一個時機。</remarks>
-    private IReadOnlyDictionary<string, SqlScriptTable>? _scriptTables;
+    private SqlScriptRoster<SqlScriptTable>? _scriptTables;
 
     /// <summary>
     /// 指令碼裡的 CTE 名冊，第一次真的要用到才收集。
@@ -91,21 +85,20 @@ public sealed class SqlColumnSourceResolver
     /// 衍生資料表與帶結構描述的名稱（<c>dbo.PUBLISHER</c>）根本不必問名冊，
     /// 那些情形連掃描都省下來。
     /// </remarks>
-    private IReadOnlyDictionary<string, SqlCommonTableExpression>? _commonTableExpressions;
+    private SqlScriptRoster<SqlCommonTableExpression>? _commonTableExpressions;
 
     /// <summary><c>SELECT … INTO #tmp</c> 建立的暫存資料表，第一次真的要用到才收集。</summary>
     /// <remarks>
-    /// 與上面兩份同一條理由與同一個時機，而且比它們更少用得到：只有帶資料行定義的
-    /// 宣告落空之後才會問到這一份。
+    /// 與上面兩份同一條理由與同一個時機；整份文字沒有 <c>INTO #</c> 時連掃描都省下來。
     /// </remarks>
-    private IReadOnlyDictionary<string, SqlSelectIntoTable>? _selectIntoTables;
+    private SqlScriptRoster<SqlSelectIntoTable>? _selectIntoTables;
 
-    /// <summary>已經包好的投影資料表；同一個名稱問幾次都是同一個物件。</summary>
+    /// <summary>已經包好的投影資料表；同一句 <c>SELECT … INTO</c> 問幾次都是同一個物件。</summary>
     /// <remarks>
     /// 同一個名稱在一輪操作裡會被問好幾次（清單選到、按向右鍵看預覽、提交展開），
     /// 而資料行掛在物件上算一次就記住。每次重包一個新的，那份延後就等於沒有。
     /// </remarks>
-    private Dictionary<string, SqlScriptTable>? _projectedTables;
+    private Dictionary<SqlSelectIntoTable, SqlScriptTable>? _projectedTables;
 
     /// <param name="text">整份指令碼：語句的界線要看換行，換行只有原文有。</param>
     /// <param name="tokens"><paramref name="text"/> 的詞元。</param>
@@ -207,7 +200,7 @@ public sealed class SqlColumnSourceResolver
             reference,
             reference.EffectiveName,
             depth: 0,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<ISqlScriptDeclaration>(),
             sources);
 
         if (resolved && sources.Count > before)
@@ -227,7 +220,7 @@ public sealed class SqlColumnSourceResolver
     /// 這份指令碼裡，中繼資料查不到。與欄位解析共用同一份名冊，
     /// 呼叫端不必為了拿名稱再掃一次同一份文字。
     /// </remarks>
-    public IEnumerable<string> CommonTableExpressionNames => CommonTableExpressions.Keys;
+    public IReadOnlyCollection<string> CommonTableExpressionNames => CommonTableExpressions.Names;
 
     /// <summary>
     /// 指令碼裡宣告的暫存資料表與資料表變數。
@@ -237,50 +230,46 @@ public sealed class SqlColumnSourceResolver
     /// 提交之後才展得開 <c>INSERT</c> 骨架。與欄位解析共用同一份名冊，
     /// 呼叫端不必為了拿資料行再掃一次同一份文字。
     /// </remarks>
-    public IReadOnlyDictionary<string, SqlScriptTable> ScriptTables =>
+    public SqlScriptRoster<SqlScriptTable> ScriptTables =>
         _scriptTables ??= SqlScriptTableCollector.Collect(_tokens);
 
     /// <summary>
-    /// 這個名稱在這份指令碼裡是一張什麼樣的資料表；不是的話回傳 null。
+    /// 從 <paramref name="position"/> 引用這個名稱時，它在這份指令碼裡是一張什麼樣的資料表；不是的話回傳 null。
     /// </summary>
     /// <remarks>
     /// 「指令碼自己宣告的資料表長什麼樣」的<b>唯一出處</b>：建議清單掛在項目上的
     /// 那一份、滑鼠停留與預覽問的那一份、提交之後展開 <c>INSERT</c> 用的那一份，
     /// 全部問這裡。各自接一條的症狀是同一個名稱在三個表面顯示成三種東西。
     ///
-    /// 兩個出處，順序固定：帶著型別的宣告（<c>CREATE TABLE #tmp (…)</c>、
-    /// <c>DECLARE @tmp TABLE (…)</c>）說得比較多，落空才輪到
-    /// <c>SELECT … INTO #tmp</c> 投影出來的那一份。後者的資料行是<b>延後</b>算的，
+    /// 兩個出處：帶著型別的宣告（<c>CREATE TABLE #tmp (…)</c>、<c>DECLARE @tmp TABLE (…)</c>）與
+    /// <c>SELECT … INTO #tmp</c> 投影出來的那一份。兩份都有時照同一條規則取最近的
+    /// （<see cref="SqlScriptRoster{T}"/>）。後者的資料行是<b>延後</b>算的，
     /// 見 <see cref="SqlScriptTable"/>：<c>FROM</c> 之後的清單只要名稱。
     /// </remarks>
-    public SqlScriptTable? FindScriptTable(string name)
+    public SqlScriptTable? FindScriptTable(string name, int position)
     {
         if (name is null)
         {
             throw new ArgumentNullException(nameof(name));
         }
 
-        if (ScriptTables.TryGetValue(name, out var declared))
+        var declared = ScriptTables.Find(name, position);
+        var projected = SelectIntoTables.Find(name, position);
+
+        return projected is not null &&
+            (declared is null || SqlScriptRoster<SqlScriptTable>.IsNearer(projected, declared, position))
+                ? Projected(projected)
+                : declared;
+    }
+
+    private SqlScriptTable Projected(SqlSelectIntoTable table)
+    {
+        _projectedTables ??= new Dictionary<SqlSelectIntoTable, SqlScriptTable>();
+
+        if (!_projectedTables.TryGetValue(table, out var projected))
         {
-            return declared;
-        }
-
-        if (FindSelectIntoTable(name) is not { } selectInto)
-        {
-            return null;
-        }
-
-        _projectedTables ??= new Dictionary<string, SqlScriptTable>(StringComparer.OrdinalIgnoreCase);
-
-        if (!_projectedTables.TryGetValue(name, out var projected))
-        {
-            projected = new SqlScriptTable(
-                selectInto.Name,
-                () => ProjectScriptColumns(selectInto),
-                selectInto.Start,
-                selectInto.End);
-
-            _projectedTables.Add(name, projected);
+            projected = new SqlScriptTable(table.Name, () => ProjectScriptColumns(table), table.Start, table.End);
+            _projectedTables.Add(table, projected);
         }
 
         return projected;
@@ -293,18 +282,15 @@ public sealed class SqlColumnSourceResolver
     /// 這種寫法沒有資料行定義，<see cref="ScriptTables"/> 那份名冊裡一個都不會有
     /// ——那一份收的是帶型別的宣告。但資料行仍然寫在使用者眼前：就在那句
     /// <c>SELECT</c> 的選取清單裡，與 CTE 是同一條推理，也走同一份遞迴。
-    ///
-    /// 呼叫順序因此固定：先問 <see cref="ScriptTables"/>，落空才問這一份。
-    /// 同一個名稱兩種寫法都有時，帶型別的那一份說得比較多。
     /// </remarks>
-    public SqlSelectIntoTable? FindSelectIntoTable(string name)
+    public SqlSelectIntoTable? FindSelectIntoTable(string name, int position)
     {
         if (name is null)
         {
             throw new ArgumentNullException(nameof(name));
         }
 
-        return SelectIntoTables.TryGetValue(name, out var table) ? table : null;
+        return SelectIntoTables.Find(name, position);
     }
 
     /// <summary>
@@ -322,7 +308,7 @@ public sealed class SqlColumnSourceResolver
             throw new ArgumentNullException(nameof(table));
         }
 
-        return ProjectColumnNames(table.BodyStart, table.BodyEnd, table.Name);
+        return ProjectColumnNames(table.BodyStart, table.BodyEnd, table);
     }
 
     /// <summary>
@@ -364,21 +350,21 @@ public sealed class SqlColumnSourceResolver
     }
 
     /// <summary>
-    /// 指令碼裡的某一個 CTE；這個名稱不是 CTE 時回傳 null。
+    /// 從 <paramref name="position"/> 引用這個名稱時指的 CTE；這個名稱不是 CTE 時回傳 null。
     /// </summary>
     /// <remarks>
     /// 滑鼠停留提示與結構預覽的物件定位問的是這一份。它們原本只問中繼資料，
     /// 而 CTE 只存在於這份指令碼裡——症狀是使用者上一行才寫下的名稱，
     /// 停在上面卻什麼都不顯示。與欄位解析共用同一次掃描的結果。
     /// </remarks>
-    public SqlCommonTableExpression? FindCommonTableExpression(string name)
+    public SqlCommonTableExpression? FindCommonTableExpression(string name, int position)
     {
         if (name is null)
         {
             throw new ArgumentNullException(nameof(name));
         }
 
-        return CommonTableExpressions.TryGetValue(name, out var cte) ? cte : null;
+        return CommonTableExpressions.Find(name, position);
     }
 
     /// <summary>
@@ -409,7 +395,7 @@ public sealed class SqlColumnSourceResolver
         return ProjectColumnNames(
             commonTableExpression.BodyStart,
             commonTableExpression.BodyEnd,
-            commonTableExpression.Name);
+            commonTableExpression);
     }
 
     /// <summary>
@@ -526,27 +512,28 @@ public sealed class SqlColumnSourceResolver
     private bool IsOrderBy(int by) =>
         by >= 1 && _tokens[by].IsKeyword("BY") && _tokens[by - 1].IsKeyword("ORDER");
 
-    private IReadOnlyDictionary<string, SqlCommonTableExpression> CommonTableExpressions =>
+    private SqlScriptRoster<SqlCommonTableExpression> CommonTableExpressions =>
         _commonTableExpressions ??= CollectCommonTableExpressions(_tokens);
 
-    private IReadOnlyDictionary<string, SqlSelectIntoTable> SelectIntoTables =>
-        _selectIntoTables ??= MentionsTemporaryInto(_tokens) ? CollectSelectIntoTables(Boundaries) : NoSelectIntoTables;
+    private SqlScriptRoster<SqlSelectIntoTable> SelectIntoTables =>
+        _selectIntoTables ??= MentionsTemporaryInto(_tokens) ? CollectSelectIntoTables(Boundaries) : SqlScriptRoster<SqlSelectIntoTable>.Empty;
 
     /// <summary>
     /// 把一段查詢投影成一串欄位名稱；讀不出來時回傳空清單。
     /// </summary>
-    /// <param name="seedName">
-    /// 這段查詢自己的名稱，先放進展開中的名冊擋住自我參照
+    /// <param name="self">
+    /// 這段查詢所屬的宣告，先放進展開中的名冊擋住自我參照
     /// （遞迴 CTE，以及 <c>SELECT … INTO #t … FROM #t</c>）。
+    /// 認宣告而不認名稱：<c>#b</c> 取自重建前的 <c>#a</c>、新的 <c>#a</c> 又取自 <c>#b</c> 不是循環。
     /// </param>
     /// <remarks>
     /// CTE 與 <c>SELECT … INTO</c> 問的是同一件事：「這段查詢在外層看得到哪些欄位」。
     /// 各寫一份的症狀是同一種選取清單在兩處給出不同的答案，而且沒有任何徵兆。
     /// </remarks>
-    private IReadOnlyList<string> ProjectColumnNames(int bodyStart, int bodyEnd, string seedName)
+    private IReadOnlyList<string> ProjectColumnNames(int bodyStart, int bodyEnd, ISqlScriptDeclaration self)
     {
         var sources = new List<SqlColumnSource>();
-        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { seedName };
+        var visiting = new HashSet<ISqlScriptDeclaration> { self };
 
         if (!TryExpandQuery(bodyStart, bodyEnd, qualifier: null, depth: 1, visiting, sources))
         {
@@ -578,7 +565,7 @@ public sealed class SqlColumnSourceResolver
         SqlTableReference reference,
         string? qualifier,
         int depth,
-        HashSet<string> visiting,
+        HashSet<ISqlScriptDeclaration> visiting,
         List<SqlColumnSource> sources)
     {
         if (depth > MaximumDepth)
@@ -602,7 +589,7 @@ public sealed class SqlColumnSourceResolver
             // ——但 DECLARE @t TABLE (…) 就寫在指令碼裡，讀得出來。
             if (open < 0 || !_tokens[open].IsPunctuation("("))
             {
-                return TryResolveScriptTable(reference.ObjectName, qualifier, depth, visiting, sources);
+                return TryResolveScriptTable(reference.ObjectName, reference.Start, qualifier, depth, visiting, sources);
             }
 
             var close = SqlTokenNavigator.FindClosingParenthesis(_tokens, open, _tokens.Count);
@@ -613,7 +600,7 @@ public sealed class SqlColumnSourceResolver
 
         // CTE 名稱不帶結構描述；dbo.c 指的一定是資料庫裡的物件，不是 CTE。
         if (reference.SchemaName is null &&
-            CommonTableExpressions.TryGetValue(reference.ObjectName, out var cte))
+            CommonTableExpressions.Find(reference.ObjectName, reference.Start) is { } cte)
         {
             if (TryUseColumnNames(cte.ColumnNames, qualifier, sources))
             {
@@ -621,7 +608,7 @@ public sealed class SqlColumnSourceResolver
             }
 
             // 遞迴 CTE 會參照自己，沒有這道關就會一直展開下去。
-            if (!visiting.Add(cte.Name))
+            if (!visiting.Add(cte))
             {
                 return false;
             }
@@ -632,7 +619,7 @@ public sealed class SqlColumnSourceResolver
             }
             finally
             {
-                visiting.Remove(cte.Name);
+                visiting.Remove(cte);
             }
         }
 
@@ -640,7 +627,7 @@ public sealed class SqlColumnSourceResolver
         // 交給下面那一行的話，查詢一定落空而使用者什麼欄位都看不到。
         // 帶結構描述的名稱不必問：#tmp 不會寫成 dbo.#tmp。
         if (reference.SchemaName is null &&
-            TryResolveScriptTable(reference.ObjectName, qualifier, depth, visiting, sources))
+            TryResolveScriptTable(reference.ObjectName, reference.Start, qualifier, depth, visiting, sources))
         {
             return true;
         }
@@ -676,30 +663,32 @@ public sealed class SqlColumnSourceResolver
     /// 把指令碼自己宣告的資料表攤平成欄位來源。
     /// </summary>
     /// <remarks>
-    /// 資料行有兩個出處，順序固定：先問帶著型別的宣告
-    /// （<c>CREATE TABLE #tmp (…)</c>、<c>DECLARE @tmp TABLE (…)</c>），
-    /// 落空才問 <c>SELECT … INTO #tmp</c> 那句 <c>SELECT</c> 的選取清單。
-    /// 同一個名稱兩種寫法都有時前者說得比較多，而後者是<b>唯一</b>寫得出
-    /// <c>SELECT * INTO #tmp FROM dbo.Loan</c> 那些欄位的地方——它整份攤平到
+    /// 是哪一份宣告與 <see cref="FindScriptTable"/> 同一條規則。<c>SELECT … INTO</c> 那一種不走它的投影而在這裡攤平：
+    /// 這是<b>唯一</b>寫得出 <c>SELECT * INTO #tmp FROM dbo.Loan</c> 那些欄位的地方——它整份攤平到
     /// 中繼資料那一層，與子查詢的 <c>*</c> 走同一條遞迴。
     ///
     /// 空的資料行清單當成解析不出來：回報空清單會讓呼叫端以為那張表真的一欄都沒有。
     /// </remarks>
     private bool TryResolveScriptTable(
         string name,
+        int position,
         string? qualifier,
         int depth,
-        HashSet<string> visiting,
+        HashSet<ISqlScriptDeclaration> visiting,
         List<SqlColumnSource> sources)
     {
-        if (ScriptTables.TryGetValue(name, out var table) && table.ColumnNames.Count > 0)
+        var table = ScriptTables.Find(name, position);
+        var selectInto = SelectIntoTables.Find(name, position);
+
+        if (table is { ColumnNames.Count: > 0 } &&
+            (selectInto is null || !SqlScriptRoster<SqlScriptTable>.IsNearer(selectInto, table, position)))
         {
             sources.Add(SqlColumnSource.FromNames(table.ColumnNames, qualifier, table.Name));
             return true;
         }
 
         // SELECT … INTO #t … FROM #t 會參照自己，沒有這道關就會一直展開下去。
-        if (!SelectIntoTables.TryGetValue(name, out var selectInto) || !visiting.Add(name))
+        if (selectInto is null || !visiting.Add(selectInto))
         {
             return false;
         }
@@ -721,7 +710,7 @@ public sealed class SqlColumnSourceResolver
         }
         finally
         {
-            visiting.Remove(name);
+            visiting.Remove(selectInto);
         }
 
         // 這一份說得出出處，就把名字補上：在 UPDATE #Loan SET | 看到「查詢結果」
@@ -747,7 +736,7 @@ public sealed class SqlColumnSourceResolver
         int end,
         string? qualifier,
         int depth,
-        HashSet<string> visiting,
+        HashSet<ISqlScriptDeclaration> visiting,
         List<SqlColumnSource> sources)
     {
         var index = start;
@@ -840,7 +829,7 @@ public sealed class SqlColumnSourceResolver
         string? itemQualifier,
         string? qualifier,
         int depth,
-        HashSet<string> visiting,
+        HashSet<ISqlScriptDeclaration> visiting,
         List<SqlColumnSource> sources)
     {
         if (innerSources.Count == 0)
@@ -1075,19 +1064,13 @@ public sealed class SqlColumnSourceResolver
     /// 收集指令碼裡所有的 CTE。
     /// </summary>
     /// <remarks>
-    /// 不限定在游標所在的批次裡找：CTE 名稱在一份指令碼裡幾乎不會重複，
-    /// 而要正確劃出批次邊界得再維護一套規則，代價高於它擋掉的問題。
-    ///
     /// <c>WITH (NOLOCK)</c> 這類資料表提示自然被排除——它後面接的是左括號
     /// 而不是名稱。
-    ///
-    /// 一個 CTE 都沒有時共用同一份空名冊：這條路徑在每一次按鍵上，
-    /// 而那正是絕大多數敘述的情形。
     /// </remarks>
-    private static IReadOnlyDictionary<string, SqlCommonTableExpression> CollectCommonTableExpressions(
+    private static SqlScriptRoster<SqlCommonTableExpression> CollectCommonTableExpressions(
         IReadOnlyList<SqlToken> tokens)
     {
-        Dictionary<string, SqlCommonTableExpression>? result = null;
+        var roster = new SqlScriptRoster<SqlCommonTableExpression>.Builder();
 
         for (var index = 0; index < tokens.Count; index++)
         {
@@ -1141,21 +1124,13 @@ public sealed class SqlColumnSourceResolver
                     bodyEnd = tokens.Count;
                 }
 
-                result ??= new Dictionary<string, SqlCommonTableExpression>(StringComparer.OrdinalIgnoreCase);
-
-                // 同名時保留先出現的那一個，與 T-SQL 不允許重複命名的前提一致。
-                if (!result.ContainsKey(name.Value))
-                {
-                    result.Add(
-                        name.Value,
-                        new SqlCommonTableExpression(
-                            name.Value,
-                            columns,
-                            cursor + 2,
-                            bodyEnd,
-                            name.Start,
-                            tokens[closed ? bodyEnd : tokens.Count - 1].End));
-                }
+                roster.Add(new SqlCommonTableExpression(
+                    name.Value,
+                    columns,
+                    cursor + 2,
+                    bodyEnd,
+                    name.Start,
+                    tokens[closed ? bodyEnd : tokens.Count - 1].End));
 
                 if (!closed)
                 {
@@ -1177,7 +1152,7 @@ public sealed class SqlColumnSourceResolver
             index = Math.Max(index, cursor - 1);
         }
 
-        return result ?? NoCommonTableExpressions;
+        return roster.Build();
     }
 
     /// <summary>
@@ -1190,14 +1165,12 @@ public sealed class SqlColumnSourceResolver
     ///
     /// 認出一句就整句跳過。巢狀的 <c>SELECT</c>（衍生資料表、CTE 主體、
     /// <c>IN (SELECT …)</c>）寫不出 <c>SELECT … INTO</c>，掃進去只是白費。
-    ///
-    /// 一句都沒有時共用同一份空名冊，與另外兩份名冊同一條理由。
     /// </remarks>
-    private static IReadOnlyDictionary<string, SqlSelectIntoTable> CollectSelectIntoTables(
+    private static SqlScriptRoster<SqlSelectIntoTable> CollectSelectIntoTables(
         SqlStatementBoundaries boundaries)
     {
         var tokens = boundaries.Tokens;
-        Dictionary<string, SqlSelectIntoTable>? result = null;
+        var roster = new SqlScriptRoster<SqlSelectIntoTable>.Builder();
 
         for (var index = 0; index < tokens.Count; index++)
         {
@@ -1211,27 +1184,14 @@ public sealed class SqlColumnSourceResolver
 
             if (target > 0)
             {
-                var name = tokens[target].Value;
-                result ??= new Dictionary<string, SqlSelectIntoTable>(StringComparer.OrdinalIgnoreCase);
-
-                // 同名時保留先出現的那一個，與另外兩份名冊同一條規則。
-                if (!result.ContainsKey(name))
-                {
-                    result.Add(
-                        name,
-                        new SqlSelectIntoTable(
-                            name,
-                            index,
-                            end,
-                            tokens[index].Start,
-                            tokens[end - 1].End));
-                }
+                roster.Add(new SqlSelectIntoTable(
+                    tokens[target].Value, index, end, tokens[index].Start, tokens[end - 1].End));
             }
 
             index = Math.Max(index, end - 1);
         }
 
-        return result ?? NoSelectIntoTables;
+        return roster.Build();
     }
 
     /// <summary>

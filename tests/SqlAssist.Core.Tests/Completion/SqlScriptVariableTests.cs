@@ -125,6 +125,19 @@ public sealed class SqlScriptVariableTests
         Assert.Equal(expected, context.ScriptSources[0].Description);
     }
 
+    /// <remarks>每個程序各宣告一次同名的參數是常態；型別要是這個程序自己的那一份。</remarks>
+    [Fact]
+    public void 同名變數的型別取最近的那一份宣告()
+    {
+        var input = SqlWithCaret.Parse(
+            "CREATE PROCEDURE dbo.a @readerId INT AS SELECT @readerId;\r\nGO\r\n" +
+            "CREATE PROCEDURE dbo.b @readerId NVARCHAR(20) AS SELECT @readerId, @|\r\nGO\r\n" +
+            "CREATE PROCEDURE dbo.c @readerId DATE AS SELECT 1;");
+        var context = SqlCompletionContextAnalyzer.Analyze(input.Text, input.Caret);
+
+        Assert.Equal("NVARCHAR", Assert.Single(context.ScriptSources, item => item.DisplayText == "@readerId").Description);
+    }
+
     /// <summary>沒宣告過就沒有清單，不是一份空框停在游標旁邊。</summary>
     [Fact]
     public void 沒有變數時清單是空的()
@@ -142,7 +155,7 @@ public sealed class SqlScriptVariableTests
         var variables = SqlScriptVariableSuggestions.Create(
             SqlAssist.Core.Parsing.SqlTokenizer.Tokenize("DECLARE @rows INT "),
             caretPosition: 19,
-            new System.Collections.Generic.Dictionary<string, SqlAssist.Core.Parsing.SqlScriptTable>());
+            SqlAssist.Core.Parsing.SqlScriptRoster<SqlAssist.Core.Parsing.SqlScriptTable>.Empty);
         var context = SqlCompletionContextAnalyzer.Analyze("SELECT ro");
 
         Assert.NotEmpty(variables);

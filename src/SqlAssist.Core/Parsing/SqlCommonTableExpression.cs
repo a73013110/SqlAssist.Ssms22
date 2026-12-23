@@ -7,7 +7,7 @@ namespace SqlAssist.Core.Parsing;
 /// 位置以<b>詞法單元索引</b>表示而不是字元位置：讀主體的選取清單時本來就在
 /// 詞法串流上工作，換算成字元位置只會多一次來回。
 /// </remarks>
-public sealed class SqlCommonTableExpression
+public sealed class SqlCommonTableExpression : ISqlScriptDeclaration
 {
     /// <param name="start">名稱在原始文字裡的位置。</param>
     /// <param name="end">主體右括號之後的字元位置。</param>

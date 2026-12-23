@@ -1,3 +1,4 @@
+using System;
 using SqlAssist.Core.Parsing;
 using Xunit;
 
@@ -22,7 +23,7 @@ public sealed class SqlSelectIntoTableTests
     public void 讀出選取清單投影的資料行()
     {
         var resolver = Resolve("SELECT CopyNo, ReaderId INTO #Loan FROM dbo.Loan");
-        var table = resolver.FindSelectIntoTable("#Loan");
+        var table = resolver.FindSelectIntoTable("#Loan", int.MaxValue);
 
         Assert.NotNull(table);
         Assert.Equal(new[] { "CopyNo", "ReaderId" }, resolver.ResolveSelectIntoColumns(table!));
@@ -37,7 +38,7 @@ public sealed class SqlSelectIntoTableTests
 
         Assert.Equal(
             new[] { "Copy", "Total" },
-            resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan")!));
+            resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan", int.MaxValue)!));
     }
 
     /// <summary>
@@ -52,7 +53,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT * INTO #Loan FROM dbo.Loan");
 
-        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan")!));
+        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan", int.MaxValue)!));
     }
 
     /// <summary>
@@ -70,8 +71,8 @@ public sealed class SqlSelectIntoTableTests
 
         Assert.Equal(
             new[] { "CopyNo", "ReaderId" },
-            resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan")!));
-        Assert.Equal(new[] { "CopyNo", "ReaderId" }, resolver.FindScriptTable("#Loan")!.ColumnNames);
+            resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan", int.MaxValue)!));
+        Assert.Equal(new[] { "CopyNo", "ReaderId" }, resolver.FindScriptTable("#Loan", int.MaxValue)!.ColumnNames);
     }
 
     /// <summary>
@@ -87,8 +88,8 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT * INTO #Temp FROM dbo.fn_LoansByReader(0) f (NOLOCK)");
 
-        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Temp")!));
-        Assert.Empty(resolver.FindScriptTable("#Temp")!.Columns);
+        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Temp", int.MaxValue)!));
+        Assert.Empty(resolver.FindScriptTable("#Temp", int.MaxValue)!.Columns);
     }
 
     /// <summary>參照自己的寫法不會一直展開下去。</summary>
@@ -97,7 +98,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT * INTO #Loan FROM #Loan");
 
-        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan")!));
+        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan", int.MaxValue)!));
     }
 
     /// <summary>
@@ -113,7 +114,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("INSERT INTO #Loan (CopyNo) SELECT CopyNo FROM dbo.Loan");
 
-        Assert.Null(resolver.FindSelectIntoTable("#Loan"));
+        Assert.Null(resolver.FindSelectIntoTable("#Loan", int.MaxValue));
     }
 
     /// <summary>
@@ -128,8 +129,8 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT CopyNo INTO dbo.NewLoan FROM dbo.Loan");
 
-        Assert.Null(resolver.FindSelectIntoTable("NewLoan"));
-        Assert.Null(resolver.FindSelectIntoTable("dbo.NewLoan"));
+        Assert.Null(resolver.FindSelectIntoTable("NewLoan", int.MaxValue));
+        Assert.Null(resolver.FindSelectIntoTable("dbo.NewLoan", int.MaxValue));
     }
 
     /// <summary>巢狀查詢裡的 <c>INTO</c> 屬於它自己。</summary>
@@ -138,7 +139,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT CopyNo FROM dbo.Loan WHERE CopyNo IN (SELECT CopyNo FROM #Copy)");
 
-        Assert.Null(resolver.FindSelectIntoTable("#Copy"));
+        Assert.Null(resolver.FindSelectIntoTable("#Copy", int.MaxValue));
     }
 
     /// <summary>結構預覽的指令碼分頁交出的是這一段原文，所以範圍要對得起來。</summary>
@@ -146,7 +147,7 @@ public sealed class SqlSelectIntoTableTests
     public void 記下整句在原文裡的範圍()
     {
         const string sql = "DECLARE @x INT; SELECT CopyNo INTO #Loan FROM dbo.Loan; SELECT 1";
-        var table = Resolve(sql).FindSelectIntoTable("#Loan")!;
+        var table = Resolve(sql).FindSelectIntoTable("#Loan", int.MaxValue)!;
 
         Assert.Equal(
             "SELECT CopyNo INTO #Loan FROM dbo.Loan",
@@ -167,12 +168,12 @@ public sealed class SqlSelectIntoTableTests
             "CREATE TABLE #Copy (CopyNo NVARCHAR(20));" +
             "SELECT CopyNo, ReaderId INTO #Loan FROM dbo.Loan");
 
-        Assert.Equal(new[] { "CopyNo" }, resolver.FindScriptTable("#Copy")!.ColumnNames);
-        Assert.Equal(new[] { "CopyNo", "ReaderId" }, resolver.FindScriptTable("#Loan")!.ColumnNames);
+        Assert.Equal(new[] { "CopyNo" }, resolver.FindScriptTable("#Copy", int.MaxValue)!.ColumnNames);
+        Assert.Equal(new[] { "CopyNo", "ReaderId" }, resolver.FindScriptTable("#Loan", int.MaxValue)!.ColumnNames);
 
         // 型別讀不出來，而空字串正是下游對「讀不出型別」的說法。
-        Assert.Equal(string.Empty, resolver.FindScriptTable("#Loan")!.Columns[0].DataType);
-        Assert.Null(resolver.FindScriptTable("Lib_Reader"));
+        Assert.Equal(string.Empty, resolver.FindScriptTable("#Loan", int.MaxValue)!.Columns[0].DataType);
+        Assert.Null(resolver.FindScriptTable("Lib_Reader", int.MaxValue));
     }
 
     /// <summary>
@@ -187,27 +188,43 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT CopyNo INTO #Loan FROM dbo.Loan");
 
-        Assert.Same(resolver.FindScriptTable("#Loan"), resolver.FindScriptTable("#Loan"));
+        Assert.Same(resolver.FindScriptTable("#Loan", int.MaxValue), resolver.FindScriptTable("#Loan", int.MaxValue));
     }
 
     /// <summary>投影不出來時資料行是空的，呼叫端據此退回原本的行為。</summary>
     [Fact]
     public void 投影不出來時資料行是空的()
     {
-        Assert.Empty(Resolve("SELECT * INTO #Loan FROM dbo.Loan").FindScriptTable("#Loan")!.Columns);
+        Assert.Empty(Resolve("SELECT * INTO #Loan FROM dbo.Loan").FindScriptTable("#Loan", int.MaxValue)!.Columns);
     }
 
-    /// <summary>同名時保留先出現的那一句，與另外兩份名冊同一條規則。</summary>
+    /// <summary>卸除之後換一種資料行重建：引用到的是它之前最近的那一句，不分是哪一種寫法。</summary>
     [Fact]
-    public void 同名保留先出現的那一句()
+    public void 同名取引用位置之前最近的那一份()
+    {
+        const string sql =
+            "SELECT CopyNo INTO #Loan FROM dbo.Loan; SELECT 1 FROM #Loan; DROP TABLE #Loan;" +
+            "SELECT ReaderId INTO #Loan FROM dbo.Loan; SELECT 2 FROM #Loan; DROP TABLE #Loan;" +
+            "CREATE TABLE #Loan (Title NVARCHAR(20)); SELECT 3 FROM #Loan;";
+        var resolver = Resolve(sql);
+
+        string Columns(string reference) =>
+            string.Join(",", resolver.FindScriptTable("#Loan", sql.IndexOf(reference, StringComparison.Ordinal) + reference.Length)!.ColumnNames);
+
+        Assert.Equal("CopyNo", Columns("SELECT 1 FROM "));
+        Assert.Equal("ReaderId", Columns("SELECT 2 FROM "));
+        Assert.Equal("Title", Columns("SELECT 3 FROM "));
+        Assert.Equal("CopyNo", Columns(""));
+    }
+
+    /// <summary>重建前後的 <c>#Loan</c> 是兩張表；繞經 <c>#Copy</c> 引用到舊的那一張不是循環。</summary>
+    [Fact]
+    public void 由重建前的自己投影出來的不算循環()
     {
         var resolver = Resolve(
-            "SELECT CopyNo INTO #Loan FROM dbo.Loan;" +
-            "DROP TABLE #Loan;" +
-            "SELECT ReaderId INTO #Loan FROM dbo.Loan");
+            "SELECT CopyNo INTO #Loan FROM dbo.Loan; SELECT * INTO #Copy FROM #Loan; DROP TABLE #Loan;" +
+            "SELECT * INTO #Loan FROM #Copy;");
 
-        Assert.Equal(
-            new[] { "CopyNo" },
-            resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan")!));
+        Assert.Equal(new[] { "CopyNo" }, resolver.FindScriptTable("#Loan", int.MaxValue)!.ColumnNames);
     }
 }

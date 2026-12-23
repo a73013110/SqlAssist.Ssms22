@@ -29,6 +29,7 @@ public static class SqlScriptObjectSuggestions
     /// 組出這份指令碼宣告的資料來源。
     /// </summary>
     /// <param name="tokens">整份指令碼的詞法單元。</param>
+    /// <param name="caretPosition">游標位置；同一個名稱宣告過好幾次時，資料行取這裡引用得到的那一份。</param>
     /// <param name="resolver">
     /// 與欄位解析共用同一次掃描的那一份。CTE 名冊與「這個名稱是一張什麼樣的表」
     /// 都問它，呼叫端不必為了拿名稱再掃一次同一份文字。
@@ -43,6 +44,7 @@ public static class SqlScriptObjectSuggestions
     /// </param>
     public static IReadOnlyList<SqlSuggestion> DataSources(
         IReadOnlyList<SqlToken> tokens,
+        int caretPosition,
         SqlColumnSourceResolver resolver,
         SqlTableReference? triggerTable = null)
     {
@@ -92,7 +94,7 @@ public static class SqlScriptObjectSuggestions
             if (IsTemporaryName(token) && seen.Add(token.Value))
             {
                 (suggestions ??= new List<SqlSuggestion>()).Add(
-                    DataSource(token.Value, SqlKindText.TemporaryTable, resolver.FindScriptTable(token.Value)));
+                    DataSource(token.Value, SqlKindText.TemporaryTable, resolver.FindScriptTable(token.Value, caretPosition)));
             }
         }
 
@@ -100,12 +102,12 @@ public static class SqlScriptObjectSuggestions
         // @rows 與 @readerId 是同一種詞元，分辨的憑據只有 DECLARE @rows TABLE (…)
         // 這份宣告本身。反過來把每個小老鼠詞元都當成資料來源，FROM 之後就會列出
         // 使用者宣告的每一個純量變數。
-        foreach (var table in resolver.ScriptTables.Values)
+        foreach (var name in resolver.ScriptTables.Names)
         {
-            if (table.Name.Length > 1 && table.Name[0] == '@' && seen.Add(table.Name))
+            if (name.Length > 1 && name[0] == '@' && seen.Add(name))
             {
                 (suggestions ??= new List<SqlSuggestion>()).Add(
-                    DataSource(table.Name, SqlKindText.TableVariable, table));
+                    DataSource(name, SqlKindText.TableVariable, resolver.FindScriptTable(name, caretPosition)));
             }
         }
 

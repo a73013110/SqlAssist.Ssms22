@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using SqlAssist.Core.Parsing;
 using SqlAssist.Metadata.Model;
@@ -25,7 +26,7 @@ public sealed class SqlScriptDeclarationsTests
     [InlineData("c", SqlObjectKind.CommonTableExpression)]
     public void 三種宣告都換得出明細(string name, SqlObjectKind kind)
     {
-        var detail = SqlScriptDeclarations.Create(Script).Find(name)!;
+        var detail = SqlScriptDeclarations.Create(Script).Find(name, int.MaxValue)!;
 
         Assert.Equal(kind, detail.Object.Kind);
         Assert.Equal(name, detail.Object.Name);
@@ -40,7 +41,7 @@ public sealed class SqlScriptDeclarationsTests
     [InlineData("")]
     public void 不是宣告就交回null(string name)
     {
-        Assert.Null(SqlScriptDeclarations.Create(Script).Find(name));
+        Assert.Null(SqlScriptDeclarations.Create(Script).Find(name, int.MaxValue));
     }
 
     /// <summary>詞法單元傳得進去，呼叫端不必為了問名冊把整份文字再掃一遍。</summary>
@@ -51,7 +52,7 @@ public sealed class SqlScriptDeclarationsTests
 
         Assert.Equal(
             new[] { "CopyNo", "ReaderId" },
-            declarations.Find("#Loan")!.Columns.Select(column => column.Name));
+            declarations.Find("#Loan", int.MaxValue)!.Columns.Select(column => column.Name));
     }
 
     /// <summary>指令碼分頁要的是宣告原文，所以文字與位置要對得起來。</summary>
@@ -60,7 +61,7 @@ public sealed class SqlScriptDeclarationsTests
     {
         Assert.Equal(
             "CREATE TABLE #Loan (CopyNo NVARCHAR(20), ReaderId INT)",
-            SqlScriptDeclarations.Create(Script).Find("#Loan")!.Definition);
+            SqlScriptDeclarations.Create(Script).Find("#Loan", int.MaxValue)!.Definition);
     }
 
     /// <summary>
@@ -74,7 +75,7 @@ public sealed class SqlScriptDeclarationsTests
     public void SELECT_INTO建立的暫存資料表也換得出明細()
     {
         const string script = "SELECT CopyNo, ReaderId INTO #Copy FROM dbo.Loan;";
-        var detail = SqlScriptDeclarations.Create(script).Find("#Copy")!;
+        var detail = SqlScriptDeclarations.Create(script).Find("#Copy", int.MaxValue)!;
 
         Assert.Equal(SqlObjectKind.TemporaryTable, detail.Object.Kind);
         Assert.Equal(new[] { "CopyNo", "ReaderId" }, detail.Columns.Select(column => column.Name));
@@ -93,7 +94,7 @@ public sealed class SqlScriptDeclarationsTests
     [Fact]
     public void 投影不出資料行就交回null()
     {
-        Assert.Null(SqlScriptDeclarations.Create("SELECT * INTO #Copy FROM dbo.Loan;").Find("#Copy"));
+        Assert.Null(SqlScriptDeclarations.Create("SELECT * INTO #Copy FROM dbo.Loan;").Find("#Copy", int.MaxValue));
     }
 
     /// <summary>
@@ -109,7 +110,7 @@ public sealed class SqlScriptDeclarationsTests
     {
         var detail = SqlScriptDeclarations
             .Create("SELECT CopyNo, ReaderId INTO #Copy FROM dbo.Loan;")
-            .Find("#Copy")!;
+            .Find("#Copy", int.MaxValue)!;
 
         Assert.All(detail.Columns, column => Assert.True(column.CanInsert));
 
@@ -118,18 +119,19 @@ public sealed class SqlScriptDeclarationsTests
         Assert.All(detail.Columns, column => Assert.True(column.IsNullable));
     }
 
-    /// <summary>兩種寫法都有時，帶著型別的那一份說得比較多。</summary>
+    /// <summary>同名宣告好幾次時，明細取引用位置之前最近的那一份，不分是哪一種寫法。</summary>
     [Fact]
-    public void 帶型別的宣告優先於SELECT_INTO()
+    public void 同名宣告取最近的那一份()
     {
-        var detail = SqlScriptDeclarations
-            .Create(
-                "CREATE TABLE #Copy (CopyNo NVARCHAR(20));" +
-                "SELECT ReaderId INTO #Copy FROM dbo.Loan;")
-            .Find("#Copy")!;
+        const string script =
+            "CREATE TABLE #Copy (CopyNo NVARCHAR(20)); DROP TABLE #Copy;" +
+            "SELECT ReaderId INTO #Copy FROM dbo.Loan;";
+        var declarations = SqlScriptDeclarations.Create(script);
+        var created = declarations.Find("#Copy", script.IndexOf("DROP", StringComparison.Ordinal))!;
+        var projected = declarations.Find("#Copy", script.Length)!;
 
-        Assert.Equal(new[] { "CopyNo" }, detail.Columns.Select(column => column.Name));
-        Assert.Equal("NVARCHAR(20)", detail.Columns[0].DataType);
+        Assert.Equal("NVARCHAR(20)", Assert.Single(created.Columns).DataType);
+        Assert.Equal("ReaderId", Assert.Single(projected.Columns).Name);
     }
 
     /// <summary>井號與小老鼠各只有一個意思，一個字元就分得出來。</summary>

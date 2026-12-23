@@ -422,7 +422,7 @@ public static class SqlCompletionContextAnalyzer
             return context.Target switch
             {
                 CompletionTarget.DataSource =>
-                    withScope.WithScriptSources(SqlScriptObjectSuggestions.DataSources(tokens, resolver, scope.TriggerTable)),
+                    withScope.WithScriptSources(SqlScriptObjectSuggestions.DataSources(tokens, caretPosition, resolver, scope.TriggerTable)),
                 CompletionTarget.Procedure =>
                     withScope.WithScriptSources(SqlScriptObjectSuggestions.Procedures(tokens)),
                 CompletionTarget.Any or CompletionTarget.TableFunction =>
@@ -1051,7 +1051,7 @@ public static class SqlCompletionContextAnalyzer
     {
         return FindSegmentBeforeDot(beforeToken) is { Length: > 0 } segment &&
             segment[0] == '@' &&
-            !SqlScriptTableCollector.Collect(tokens).ContainsKey(segment);
+            !SqlScriptTableCollector.Collect(tokens).Contains(segment);
     }
 
     /// <summary>程式碼以「一段名稱加點號」結尾時回傳那一段，否則 null。</summary>

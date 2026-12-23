@@ -19,15 +19,9 @@ namespace SqlAssist.Core.Parsing;
 /// <c>CREATE TABLE</c> 這兩個字是必要條件而不是修飾：<c>INSERT INTO #tmp (a, b)</c>
 /// 的形狀與資料行清單一模一樣，少了前綴就會把使用者剛寫的 INSERT 讀成一份宣告，
 /// 而那份「宣告」裡每個資料行都沒有型別。
-///
-/// 一份宣告都沒有時共用同一份空名冊：這條路徑在每一次按鍵上，
-/// 而那正是絕大多數指令碼的情形。
 /// </remarks>
 public static class SqlScriptTableCollector
 {
-    private static readonly Dictionary<string, SqlScriptTable> NoTables =
-        new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>資料行清單裡不是資料行的項目，開頭第一個字就看得出來。</summary>
     private static readonly HashSet<string> ConstraintKeywords =
         new(StringComparer.OrdinalIgnoreCase)
@@ -42,19 +36,14 @@ public static class SqlScriptTableCollector
     /// <summary>
     /// 收集整份指令碼宣告過的資料表。
     /// </summary>
-    /// <remarks>
-    /// 不限定在游標所在的批次裡找，理由與 CTE 名冊相同：這種名稱在一份指令碼裡
-    /// 幾乎不會重複，而要正確劃出批次邊界得再維護一套規則。
-    /// 同名時保留先出現的那一個。
-    /// </remarks>
-    public static IReadOnlyDictionary<string, SqlScriptTable> Collect(IReadOnlyList<SqlToken> tokens)
+    public static SqlScriptRoster<SqlScriptTable> Collect(IReadOnlyList<SqlToken> tokens)
     {
         if (tokens is null)
         {
             throw new ArgumentNullException(nameof(tokens));
         }
 
-        Dictionary<string, SqlScriptTable>? result = null;
+        var roster = new SqlScriptRoster<SqlScriptTable>.Builder();
 
         for (var index = 0; index < tokens.Count; index++)
         {
@@ -74,18 +63,11 @@ public static class SqlScriptTableCollector
                 continue;
             }
 
-            result ??= new Dictionary<string, SqlScriptTable>(StringComparer.OrdinalIgnoreCase);
-
-            if (!result.ContainsKey(name))
-            {
-                result.Add(
-                    name,
-                    new SqlScriptTable(
-                        name,
-                        ReadColumns(tokens, listStart + 1, listEnd),
-                        tokens[index].Start,
-                        tokens[listEnd].End));
-            }
+            roster.Add(new SqlScriptTable(
+                name,
+                ReadColumns(tokens, listStart + 1, listEnd),
+                tokens[index].Start,
+                tokens[listEnd].End));
 
             index = listEnd;
         }
@@ -101,17 +83,11 @@ public static class SqlScriptTableCollector
                 continue;
             }
 
-            result ??= new Dictionary<string, SqlScriptTable>(StringComparer.OrdinalIgnoreCase);
-
-            if (!result.ContainsKey(name))
-            {
-                result.Add(name, OfTableType(tokens, name, typeName, index, end));
-            }
-
+            roster.Add(OfTableType(tokens, name, typeName, index, end));
             index = end;
         }
 
-        return result ?? NoTables;
+        return roster.Build();
     }
 
     /// <summary>

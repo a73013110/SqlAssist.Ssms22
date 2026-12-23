@@ -13,7 +13,7 @@ namespace SqlAssist.Core.Parsing;
 /// 見 <see cref="SqlColumnSourceResolver.FindScriptTable"/>：下游問的都是同一件事
 /// ——這個名稱有哪些資料行——差別只在型別讀不讀得出來。
 /// </remarks>
-public sealed class SqlSelectIntoTable
+public sealed class SqlSelectIntoTable : ISqlScriptDeclaration
 {
     /// <param name="bodyStart"><c>SELECT</c> 的詞法單元索引。</param>
     /// <param name="bodyEnd">這句敘述的結束索引（不含）。</param>
