@@ -230,11 +230,12 @@ public sealed class XlsxWorkbookTests
         sheet.SetText(5, 2, "✓", XlsxStyle.Center);
         sheet.SetText(5, 3, "讀者編號\n見讀者主檔");
         sheet.SetText(6, 3, new string('借', 40));
-        sheet.SetFilter(4, 1, 6, 3);
+        sheet.SetText(7, 3, new string('借', 3000));
+        sheet.SetFilter(4, 1, 7, 3);
         sheet.FitWidth(2, 6, 30);
         sheet.FitWidth(3, 10, 20);
         sheet.FitWidth(4, 7, 16);
-        sheet.FitHeights(5, 6, 16.5, 9);
+        sheet.FitHeights(5, 7, 16.5, 9);
 
         var root = Save(workbook, null)["xl/worksheets/sheet1.xml"].Root!;
         var widths = root.Descendants(Main + "col").ToDictionary(col => (string)col.Attribute("min")!, col => (string)col.Attribute("width")!);
@@ -245,6 +246,7 @@ public sealed class XlsxWorkbookTests
         var heights = root.Descendants(Main + "row").ToDictionary(row => (string)row.Attribute("r")!, row => (string?)row.Attribute("ht"));
         Assert.Equal("42", heights["5"]);
         Assert.Equal("91.5", heights["6"]);
+        Assert.Equal("409", heights["7"]);
 
         Assert.Equal(8, TextWidth.Of("讀者編號\nab"));
         Assert.Equal(2, TextWidth.Of("😀"));

@@ -352,7 +352,7 @@ internal sealed class SqlMemoryUsageView : DockPanel
         time.Margin = new Thickness(8, 0, 0, 0);
         SetDock(time, Dock.Right); row.Children.Add(time);
         var marker = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(1, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        marker.SetResourceReference(Shape.FillProperty, activity.Failed ? ThemeBrush.MeterCritical : ThemeBrush.MeterNormal);
+        marker.SetResourceReference(Shape.FillProperty, activity.Failed ? ThemeBrush.StatusFailure : ThemeBrush.StatusActive);
         SetDock(marker, Dock.Left); row.Children.Add(marker);
         var text = new TextBlock { FontFamily = SqlAssistChrome.InterfaceFont, FontSize = _metrics.Caption, TextTrimming = TextTrimming.CharacterEllipsis };
         text.Inlines.Add(new System.Windows.Documents.Run(activity.Failed ? SqlMemoryViewText.ActivityTitleFailed(activity.Title) : activity.Title) { FontWeight = FontWeights.SemiBold });

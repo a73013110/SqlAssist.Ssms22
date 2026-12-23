@@ -48,13 +48,12 @@ internal enum ThemeBrush
     DiffAddedForeground,
     DiffRemovedBackground,
     DiffRemovedForeground,
-    NotificationSuccess,
-    NotificationFailure,
-    NotificationRunning,
-    NotificationRunningEnd,
-    MeterNormal,
-    MeterWarning,
-    MeterCritical,
+    StatusActive,
+    StatusActiveEnd,
+    StatusSuccess,
+    StatusWarning,
+    StatusFailure,
+    WarningForeground,
     Block,
     BlockTry,
     BlockCatch,
@@ -117,7 +116,7 @@ internal sealed class ThemeResourceSet
             Resources[pair.Key] = brush;
         }
 
-        if (colors.TryGetValue(ThemeBrush.NotificationRunning, out var running) && colors.TryGetValue(ThemeBrush.NotificationRunningEnd, out var end) &&
+        if (colors.TryGetValue(ThemeBrush.StatusActive, out var running) && colors.TryGetValue(ThemeBrush.StatusActiveEnd, out var end) &&
             (Resources[SurfaceSpinnerKey] is not LinearGradientBrush gradient || gradient.GradientStops[0].Color != running || gradient.GradientStops[1].Color != end))
         {
             var spinner = new LinearGradientBrush(running, end, 45);

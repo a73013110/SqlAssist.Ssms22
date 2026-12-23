@@ -174,11 +174,11 @@ internal sealed class NotificationPresenter
         item.Document,
         item.Source,
         NotificationCatalog.ResultMessage(item),
-        // Degraded 還沒有專屬視覺，暫時落在取消的叉號上；警告圖示與警告色需要新的主題筆刷。
         item.Status switch
         {
             NotificationStatus.Running => NotificationVisualStatus.Running,
             NotificationStatus.Succeeded => NotificationVisualStatus.Completed,
+            NotificationStatus.Degraded => NotificationVisualStatus.Degraded,
             NotificationStatus.Failed => NotificationVisualStatus.Failed,
             _ => NotificationVisualStatus.Canceled,
         },

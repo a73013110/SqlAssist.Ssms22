@@ -821,7 +821,7 @@ internal sealed class NotificationIsland : Grid
             VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed,
         };
         chip.Children.Add(new Border { CornerRadius = new CornerRadius(9), Opacity = 0.12 }
-            .WithTheme(Border.BackgroundProperty, ThemeBrush.NotificationFailure));
+            .WithTheme(Border.BackgroundProperty, ThemeBrush.StatusFailure));
         var content = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(5, 0, 7, 0) };
         var icon = new SurfaceStatusIcon();
         icon.SetStatus(NotificationVisualStatus.Failed, feedback: false);

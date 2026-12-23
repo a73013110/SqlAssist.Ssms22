@@ -74,5 +74,5 @@
 
 量表以 `ScaleTransform` 由舊值滑到新值 360 ms，控制項在重新整理之間沿用；內容首次出現淡入 120 ms；
 不確定進度只在可見且動畫開啟時滑動。全部受全域動畫設定控制，關閉時直接落在終值。
-`MeterNormal`／`MeterWarning`／`MeterCritical` 由強調色、收藏色與危險色推導並維持 3:1 圖形對比，
+`StatusActive`／`StatusWarning`／`StatusFailure` 與通知圖示共用，由強調色、收藏色與危險色推導並維持 3:1 圖形對比，
 高對比改用前景色；分級一定同時有文字與百分比。

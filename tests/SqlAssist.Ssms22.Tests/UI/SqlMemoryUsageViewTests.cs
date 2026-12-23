@@ -77,14 +77,17 @@ public sealed class SqlMemoryUsageViewTests
     [Fact]
     public void SeverityMapsToDedicatedMeterRolesThatStayVisibleOnTheSurface()
     {
-        Assert.Equal(ThemeBrush.MeterNormal, SqlUsageMeter.Brush(SqlMemoryUsageSeverity.Normal));
-        Assert.Equal(ThemeBrush.MeterWarning, SqlUsageMeter.Brush(SqlMemoryUsageSeverity.Warning));
-        Assert.Equal(ThemeBrush.MeterCritical, SqlUsageMeter.Brush(SqlMemoryUsageSeverity.Critical));
+        Assert.Equal(ThemeBrush.StatusActive, SqlUsageMeter.Brush(SqlMemoryUsageSeverity.Normal));
+        Assert.Equal(ThemeBrush.StatusWarning, SqlUsageMeter.Brush(SqlMemoryUsageSeverity.Warning));
+        Assert.Equal(ThemeBrush.StatusFailure, SqlUsageMeter.Brush(SqlMemoryUsageSeverity.Critical));
         foreach (var mode in new[] { "light", "dark", "mango", "forest" })
         {
             var colors = ThemePaletteTests.ColorsFor(mode);
-            foreach (var role in new[] { ThemeBrush.MeterNormal, ThemeBrush.MeterWarning, ThemeBrush.MeterCritical })
+            foreach (var role in new[] { ThemeBrush.StatusActive, ThemeBrush.StatusSuccess, ThemeBrush.StatusWarning, ThemeBrush.StatusFailure })
                 Assert.True(ThemeColorMath.Contrast(colors[role], colors[ThemeBrush.ListBackground]) >= 3, mode + "/" + role);
+
+            // 警示的字要過文字的 4.5:1，不能借只保證 3:1 的圖形色。
+            Assert.True(ThemeColorMath.Contrast(colors[ThemeBrush.WarningForeground], colors[ThemeBrush.ListBackground]) >= 4.5, mode);
         }
     }
 

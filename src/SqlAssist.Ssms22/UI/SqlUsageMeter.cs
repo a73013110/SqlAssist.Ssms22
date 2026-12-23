@@ -39,7 +39,7 @@ internal sealed class SqlUsageMeter : Grid
         Children.Add(track);
 
         _fill = new Border { CornerRadius = radius, RenderTransformOrigin = new Point(0, 0.5), RenderTransform = _scale };
-        _fill.SetResourceReference(Border.BackgroundProperty, ThemeBrush.MeterNormal);
+        _fill.SetResourceReference(Border.BackgroundProperty, ThemeBrush.StatusActive);
         Children.Add(_fill);
 
         _sweep = new Border
@@ -47,7 +47,7 @@ internal sealed class SqlUsageMeter : Grid
             CornerRadius = radius, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed,
             RenderTransform = _offset
         };
-        _sweep.SetResourceReference(Border.BackgroundProperty, ThemeBrush.MeterNormal);
+        _sweep.SetResourceReference(Border.BackgroundProperty, ThemeBrush.StatusActive);
         Children.Add(_sweep);
 
         IsHitTestVisible = false;
@@ -97,9 +97,9 @@ internal sealed class SqlUsageMeter : Grid
 
     public static ThemeBrush Brush(SqlMemoryUsageSeverity severity) => severity switch
     {
-        SqlMemoryUsageSeverity.Critical => ThemeBrush.MeterCritical,
-        SqlMemoryUsageSeverity.Warning => ThemeBrush.MeterWarning,
-        _ => ThemeBrush.MeterNormal,
+        SqlMemoryUsageSeverity.Critical => ThemeBrush.StatusFailure,
+        SqlMemoryUsageSeverity.Warning => ThemeBrush.StatusWarning,
+        _ => ThemeBrush.StatusActive,
     };
 
     private void UpdateSweep()

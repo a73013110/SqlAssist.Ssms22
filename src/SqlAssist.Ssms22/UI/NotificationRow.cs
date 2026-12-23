@@ -53,7 +53,7 @@ internal sealed class NotificationRow : Grid
         RenderTransform = _offset;
         _sourceText = Provenance(item, showDocument: true);
 
-        _failure = Wash().WithTheme(Border.BackgroundProperty, ThemeBrush.NotificationFailure);
+        _failure = Wash().WithTheme(Border.BackgroundProperty, ThemeBrush.StatusFailure);
         _hover = Wash().WithTheme(Border.BackgroundProperty, ThemeBrush.RowHover);
         Children.Add(_failure);
         Children.Add(_hover);

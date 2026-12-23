@@ -394,7 +394,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         var style = new Style(typeof(TextBlock), column.ElementStyle);
         style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(nameof(SqlDictionaryColumnRow.SameNameDetail))));
         var inconsistent = new DataTrigger { Binding = new Binding(nameof(SqlDictionaryColumnRow.IsInconsistent)), Value = true };
-        inconsistent.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.MeterWarning));
+        inconsistent.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.WarningForeground));
         style.Triggers.Add(inconsistent);
         column.ElementStyle = style;
         return column;

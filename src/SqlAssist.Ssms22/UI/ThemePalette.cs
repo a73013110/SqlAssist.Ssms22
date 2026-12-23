@@ -35,6 +35,8 @@ internal static class ThemePalette
             return tint;
         }
 
+        Color Graphic(Color seed) => highContrast ? foreground : ThemeColorMath.EnsureGraphicContrast(seed, background);
+
         var dimForeground = highContrast || !Readable(dim, Colors.Transparent) ? foreground : dim;
         // 命中自成一組色票，不借 AccentBackground：那一份同時是開關「開著」與核取方塊打勾的底，
         // 共用的話一邊為了對比調整、另一邊跟著變；而且它是 Tint(0.12)，對比不足時還會把 alpha
@@ -68,16 +70,14 @@ internal static class ThemePalette
             [ThemeBrush.MatchForeground] = matches.Foreground,
             [ThemeBrush.MatchCurrentBackground] = matches.CurrentBackground,
             [ThemeBrush.MatchCurrentForeground] = matches.CurrentForeground,
-            // 狀態只染圖形；文字仍沿用可讀的主題前景，高對比則由形狀辨識。
-            [ThemeBrush.NotificationSuccess] = highContrast ? foreground : ThemeColorMath.EnsureGraphicContrast(Added, background),
-            [ThemeBrush.NotificationFailure] = highContrast ? foreground : ThemeColorMath.EnsureGraphicContrast(Danger, background),
-            [ThemeBrush.NotificationRunning] = highContrast ? foreground : ThemeColorMath.EnsureGraphicContrast(accent, background),
-            [ThemeBrush.NotificationRunningEnd] = highContrast ? foreground : ThemeColorMath.EnsureGraphicContrast(
-                ThemeColorMath.Composite(Overlay(foreground, 0.25), accent), background),
-            // 量表只是圖形，分級另有文字與百分比；高對比全用前景色，靠長度與文字辨識。
-            [ThemeBrush.MeterNormal] = highContrast ? foreground : ThemeColorMath.EnsureGraphicContrast(accent, background),
-            [ThemeBrush.MeterWarning] = highContrast ? foreground : ThemeColorMath.EnsureGraphicContrast(Favorite, background),
-            [ThemeBrush.MeterCritical] = highContrast ? foreground : ThemeColorMath.EnsureGraphicContrast(Danger, background)
+            // 狀態只染圖形（通知圖示、用量量表、記號），字用一般前景或下面那一個；高對比全用前景色，由形狀、長度與文字辨識。
+            [ThemeBrush.StatusActive] = Graphic(accent),
+            [ThemeBrush.StatusActiveEnd] = Graphic(ThemeColorMath.Composite(Overlay(foreground, 0.25), accent)),
+            [ThemeBrush.StatusSuccess] = Graphic(Added),
+            [ThemeBrush.StatusWarning] = Graphic(Favorite),
+            [ThemeBrush.StatusFailure] = Graphic(Danger),
+            [ThemeBrush.WarningForeground] = highContrast ? foreground : ThemeColorMath.EnsureTextContrast(
+                ThemeColorMath.EnsureTextContrast(Favorite, background), window.Background)
         };
         // 語意色只在停駐與按下時出現；靜止仍是中性，整排按鈕才不會變成一串彩色標籤。
         Tone(ThemeBrush.DangerBackground, ThemeBrush.DangerPressed, ThemeBrush.DangerForeground, Danger);

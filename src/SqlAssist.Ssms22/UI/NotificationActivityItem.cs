@@ -1,7 +1,7 @@
 namespace SqlAssist.Ssms22.UI;
 
-/// <summary>島嶼認得的狀態；與通知來源的結果分開，等待中與降級不一定各有一個圖示。</summary>
-internal enum NotificationVisualStatus { Pending, Running, Completed, Failed, Canceled }
+/// <summary>島嶼認得的狀態；與通知來源的結果分開。</summary>
+internal enum NotificationVisualStatus { Pending, Running, Completed, Degraded, Failed, Canceled }
 
 /// <summary>通知島活動清單上的一列。</summary>
 /// <remarks>

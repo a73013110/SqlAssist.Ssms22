@@ -25,6 +25,8 @@ internal sealed class SurfaceStatusIcon : Decorator
     private static readonly Geometry Running = SqlAssistChrome.NotificationGeometry("M8,1 A7,7 0 1 1 1,8");
     private static readonly Geometry Check = SqlAssistChrome.NotificationGeometry("M3,8 L6.5,11.5 L13,4.5");
     private static readonly Geometry Alert = SqlAssistChrome.NotificationGeometry("M8,1 L15,14 L1,14 Z M8,5 L8,9 M8,11 L8,12");
+    // 圓框而不是三角形：做完了但少一部分，不是失敗；只差顏色的話高對比分不出來。
+    private static readonly Geometry Partial = SqlAssistChrome.NotificationGeometry("M8,1 A7,7 0 1 1 7.99,1 M8,4.5 L8,9 M8,11.5 L8,12");
     private static readonly Geometry Cross = SqlAssistChrome.NotificationGeometry("M3,3 L13,13 M13,3 L3,13");
     private static readonly Geometry Clock = SqlAssistChrome.NotificationGeometry("M8,1 A7,7 0 1 1 7.99,1 M8,4 L8,8 L11,10");
 
@@ -105,6 +107,7 @@ internal sealed class SurfaceStatusIcon : Decorator
         {
             NotificationVisualStatus.Running => Running,
             NotificationVisualStatus.Completed => Check,
+            NotificationVisualStatus.Degraded => Partial,
             NotificationVisualStatus.Failed => Alert,
             NotificationVisualStatus.Canceled => Cross,
             _ => Clock,
@@ -115,10 +118,13 @@ internal sealed class SurfaceStatusIcon : Decorator
                 _path.SetResourceReference(Shape.StrokeProperty, ThemeResourceSet.SurfaceSpinnerKey);
                 break;
             case NotificationVisualStatus.Completed:
-                _path.WithTheme(Shape.StrokeProperty, ThemeBrush.NotificationSuccess);
+                _path.WithTheme(Shape.StrokeProperty, ThemeBrush.StatusSuccess);
+                break;
+            case NotificationVisualStatus.Degraded:
+                _path.WithTheme(Shape.StrokeProperty, ThemeBrush.StatusWarning);
                 break;
             case NotificationVisualStatus.Failed:
-                _path.WithTheme(Shape.StrokeProperty, ThemeBrush.NotificationFailure);
+                _path.WithTheme(Shape.StrokeProperty, ThemeBrush.StatusFailure);
                 break;
             default:
                 _path.WithTheme(Shape.StrokeProperty, ThemeBrush.DimForeground);

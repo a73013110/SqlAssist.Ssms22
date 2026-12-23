@@ -137,9 +137,12 @@ public sealed class XlsxSheet
                 lines = Math.Max(lines, XlsxCell.LineCount(cell.Value.Text, usable));
             }
 
-            SetHeight(row, lines * lineHeight + padding);
+            SetHeight(row, Math.Min(MaxHeight, lines * lineHeight + padding));
         }
     }
+
+    /// <summary>Excel 收得下的最高一列；描述長到超過時，全文要點進那一格才看得到。</summary>
+    private const double MaxHeight = 409;
 
     /// <summary>Excel 沒設欄寬時的寬。</summary>
     private const double DefaultWidth = 8.43;
