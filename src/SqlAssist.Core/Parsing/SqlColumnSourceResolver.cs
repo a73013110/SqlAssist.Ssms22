@@ -530,7 +530,7 @@ public sealed class SqlColumnSourceResolver
         _commonTableExpressions ??= CollectCommonTableExpressions(_tokens);
 
     private IReadOnlyDictionary<string, SqlSelectIntoTable> SelectIntoTables =>
-        _selectIntoTables ??= CollectSelectIntoTables(Boundaries);
+        _selectIntoTables ??= MentionsTemporaryInto(_tokens) ? CollectSelectIntoTables(Boundaries) : NoSelectIntoTables;
 
     /// <summary>
     /// 把一段查詢投影成一串欄位名稱；讀不出來時回傳空清單。
@@ -1247,12 +1247,24 @@ public sealed class SqlColumnSourceResolver
     {
         var into = SqlTokenNavigator.FindTopLevel(tokens, start, end, static token => token.IsKeyword("INTO"));
 
-        return into >= 0 &&
-            into + 1 < end &&
-            tokens[into + 1].Kind == SqlTokenKind.Identifier &&
-            tokens[into + 1].Value.Length > 1 &&
-            tokens[into + 1].Value[0] == '#'
-                ? into + 1
-                : -1;
+        return into >= 0 && into + 1 < end && IsTemporaryName(tokens[into + 1]) ? into + 1 : -1;
+    }
+
+    private static bool IsTemporaryName(SqlToken token) =>
+        token.Kind == SqlTokenKind.Identifier && token.Value.Length > 1 && token.Value[0] == '#';
+
+    /// <summary>整份文字有沒有任何一個 <c>INTO #tmp</c>；沒有就不必替每一句 <c>SELECT</c> 找語句界線。</summary>
+    /// <remarks>
+    /// 找界線要替整份指令碼判語句開頭，是這份名冊幾乎全部的成本，而多數指令碼一個都沒有。
+    /// <c>INSERT INTO #tmp</c> 也算在內：是不是宣告由 <see cref="CollectSelectIntoTables"/> 分，這裡只篩掉不可能的。
+    /// </remarks>
+    private static bool MentionsTemporaryInto(IReadOnlyList<SqlToken> tokens)
+    {
+        for (var index = 1; index < tokens.Count; index++)
+        {
+            if (IsTemporaryName(tokens[index]) && tokens[index - 1].IsKeyword("INTO")) return true;
+        }
+
+        return false;
     }
 }

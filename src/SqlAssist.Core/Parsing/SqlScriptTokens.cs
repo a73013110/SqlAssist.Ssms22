@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 
 namespace SqlAssist.Core.Parsing;
@@ -43,7 +42,7 @@ internal sealed class SqlScriptTokens
         }
 
         var tail = SqlTokenizer.Tokenize(Text, count == 0 ? 0 : tokens[count - 1].End, end);
-        var before = new Prefix(tokens, count);
+        var before = new SqlTokenPrefix(tokens, count);
 
         if (tail.Count == 0)
         {
@@ -54,32 +53,5 @@ internal sealed class SqlScriptTokens
         joined.AddRange(before);
         joined.AddRange(tail);
         return joined;
-    }
-
-    /// <summary>前 <see cref="Count"/> 個詞元，不複製。</summary>
-    private sealed class Prefix : IReadOnlyList<SqlToken>
-    {
-        private readonly IReadOnlyList<SqlToken> tokens;
-
-        public Prefix(IReadOnlyList<SqlToken> tokens, int count)
-        {
-            this.tokens = tokens;
-            Count = count;
-        }
-
-        public int Count { get; }
-
-        public SqlToken this[int index] =>
-            index < Count ? tokens[index] : throw new ArgumentOutOfRangeException(nameof(index));
-
-        public IEnumerator<SqlToken> GetEnumerator()
-        {
-            for (var index = 0; index < Count; index++)
-            {
-                yield return tokens[index];
-            }
-        }
-
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

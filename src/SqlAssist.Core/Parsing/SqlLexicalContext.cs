@@ -1,8 +1,12 @@
+using System;
 
 namespace SqlAssist.Core.Parsing;
 
 public static class SqlLexicalContext
 {
+    /// <summary>一次從文字來源讀出來掃的字元數。</summary>
+    internal const int ChunkLength = 4096;
+
     /// <summary>指定位置是否位於一般程式碼中（不在字串、註解或引號識別字內）。</summary>
     public static bool IsCode(string sql, int position)
     {
@@ -26,7 +30,7 @@ public static class SqlLexicalContext
     {
         if (sql is null)
         {
-            throw new System.ArgumentNullException(nameof(sql));
+            throw new ArgumentNullException(nameof(sql));
         }
 
         return GetState(new SqlStringText(sql), position);
@@ -37,7 +41,7 @@ public static class SqlLexicalContext
     /// </summary>
     /// <remarks>
     /// 這個判斷必然要從頭掃到 <paramref name="position"/>，但沒有理由為此
-    /// 先複製一份文字；編輯器的快照可以直接餵進來。
+    /// 先複製一份文字；編輯器的快照可以直接餵進來，分段讀進一塊小緩衝區掃。
     /// </remarks>
     public static SqlLexicalState GetState(ISqlTextSource sql, int position)
     {
@@ -58,7 +62,7 @@ public static class SqlLexicalContext
     {
         if (sql is null)
         {
-            throw new System.ArgumentNullException(nameof(sql));
+            throw new ArgumentNullException(nameof(sql));
         }
 
         return GetState(new SqlStringText(sql), position, out stateStart);
@@ -68,105 +72,121 @@ public static class SqlLexicalContext
     {
         if (sql is null)
         {
-            throw new System.ArgumentNullException(nameof(sql));
+            throw new ArgumentNullException(nameof(sql));
         }
 
         if (position < 0 || position > sql.Length)
         {
-            throw new System.ArgumentOutOfRangeException(nameof(position));
+            throw new ArgumentOutOfRangeException(nameof(position));
         }
 
         var state = SqlLexicalState.Code;
         stateStart = -1;
 
-        for (var index = 0; index < position; index++)
+        var buffer = new char[Math.Min(position, ChunkLength)];
+        var offset = 0;
+
+        while (offset < position)
         {
-            var current = sql[index];
-            var next = index + 1 < position ? sql[index + 1] : '\0';
+            var count = Math.Min(buffer.Length, position - offset);
+            sql.CopyTo(offset, buffer, count);
 
-            switch (state)
+            // 兩個字元才認得出來的記號（--、''、]]）可能跨在兩段中間：不是最後一段時，尾端那個字元留給下一段。
+            var last = offset + count == position;
+            var limit = last ? count : count - 1;
+            var index = 0;
+
+            for (; index < limit; index++)
             {
-                case SqlLexicalState.Code:
-                    stateStart = index;
+                var current = buffer[index];
+                var next = index + 1 < count ? buffer[index + 1] : '\0';
 
-                    if (current == '-' && next == '-')
-                    {
-                        state = SqlLexicalState.LineComment;
-                        index++;
-                    }
-                    else if (current == '/' && next == '*')
-                    {
-                        state = SqlLexicalState.BlockComment;
-                        index++;
-                    }
-                    else if (current == '\'')
-                    {
-                        state = SqlLexicalState.String;
-                    }
-                    else if (current == '"')
-                    {
-                        state = SqlLexicalState.QuotedIdentifier;
-                    }
-                    else if (current == '[')
-                    {
-                        state = SqlLexicalState.BracketedIdentifier;
-                    }
+                switch (state)
+                {
+                    case SqlLexicalState.Code:
+                        stateStart = offset + index;
 
-                    break;
+                        if (current == '-' && next == '-')
+                        {
+                            state = SqlLexicalState.LineComment;
+                            index++;
+                        }
+                        else if (current == '/' && next == '*')
+                        {
+                            state = SqlLexicalState.BlockComment;
+                            index++;
+                        }
+                        else if (current == '\'')
+                        {
+                            state = SqlLexicalState.String;
+                        }
+                        else if (current == '"')
+                        {
+                            state = SqlLexicalState.QuotedIdentifier;
+                        }
+                        else if (current == '[')
+                        {
+                            state = SqlLexicalState.BracketedIdentifier;
+                        }
 
-                case SqlLexicalState.LineComment:
-                    if (current == '\r' || current == '\n')
-                    {
-                        state = SqlLexicalState.Code;
-                    }
+                        break;
 
-                    break;
+                    case SqlLexicalState.LineComment:
+                        if (current == '\r' || current == '\n')
+                        {
+                            state = SqlLexicalState.Code;
+                        }
 
-                case SqlLexicalState.BlockComment:
-                    if (current == '*' && next == '/')
-                    {
-                        state = SqlLexicalState.Code;
-                        index++;
-                    }
+                        break;
 
-                    break;
+                    case SqlLexicalState.BlockComment:
+                        if (current == '*' && next == '/')
+                        {
+                            state = SqlLexicalState.Code;
+                            index++;
+                        }
 
-                case SqlLexicalState.String:
-                    if (current == '\'' && next == '\'')
-                    {
-                        index++; // SQL 字串內的兩個單引號代表跳脫字元。
-                    }
-                    else if (current == '\'')
-                    {
-                        state = SqlLexicalState.Code;
-                    }
+                        break;
 
-                    break;
+                    case SqlLexicalState.String:
+                        if (current == '\'' && next == '\'')
+                        {
+                            index++; // SQL 字串內的兩個單引號代表跳脫字元。
+                        }
+                        else if (current == '\'')
+                        {
+                            state = SqlLexicalState.Code;
+                        }
 
-                case SqlLexicalState.QuotedIdentifier:
-                    if (current == '"' && next == '"')
-                    {
-                        index++; // 雙引號識別字內的重複雙引號不會結束識別字。
-                    }
-                    else if (current == '"')
-                    {
-                        state = SqlLexicalState.Code;
-                    }
+                        break;
 
-                    break;
+                    case SqlLexicalState.QuotedIdentifier:
+                        if (current == '"' && next == '"')
+                        {
+                            index++; // 雙引號識別字內的重複雙引號不會結束識別字。
+                        }
+                        else if (current == '"')
+                        {
+                            state = SqlLexicalState.Code;
+                        }
 
-                case SqlLexicalState.BracketedIdentifier:
-                    if (current == ']' && next == ']')
-                    {
-                        index++; // 方括號識別字使用 ]] 表示右方括號。
-                    }
-                    else if (current == ']')
-                    {
-                        state = SqlLexicalState.Code;
-                    }
+                        break;
 
-                    break;
+                    case SqlLexicalState.BracketedIdentifier:
+                        if (current == ']' && next == ']')
+                        {
+                            index++; // 方括號識別字使用 ]] 表示右方括號。
+                        }
+                        else if (current == ']')
+                        {
+                            state = SqlLexicalState.Code;
+                        }
+
+                        break;
+                }
             }
+
+            offset += index;
         }
 
         if (state == SqlLexicalState.Code)

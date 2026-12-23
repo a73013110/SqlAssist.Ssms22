@@ -91,12 +91,12 @@ public static class SqlScriptTableCollector
         }
 
         // 資料表型別的名單只在遇到沒有 READONLY 的宣告時才讀一次：每按一鍵都走這裡，多數指令碼一份都沒有。
-        HashSet<string>? tableTypes = null;
-        bool IsTableType(string typeName) => (tableTypes ??= TableTypeNames(tokens)).Contains(typeName);
+        // 迴圈裡不建委派也不捕捉變數：兩者都是每個詞元配置一份，幾千行的指令碼一鍵就是五 MB。
+        var tableTypes = new Lazy<HashSet<string>>(() => TableTypeNames(tokens));
 
         for (var index = 0; index < tokens.Count; index++)
         {
-            if (ReadTableParameter(tokens, index, IsTableType, out var typeName, out var end) is not { } name)
+            if (ReadTableParameter(tokens, index, tableTypes, out var typeName, out var end) is not { } name)
             {
                 continue;
             }
@@ -105,9 +105,7 @@ public static class SqlScriptTableCollector
 
             if (!result.ContainsKey(name))
             {
-                result.Add(
-                    name,
-                    new SqlScriptTable(name, () => ReadTypeColumns(tokens, typeName), tokens[index].Start, tokens[end].End));
+                result.Add(name, OfTableType(tokens, name, typeName, index, end));
             }
 
             index = end;
@@ -124,10 +122,11 @@ public static class SqlScriptTableCollector
     /// 只看文字分不出型別是資料表還是別名型別；同一份指令碼寫了 <c>CREATE TYPE LoanRows AS TABLE (…)</c> 時分得出來，收。
     /// 少了這一條的症狀是程序裡 <c>FROM </c> 之後列不出自己的參數，<c>INSERT INTO </c> 之後列不出宣告的變數。
     /// </remarks>
+    /// <param name="tableTypes">指令碼自己定義的資料表型別；沒有 <c>READONLY</c> 才讀。</param>
     /// <param name="typeName">型別名稱的最後一段。</param>
     /// <param name="end">宣告的最後一個詞元：<c>READONLY</c> 或型別名稱。</param>
     private static string? ReadTableParameter(
-        IReadOnlyList<SqlToken> tokens, int index, Func<string, bool> isTableType, out string typeName, out int end)
+        IReadOnlyList<SqlToken> tokens, int index, Lazy<HashSet<string>> tableTypes, out string typeName, out int end)
     {
         typeName = string.Empty;
         end = -1;
@@ -156,7 +155,7 @@ public static class SqlScriptTableCollector
         }
         else if (index >= 1 &&
             (tokens[index - 1].IsKeyword("DECLARE") || tokens[index - 1].IsPunctuation(",")) &&
-            isTableType(tokens[last].Value))
+            tableTypes.Value.Contains(tokens[last].Value))
         {
             end = last;
         }
@@ -168,6 +167,10 @@ public static class SqlScriptTableCollector
         typeName = tokens[last].Value;
         return tokens[index].Value;
     }
+
+    /// <summary>宣告成資料表型別的變數；資料行延後到有人問才從型別定義讀。</summary>
+    private static SqlScriptTable OfTableType(IReadOnlyList<SqlToken> tokens, string name, string typeName, int start, int end) =>
+        new(name, () => ReadTypeColumns(tokens, typeName), tokens[start].Start, tokens[end].End);
 
     /// <summary>
     /// 指令碼自己寫的 <c>CREATE TYPE … AS TABLE (…)</c> 裡 <paramref name="typeName"/> 的資料行；沒有這份定義時是空的。
@@ -332,10 +335,11 @@ public static class SqlScriptTableCollector
     private static string? ReadDeclaredName(IReadOnlyList<SqlToken> tokens, int index, out int listStart)
     {
         listStart = -1;
+        var token = tokens[index];
 
         // CREATE TABLE #tmp ( … )。井號開頭是必要條件：一般資料表在中繼資料裡，
         // 拿指令碼裡這一份去蓋掉它等於用「正要建立的樣子」回答「現在長什麼樣」。
-        if (tokens[index].IsKeyword("CREATE") &&
+        if (token.IsKeyword("CREATE") &&
             index + 3 < tokens.Count &&
             tokens[index + 1].IsKeyword("TABLE") &&
             tokens[index + 2].Kind == SqlTokenKind.Identifier &&
@@ -349,17 +353,21 @@ public static class SqlScriptTableCollector
 
         // DECLARE @tmp [AS] TABLE ( … ) 與 RETURNS @tmp TABLE ( … )。認的是
         // 「變數 [AS] TABLE (」這個形狀本身：前面那個字不改變它宣告了什麼。
+        if (token.Kind != SqlTokenKind.Variable)
+        {
+            return null;
+        }
+
         // 資料表型別的參數（@t dbo.MyType READONLY）沒有這個形狀，見 ReadTableParameter。
         // AS 與純量變數的 DECLARE @n AS INT 一樣可有可無，少認它的症狀是那張表的別名一個欄位都沒有。
         var table = index + 1 < tokens.Count && tokens[index + 1].IsKeyword("AS") ? index + 2 : index + 1;
 
-        if (tokens[index].Kind == SqlTokenKind.Variable &&
-            table + 1 < tokens.Count &&
+        if (table + 1 < tokens.Count &&
             tokens[table].IsKeyword("TABLE") &&
             tokens[table + 1].IsPunctuation("("))
         {
             listStart = table + 1;
-            return tokens[index].Value;
+            return token.Value;
         }
 
         return null;

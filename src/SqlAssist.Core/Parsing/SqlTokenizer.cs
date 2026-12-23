@@ -17,7 +17,14 @@ namespace SqlAssist.Core.Parsing;
 /// </remarks>
 public static partial class SqlTokenizer
 {
-    private const int CharactersPerToken = 5;
+    /// <summary>
+    /// 預估容量用的「每個詞元幾個字元」，含空白。
+    /// </summary>
+    /// <remarks>
+    /// 寧可估多：縮排深的指令碼五、六個字元一個詞元，密的不到四個。估多只是尾端空著四分之一，估少會倍增一次，
+    /// 幾千行的指令碼一鍵就多配置兩份大型陣列。
+    /// </remarks>
+    private const int CharactersPerToken = 4;
 
     /// <summary>將整份文字切成詞法單元，略過空白與註解。</summary>
     public static IReadOnlyList<SqlToken> Tokenize(string sql)
@@ -61,7 +68,6 @@ public static partial class SqlTokenizer
             throw new ArgumentOutOfRangeException(nameof(end));
         }
 
-        // 詞元平均五、六個字元（含空白）；一次配足，幾千行的指令碼才不會一路倍增搬家。
         var tokens = new List<SqlToken>((end - start) / CharactersPerToken + 16);
         Append(tokens, sql, start, end, includeComments);
         return tokens;

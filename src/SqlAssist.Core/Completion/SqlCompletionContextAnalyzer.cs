@@ -693,11 +693,12 @@ public static class SqlCompletionContextAnalyzer
             return SqlCatalogEntityPosition.ResolveObject(tokens, caret.Phrase);
         }
 
-        var before = tokens.Take(count).ToArray();
+        var before = new SqlTokenPrefix(tokens, count);
         var phrase = SqlKeywordPositionAnalyzer.Analyze(before, textBeforeToken.Substring(0, tokens[count].Start)).Phrase;
         var slot = SqlCatalogEntityPosition.ResolveObject(before, phrase);
 
-        return listed && slot is not null && !before.Any(token => token.Start == slot.VerbStart && token.IsKeyword("DROP"))
+        // 逗號只有 DROP 的名稱清單接得下去；其他動詞一次一個名稱。
+        return listed && slot is not null && !before[SqlTokenNavigator.CountStartingBefore(before, slot.VerbStart)].IsKeyword("DROP")
             ? null
             : slot;
     }
