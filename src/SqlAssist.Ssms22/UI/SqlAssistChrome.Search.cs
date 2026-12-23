@@ -5,7 +5,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 
 namespace SqlAssist.Ssms22.UI;
 
@@ -119,22 +118,12 @@ internal static partial class SqlAssistChrome
         columns.SetBinding(FrameworkElement.ToolTipProperty, new Binding("Columns"));
         lines.AppendChild(columns);
 
-        var code = new FrameworkElementFactory(typeof(Border)) { Name = "code" };
-        code.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
-        code.SetValue(Border.PaddingProperty, new Thickness(6, 2, 6, 2));
-        code.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 3, 0, 1));
-        code.SetResourceReference(Border.BackgroundProperty, ThemeBrush.RowAlternate);
-
         var snippet = new FrameworkElementFactory(typeof(SqlHighlightText));
-        snippet.SetValue(TextBlock.FontFamilyProperty, CodeFont);
-        snippet.SetValue(TextBlock.LineHeightProperty, 16d);
-        snippet.SetValue(TextBlock.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight);
-        snippet.SetValue(FrameworkElement.MaxHeightProperty, 16d);
-        snippet.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.ListForeground);
         snippet.SetBinding(SqlHighlightText.SourceTextProperty, new Binding("Snippet"));
         snippet.SetBinding(SqlHighlightText.SpansProperty, new Binding("SnippetSpans"));
         snippet.SetBinding(FrameworkElement.ToolTipProperty, new Binding("Snippet"));
-        code.AppendChild(snippet);
+        var code = CreateCodeLine(snippet, bottom: 1);
+        code.Name = "code";
         lines.AppendChild(code);
 
         // 多選模式才出現的勾選欄在整列左邊，跨過所有內容列；平常收起，版面與沒有多選時相同。
@@ -243,10 +232,8 @@ internal static partial class SqlAssistChrome
         segment.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
         segment.SetBinding(Border.PaddingProperty, TemplatedParent(nameof(Control.Padding)));
 
-        var label = new FrameworkElementFactory(typeof(ContentPresenter)) { Name = "label" };
+        var label = CenteredContent("label");
         label.SetResourceReference(TextElement.ForegroundProperty, ThemeBrush.DimForeground);
-        label.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         segment.AppendChild(label);
 
         var template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = segment };
@@ -325,10 +312,7 @@ internal static partial class SqlAssistChrome
         box.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
         box.SetBinding(Border.PaddingProperty, TemplatedParent(nameof(Control.Padding)));
 
-        var label = new FrameworkElementFactory(typeof(ContentPresenter)) { Name = "label" };
-        label.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        box.AppendChild(label);
+        box.AppendChild(CenteredContent());
 
         var template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = box };
 
@@ -342,9 +326,7 @@ internal static partial class SqlAssistChrome
         AddTrigger(template, ButtonBase.IsPressedProperty, Border.BackgroundProperty, ThemeBrush.RowPressed, "toggle");
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "toggle");
 
-        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.45));
-        template.Triggers.Add(disabled);
+        FadeWhenDisabled(template, 0.45);
 
         var style = new Style(typeof(ToggleButton));
         style.Setters.Add(new Setter(Control.TemplateProperty, template));
@@ -357,36 +339,5 @@ internal static partial class SqlAssistChrome
         style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
         style.Setters.Add(ClickCursorSetter());
         return style;
-    }
-
-    /// <summary>狀態回饋的單次縮放長度；狀態回饋這一級的上限是 400 ms。</summary>
-    public static readonly System.TimeSpan SearchStatusPop = System.TimeSpan.FromMilliseconds(240);
-
-    /// <summary>
-    /// 狀態換了一種說法時的一次縮放回饋。
-    /// </summary>
-    /// <remarks>
-    /// 走 <see cref="UIElement.RenderTransform"/>，不改版面尺寸：狀態列在頁尾，改尺寸會把主內容
-    /// 推上推下。「同一狀態不重播」由呼叫端負責——這裡看不出兩次呼叫是不是同一件事。
-    /// </remarks>
-    /// <param name="motion">null 讀全域動畫設定；測試明確指定。</param>
-    public static void PlayStatusPop(FrameworkElement element, bool? motion = null)
-    {
-        if (element.RenderTransform is not ScaleTransform scale)
-        {
-            scale = new ScaleTransform(1, 1);
-            element.RenderTransform = scale;
-            element.RenderTransformOrigin = new Point(0, 0.5);
-        }
-
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        if (!(motion ?? MotionEnabled)) return;
-
-        var pop = new DoubleAnimationUsingKeyFrames { Duration = SearchStatusPop, FillBehavior = FillBehavior.Stop };
-        pop.KeyFrames.Add(new EasingDoubleKeyFrame(0.94, KeyTime.FromPercent(0)));
-        pop.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromPercent(1), new CubicEase { EasingMode = EasingMode.EaseOut }));
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
     }
 }

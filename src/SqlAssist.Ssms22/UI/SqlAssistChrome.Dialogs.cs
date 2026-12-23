@@ -270,9 +270,7 @@ internal static partial class SqlAssistChrome
         isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "tile"));
         template.Triggers.Add(isChecked);
 
-        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.5, "tile"));
-        template.Triggers.Add(disabled);
+        FadeWhenDisabled(template, 0.5, "tile");
         return template;
     }
 }

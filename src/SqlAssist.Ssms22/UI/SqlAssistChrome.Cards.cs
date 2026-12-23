@@ -64,14 +64,8 @@ internal static partial class SqlAssistChrome
         AddTrigger(template, ListBoxItem.IsSelectedProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "card");
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "card");
         if (checkable) AddCheckedCardTrigger(template);
-        var style = new Style(typeof(ListBoxItem));
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
-        style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
-        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-        style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, DefaultMetrics.Body));
+        var style = CreateRowContainerStyle(template);
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, 2, 4)));
-        style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
         return style;
     }
 

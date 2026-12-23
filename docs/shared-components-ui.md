@@ -10,6 +10,7 @@
 | 範圍工具列：上層幾群範圍、下層輸入列 | `Ssms22/UI/SqlScopeToolbar.cs` |
 | 伺服器／資料庫範圍列與套用查詢視窗連線（SQL Search、資料字典） | `Ssms22/Connections/SqlCatalogScopeBar.cs` |
 | 字型、基本控制項、資訊列、分頁（含右側工具 `TabStripTrailing`）、淡入與動作色調 | `Ssms22/UI/SqlAssistChrome.cs` |
+| 樣板零件：置中內容、停用淡出、勾選框／單選鈕、膠囊外框、單行程式碼、清單容器、縮放回饋 `PlayPop` | `Ssms22/UI/SqlAssistChrome.Parts.cs` |
 | 膠囊與分頁標籤（分頁一律由 `SqlAssistChrome.CreateTab` 建） | `Ssms22/UI/SqlPill.cs`、`SqlTabHeader.cs` |
 | 清單列、標頭骨架、右緣操作層、窄版降級與寬度門檻 | `Ssms22/UI/SqlAssistChrome.Rows.cs`、`SqlRowLayout.cs` |
 | 過濾面板、摘要與可換行的工具列篩選 | `Ssms22/UI/SqlFilterFlyout.cs`、`SqlFilterSummary.cs`、`SqlAssistChrome.Filters.cs`、`SqlFilterBar.cs` |

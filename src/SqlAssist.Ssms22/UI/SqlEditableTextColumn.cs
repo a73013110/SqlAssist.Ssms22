@@ -324,9 +324,6 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
 /// </summary>
 internal sealed class SqlChangeMarkColumn : DataGridTextColumn
 {
-    /// <summary>記號彈出的長度；與搜尋狀態、用量徽章同一級。</summary>
-    public static readonly TimeSpan PopDuration = SqlAssistChrome.SearchStatusPop;
-
     public SqlChangeMarkColumn(string path, string toolTip)
     {
         var style = new Style(typeof(TextBlock), SqlAssistChrome.CreateCellTextStyle(TextAlignment.Center));
@@ -351,26 +348,8 @@ internal sealed class SqlChangeMarkColumn : DataGridTextColumn
     }
 
     /// <summary>從 0.4 彈過頭到 1.15 再收回 1；只在記號剛出現時播。</summary>
-    private static void PlayPop(TextBlock mark)
-    {
-        if (mark.RenderTransform is not ScaleTransform scale)
-        {
-            scale = new ScaleTransform(1, 1);
-            mark.RenderTransform = scale;
-            mark.RenderTransformOrigin = new Point(0.5, 0.5);
-        }
-
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        if (!SqlAssistChrome.MotionEnabled) return;
-
-        var pop = new DoubleAnimationUsingKeyFrames { Duration = PopDuration, FillBehavior = FillBehavior.Stop };
-        pop.KeyFrames.Add(new EasingDoubleKeyFrame(0.4, KeyTime.FromPercent(0)));
-        pop.KeyFrames.Add(new EasingDoubleKeyFrame(1.15, KeyTime.FromPercent(0.6), new CubicEase { EasingMode = EasingMode.EaseOut }));
-        pop.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromPercent(1), new CubicEase { EasingMode = EasingMode.EaseInOut }));
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
-    }
+    private static void PlayPop(TextBlock mark) =>
+        SqlAssistChrome.PlayPop(mark, new Point(0.5, 0.5), 0.4, 1.15);
 }
 
 /// <summary>

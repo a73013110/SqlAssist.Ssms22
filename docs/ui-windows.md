@@ -103,7 +103,7 @@ Preview 標頭（開關與摘要）分兩態：
 | 內容表面出現 | `PlayAppear` | 120 ms 淡入 |
 | 浮動預覽長出／縮回／原地換 | `PlayEnter`／`PlayExit`／`PlaySwap` | 見[預覽外觀](preview-surface.md)；縮回不回彈 |
 | 列的揭露 | `CardEnterDuration`／`CardExitDuration` | 180／140 ms |
-| 狀態回饋 | `UsageBadgePop`、`SearchStatusPop`（含已選筆數與動作完成的打勾） | 240 ms |
+| 狀態回饋 | `PopDuration`（用量分級點、搜尋狀態、已選筆數、動作完成的打勾、變更記號） | 240 ms |
 | 動作完成的打勾停留 | `SelectionDoneHold` | 1200 ms，動畫關閉時照樣換圖示 |
 | 列操作的揭露 | `RowActionRevealDuration` | 120 ms 淡入＋6 DIP 滑入 |
 | 選取工具列進出 | 同上（`PlaySelectionBar`） | 可中途反向；勾選欄不另播，見[清單列](ui-rows.md) |

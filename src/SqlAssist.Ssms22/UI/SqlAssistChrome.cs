@@ -562,10 +562,7 @@ internal static partial class SqlAssistChrome
         background.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
         background.SetBinding(Border.PaddingProperty, TemplatedParent(nameof(Control.Padding)));
 
-        var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        background.AppendChild(content);
+        background.AppendChild(CenteredContent());
 
         var template = new ControlTemplate(typeof(Button)) { VisualTree = background };
 
@@ -590,9 +587,7 @@ internal static partial class SqlAssistChrome
         AddTrigger(template, ButtonBase.IsPressedProperty,
             Border.BackgroundProperty, pressed, "bg");
 
-        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.4, "bg"));
-        template.Triggers.Add(disabled);
+        FadeWhenDisabled(template, 0.4, "bg");
 
         return template;
     }
@@ -796,9 +791,7 @@ internal static partial class SqlAssistChrome
             template, UIElement.IsKeyboardFocusWithinProperty,
             Border.BorderBrushProperty, ThemeBrush.AccentBorder, TextFieldPart);
 
-        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.5, TextFieldPart));
-        template.Triggers.Add(disabled);
+        FadeWhenDisabled(template, 0.5, TextFieldPart);
 
         return template;
     }
@@ -937,22 +930,7 @@ internal static partial class SqlAssistChrome
     /// </param>
     public static ControlTemplate CreateCheckBoxTemplate(bool compact = false, bool round = false)
     {
-        var layout = new FrameworkElementFactory(typeof(StackPanel));
-        layout.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        layout.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
-
-        var box = new FrameworkElementFactory(typeof(Border)) { Name = "box" };
-        box.SetValue(FrameworkElement.WidthProperty, 14.0);
-        box.SetValue(FrameworkElement.HeightProperty, 14.0);
-        box.SetValue(Border.CornerRadiusProperty, new CornerRadius(round ? 7 : 4));
-        box.SetResourceReference(Border.BackgroundProperty, ThemeBrush.SegmentTrack);
-        box.SetResourceReference(Border.BorderBrushProperty, ThemeBrush.Hairline);
-        box.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        box.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        box.SetValue(FrameworkElement.MarginProperty, compact ? default : new Thickness(0, 0, 8, 0));
-        box.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-
-        var check = new FrameworkElementFactory(typeof(Path)) { Name = "check" };
+        var check = new FrameworkElementFactory(typeof(Path));
         check.SetValue(Path.DataProperty, Geometry.Parse("M 2,6.5 L 4.8,9.3 L 10,3.2"));
         check.SetResourceReference(Shape.StrokeProperty, ThemeBrush.ListForeground);
         check.SetValue(Shape.StrokeThicknessProperty, 1.6);
@@ -962,88 +940,22 @@ internal static partial class SqlAssistChrome
         check.SetValue(Shape.StretchProperty, Stretch.None);
         check.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
         check.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top);
-        check.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        box.AppendChild(check);
-
-        var label = new FrameworkElementFactory(typeof(ContentPresenter));
-        label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        layout.AppendChild(box);
-        layout.AppendChild(label);
-
-        var template = new ControlTemplate(typeof(CheckBox)) { VisualTree = layout };
-
-        AddTrigger(
-            template, UIElement.IsMouseOverProperty,
-            Border.BorderBrushProperty, ThemeBrush.Border, "box");
-
-        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty,
-            Border.BorderBrushProperty, ThemeBrush.AccentBorder, "box");
-
-        var isChecked = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-        isChecked.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "check"));
-        isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBackground, "box"));
-        isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "box"));
-        template.Triggers.Add(isChecked);
-
-        return template;
+        return CreateChoiceTemplate(typeof(CheckBox), round ? 7 : 4, check, compact);
     }
 
     /// <summary>
     /// 單選鈕：與核取方塊同一個尺寸與色階，只有形狀是圓的。
     /// </summary>
-    /// <remarks>
-    /// 形狀本身就是語意：圓的是「只能選一個」，方的是「可以選好幾個」。兩者外觀共用，
-    /// 呼叫端換的只有這一份樣板；自己在功能目錄畫一顆的症狀是同一個面板裡兩種選項的
-    /// 尺寸與對齊差一兩個 DIP，而那正好是看得出來卻說不出哪裡怪的差距。
-    ///
-    /// 內建的單選鈕與核取方塊同樣跟 Windows 佈景主題走，深色主題裡會露出白底。
-    /// </remarks>
+    /// <remarks>形狀本身就是語意：圓的是「只能選一個」，方的是「可以選好幾個」。</remarks>
     public static ControlTemplate CreateRadioTemplate()
     {
-        var layout = new FrameworkElementFactory(typeof(StackPanel));
-        layout.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        layout.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
-
-        var ring = new FrameworkElementFactory(typeof(Border)) { Name = "ring" };
-        ring.SetValue(FrameworkElement.WidthProperty, 14.0);
-        ring.SetValue(FrameworkElement.HeightProperty, 14.0);
-        ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
-        ring.SetResourceReference(Border.BackgroundProperty, ThemeBrush.SegmentTrack);
-        ring.SetResourceReference(Border.BorderBrushProperty, ThemeBrush.Hairline);
-        ring.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        ring.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        ring.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 8, 0));
-        ring.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-
-        var dot = new FrameworkElementFactory(typeof(Ellipse)) { Name = "dot" };
+        var dot = new FrameworkElementFactory(typeof(Ellipse));
         dot.SetValue(FrameworkElement.WidthProperty, 6.0);
         dot.SetValue(FrameworkElement.HeightProperty, 6.0);
         dot.SetResourceReference(Shape.FillProperty, ThemeBrush.ListForeground);
         dot.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         dot.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        dot.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        ring.AppendChild(dot);
-
-        var label = new FrameworkElementFactory(typeof(ContentPresenter));
-        label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        layout.AppendChild(ring);
-        layout.AppendChild(label);
-
-        var template = new ControlTemplate(typeof(RadioButton)) { VisualTree = layout };
-
-        AddTrigger(template, UIElement.IsMouseOverProperty, Border.BorderBrushProperty, ThemeBrush.Border, "ring");
-        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty,
-            Border.BorderBrushProperty, ThemeBrush.AccentBorder, "ring");
-
-        var isChecked = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-        isChecked.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "dot"));
-        isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBackground, "ring"));
-        isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "ring"));
-        template.Triggers.Add(isChecked);
-
-        return template;
+        return CreateChoiceTemplate(typeof(RadioButton), 7, dot);
     }
 
     /// <summary>清單的一列：與分段控制器同一種圓角，選取靠底色而不是外框。</summary>

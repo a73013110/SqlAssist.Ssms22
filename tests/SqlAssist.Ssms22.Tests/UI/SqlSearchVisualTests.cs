@@ -507,7 +507,7 @@ public sealed class SqlSearchVisualTests
             Assert.IsType<ScaleTransform>(status.RenderTransform);
             Assert.Equal(before.Width, status.ActualWidth);
             Assert.Equal(before.Height, status.ActualHeight);
-            Assert.InRange(SqlAssistChrome.SearchStatusPop, TimeSpan.Zero, TimeSpan.FromMilliseconds(400));
+            Assert.InRange(SqlAssistChrome.PopDuration, TimeSpan.Zero, TimeSpan.FromMilliseconds(400));
 
             // 動畫關閉時把屬性交還基底值，「關掉動畫」不能變成關不掉。
             SqlAssistChrome.PlayStatusPop(status, motion: false);

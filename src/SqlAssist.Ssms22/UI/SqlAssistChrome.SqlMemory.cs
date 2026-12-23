@@ -5,7 +5,6 @@ using System.Windows.Documents;
 using System.Windows.Automation;
 using System.Windows.Data;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.ComponentModel;
 using SqlAssist.Core.Localization;
@@ -140,17 +139,8 @@ internal static partial class SqlAssistChrome
         badge.SetResourceReference(Shape.FillProperty, SqlUsageMeter.Brush(severity));
         var changed = !Equals(badge.Tag, severity);
         badge.Tag = severity; badge.Visibility = Visibility.Visible;
-        var scale = (ScaleTransform)badge.RenderTransform;
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null); scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-        if (!changed || !(motion ?? MotionEnabled)) return;
-        var pop = new DoubleAnimationUsingKeyFrames { Duration = UsageBadgePop, FillBehavior = FillBehavior.Stop };
-        pop.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-        pop.KeyFrames.Add(new EasingDoubleKeyFrame(1.3, KeyTime.FromPercent(0.6), new CubicEase { EasingMode = EasingMode.EaseOut }));
-        pop.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromPercent(1), new CubicEase { EasingMode = EasingMode.EaseInOut }));
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop); scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        PlayPop(badge, new Point(0.5, 0.5), 0, 1.3, changed && (motion ?? MotionEnabled));
     }
-
-    public static readonly System.TimeSpan UsageBadgePop = System.TimeSpan.FromMilliseconds(240);
 
     internal static Ellipse? UsageBadge(TabItem usage) =>
         usage.Header is SqlTabHeader { Glyph: { Children.Count: 2 } glyph } ? glyph.Children[1] as Ellipse : null;
@@ -238,10 +228,7 @@ internal static partial class SqlAssistChrome
         border.SetResourceReference(Border.BackgroundProperty, ThemeBrush.BadgeBackground);
         border.SetResourceReference(Border.BorderBrushProperty, ThemeBrush.Hairline);
         border.SetBinding(TextElement.ForegroundProperty, TemplatedParent(nameof(Control.Foreground)));
-        var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(content);
+        border.AppendChild(CenteredContent());
         var template = new ControlTemplate(typeof(RadioButton)) { VisualTree = border };
         AddTrigger(template, UIElement.IsMouseOverProperty, Border.BackgroundProperty, ThemeBrush.RowHover, "pill");
         AddTrigger(template, UIElement.IsMouseOverProperty, TextElement.ForegroundProperty, ThemeBrush.SelectedForeground, "pill");
@@ -256,8 +243,7 @@ internal static partial class SqlAssistChrome
         }
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "pill");
         AddTrigger(template, ButtonBase.IsPressedProperty, Border.BackgroundProperty, ThemeBrush.RowPressed, "pill");
-        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.45)); template.Triggers.Add(disabled);
+        FadeWhenDisabled(template, 0.45);
         var style = new Style(typeof(RadioButton));
         style.Setters.Add(new Setter(Control.TemplateProperty, template));
         style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
@@ -294,14 +280,7 @@ internal static partial class SqlAssistChrome
         var title = BoundText("Name"); title.Name = "name"; title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         title.SetValue(FrameworkElement.MaxWidthProperty, RowNameMaxWidth);
         title.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0)); identity.AppendChild(title);
-        var code = new FrameworkElementFactory(typeof(Border)); code.SetResourceReference(Border.BackgroundProperty, ThemeBrush.RowAlternate);
-        code.SetValue(Border.CornerRadiusProperty, new CornerRadius(4)); code.SetValue(Border.PaddingProperty, new Thickness(6, 2, 6, 2));
-        code.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 3, 0, 3));
-        var sql = BoundText("Preview"); sql.SetValue(TextBlock.FontFamilyProperty, CodeFont);
-        sql.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.ListForeground);
-        sql.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap); sql.SetValue(TextBlock.LineHeightProperty, 16d);
-        sql.SetValue(TextBlock.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight);
-        sql.SetValue(FrameworkElement.MaxHeightProperty, 16d); code.AppendChild(sql); panel.AppendChild(code);
+        panel.AppendChild(CreateCodeLine(BoundText("Preview")));
         var favorite = new DataTrigger { Binding = new Binding("IsFavorite"), Value = true };
         var history = new DataTrigger { Binding = new Binding("IsFavorite"), Value = false };
         CollapseFavoriteStatus(favorite);

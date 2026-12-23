@@ -83,15 +83,7 @@ internal static partial class SqlAssistChrome
         AddTrigger(template, ListBoxItem.IsSelectedProperty, Control.ForegroundProperty, ThemeBrush.SelectedForeground);
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "surface");
         if (motion ?? MotionEnabled) AddCardMotion(root, template, removable: false);
-
-        var style = new Style(typeof(ListBoxItem));
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
-        style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
-        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-        style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, DefaultMetrics.Body));
-        style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
-        return style;
+        return CreateRowContainerStyle(template);
     }
 
     /// <summary>
@@ -141,13 +133,7 @@ internal static partial class SqlAssistChrome
         var time = BoundText("RelativeTime"); time.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         time.SetBinding(FrameworkElement.ToolTipProperty, new Binding("Timestamp")); heading.AppendChild(time);
 
-        var code = new FrameworkElementFactory(typeof(Border)); code.SetResourceReference(Border.BackgroundProperty, ThemeBrush.RowAlternate);
-        code.SetValue(Border.CornerRadiusProperty, new CornerRadius(4)); code.SetValue(Border.PaddingProperty, new Thickness(6, 2, 6, 2));
-        code.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 3, 0, 3));
-        var sql = BoundText("Preview"); sql.SetValue(TextBlock.FontFamilyProperty, CodeFont);
-        sql.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap); sql.SetValue(FrameworkElement.MaxHeightProperty, 16d);
-        sql.SetValue(TextBlock.LineHeightProperty, 16d); sql.SetValue(TextBlock.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight);
-        code.AppendChild(sql); panel.AppendChild(code);
+        panel.AppendChild(CreateCodeLine(BoundText("Preview")));
 
         var detail = BoundText("Detail"); detail.Name = "detail";
         detail.SetValue(TextBlock.FontSizeProperty, DefaultMetrics.Caption);

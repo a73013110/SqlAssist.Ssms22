@@ -165,15 +165,10 @@ internal static partial class SqlAssistChrome
     private static FrameworkElementFactory CreateBadge(string property, string name, SqlIcon? icon = null,
         string? iconProperty = null, string? categoryProperty = null, string? toolTipProperty = null)
     {
-        var badge = new FrameworkElementFactory(typeof(Border)) { Name = name };
-        badge.SetValue(Border.CornerRadiusProperty, new CornerRadius(PillRadius)); badge.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        badge.SetValue(Border.PaddingProperty, new Thickness(6, 1, 6, 1)); badge.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
-        badge.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        var badge = CreateBadgeFrame(name, 6, toolTipProperty ?? property);
         badge.SetValue(FrameworkElement.MaxWidthProperty, 180d);
-        badge.SetResourceReference(Border.BackgroundProperty, ThemeBrush.BadgeBackground); badge.SetResourceReference(Border.BorderBrushProperty, ThemeBrush.Hairline);
         // 降成 icon-only 之後，那幾個字唯一的去處是 Tooltip 與自動化名稱。
         badge.SetBinding(FrameworkElement.ToolTipProperty, new Binding(toolTipProperty ?? property));
-        badge.SetBinding(AutomationProperties.NameProperty, new Binding(toolTipProperty ?? property));
         var content = new FrameworkElementFactory(typeof(DockPanel));
         var glyph = new FrameworkElementFactory(typeof(SqlIconImage)) { Name = name + "Icon" };
         if (categoryProperty is not null) glyph.SetBinding(SqlIconImage.CategoryIdProperty, new Binding(categoryProperty));
@@ -182,9 +177,9 @@ internal static partial class SqlAssistChrome
         glyph.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
         glyph.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         content.AppendChild(glyph);
-        var text = BoundText(property); text.Name = name + "Text"; text.SetValue(TextBlock.FontSizeProperty, DefaultMetrics.Caption);
-        text.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.ListForeground);
-        content.AppendChild(text); badge.AppendChild(content); return badge;
+        content.AppendChild(CreateBadgeLabel(property, name));
+        badge.AppendChild(content);
+        return badge;
     }
 
     /// <summary>
@@ -197,15 +192,9 @@ internal static partial class SqlAssistChrome
     /// <param name="toolTipProperty">Tooltip 與自動化名稱讀的屬性；null 表示沿用膠囊上的字。</param>
     private static FrameworkElementFactory CreateTextBadge(string property, string name, string? toolTipProperty = null)
     {
-        var badge = new FrameworkElementFactory(typeof(Border)) { Name = name };
-        badge.SetValue(Border.CornerRadiusProperty, new CornerRadius(PillRadius)); badge.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        badge.SetValue(Border.PaddingProperty, new Thickness(5, 1, 5, 1)); badge.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
-        badge.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        badge.SetResourceReference(Border.BackgroundProperty, ThemeBrush.BadgeBackground); badge.SetResourceReference(Border.BorderBrushProperty, ThemeBrush.Hairline);
-        badge.SetBinding(AutomationProperties.NameProperty, new Binding(toolTipProperty ?? property));
-        var text = BoundText(property); text.Name = name + "Text"; text.SetValue(TextBlock.FontSizeProperty, DefaultMetrics.Caption);
+        var badge = CreateBadgeFrame(name, 5, toolTipProperty ?? property);
+        var text = CreateBadgeLabel(property, name);
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(toolTipProperty ?? property));
-        text.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.ListForeground);
         badge.AppendChild(text);
         return badge;
     }
@@ -502,18 +491,14 @@ internal static partial class SqlAssistChrome
         shell.SetBinding(TextElement.ForegroundProperty, TemplatedParent(nameof(Control.Foreground)));
         shell.SetResourceReference(Border.BackgroundProperty, ThemeBrush.ListBackground);
         shell.SetResourceReference(Border.BorderBrushProperty, ThemeBrush.Hairline);
-        var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        shell.AppendChild(content);
+        shell.AppendChild(CenteredContent());
         var template = new ControlTemplate(typeof(Button)) { VisualTree = shell };
         AddTrigger(template, UIElement.IsMouseOverProperty, Border.BackgroundProperty, ThemeBrush.RowHover, "pill");
         AddTrigger(template, UIElement.IsMouseOverProperty, Border.BorderBrushProperty, ThemeBrush.Border, "pill");
         AddTrigger(template, UIElement.IsMouseOverProperty, Control.ForegroundProperty, ThemeBrush.SelectedForeground);
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "pill");
         AddTrigger(template, ButtonBase.IsPressedProperty, Border.BackgroundProperty, ThemeBrush.RowPressed, "pill");
-        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.7, "pill")); template.Triggers.Add(disabled);
+        FadeWhenDisabled(template, 0.7, "pill");
         var style = new Style(typeof(Button));
         style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
         style.Setters.Add(ClickCursorSetter());
