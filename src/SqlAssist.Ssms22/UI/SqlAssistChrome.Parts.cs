@@ -25,6 +25,72 @@ internal static partial class SqlAssistChrome
         return content;
     }
 
+    /// <summary>屬性成立時換上的那一組外觀；後宣告的觸發器蓋過先宣告的。</summary>
+    private static void AddTrigger(ControlTemplate template, DependencyProperty property, params Setter[] setters)
+    {
+        var trigger = new Trigger { Property = property, Value = true };
+        foreach (var setter in setters) trigger.Setters.Add(setter);
+        template.Triggers.Add(trigger);
+    }
+
+    private static void AddTrigger(
+        ControlTemplate template, DependencyProperty property, DependencyProperty target, ThemeBrush brush, string? part = null) =>
+        AddTrigger(template, property, ThemeResourceSet.Setter(target, brush, part));
+
+    /// <summary>列資料的某個屬性等於某個值時換上的那一組外觀。</summary>
+    /// <param name="triggers">控制項樣板與資料樣板的觸發器集合同型別，兩種樣板都從這裡加。</param>
+    private static void AddDataTrigger(TriggerCollection triggers, string path, object value, params Setter[] setters)
+    {
+        var trigger = new DataTrigger { Binding = new Binding(path), Value = value };
+        foreach (var setter in setters) trigger.Setters.Add(setter);
+        triggers.Add(trigger);
+    }
+
+    /// <summary>
+    /// 可選取的一列或一顆膠囊的停駐、選取與鍵盤焦點：底色說停駐與選取，強調框說選取與焦點。
+    /// </summary>
+    /// <remarks>
+    /// 清單列、卡片、版本時間軸與篩選膠囊共用。各寫一份時漏的都是同一種：前景沒有跟著底色換成配對色，
+    /// 平常看不出來，高對比或深色選取底上才讀不到字。
+    ///
+    /// 選取宣告在停駐之後：兩個條件同時成立時，要看到的是選取。前景設在控制項上，
+    /// 外框裡的字由繼承或樣板繫結取得，不必再對外框設一次。
+    /// </remarks>
+    /// <param name="frame">畫底色與框線的部位；框線平常就要佔好 1 DIP。</param>
+    /// <param name="hover">停駐底色由呼叫端另外處理（例如淡入的染色層）時為 false。</param>
+    private static void AddSelectableStates(ControlTemplate template, string frame, DependencyProperty selected, bool hover = true)
+    {
+        if (hover) AddTrigger(template, UIElement.IsMouseOverProperty, Border.BackgroundProperty, ThemeBrush.RowHover, frame);
+        AddTrigger(template, UIElement.IsMouseOverProperty, Control.ForegroundProperty, ThemeBrush.SelectedForeground);
+        AddTrigger(template, selected,
+            ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.RowSelected, frame),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, frame),
+            ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.SelectedForeground));
+        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, frame);
+    }
+
+    /// <summary>淡入淡出加一段位移；清單列的進場退場與操作層的揭露共用。位移走 RenderTransform，不改變版面尺寸。</summary>
+    /// <param name="axis">位移的軸，<c>X</c> 或 <c>Y</c>；部位的 RenderTransform 必須是 <see cref="TranslateTransform"/>。</param>
+    private static BeginStoryboard FadeAndSlide(string part, string axis,
+        (double? From, double To) opacity, (double? From, double To) offset, TimeSpan duration, FillBehavior fill)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        var storyboard = new Storyboard { FillBehavior = fill };
+
+        void Animate((double? From, double To) range, string path)
+        {
+            var animation = new DoubleAnimation { From = range.From, To = range.To, Duration = duration, EasingFunction = ease };
+            Storyboard.SetTargetName(animation, part);
+            Storyboard.SetTargetProperty(animation, new PropertyPath(path));
+            storyboard.Children.Add(animation);
+        }
+
+        Animate(opacity, "(UIElement.Opacity)");
+        Animate(offset, "(UIElement.RenderTransform).(TranslateTransform." + axis + ")");
+        return new BeginStoryboard { Storyboard = storyboard };
+    }
+
     /// <summary>停用時淡下去；放在其他觸發器之後。</summary>
     /// <param name="target">淡出的部位；null 表示整個控制項。</param>
     private static void FadeWhenDisabled(ControlTemplate template, double opacity, string? target = null)
@@ -65,14 +131,14 @@ internal static partial class SqlAssistChrome
     }
 
     /// <summary>自己畫外框與焦點的清單容器：內容撐滿、用介面字型，不要內建的焦點虛線。</summary>
-    private static Style CreateRowContainerStyle(ControlTemplate template)
+    private static Style CreateRowContainerStyle(ControlTemplate template, double fontSize)
     {
         var style = new Style(typeof(ListBoxItem));
         style.Setters.Add(new Setter(Control.TemplateProperty, template));
         style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
         style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
         style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, DefaultMetrics.Body));
+        style.Setters.Add(new Setter(Control.FontSizeProperty, fontSize));
         style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
         return style;
     }
@@ -119,11 +185,10 @@ internal static partial class SqlAssistChrome
         AddTrigger(template, UIElement.IsMouseOverProperty, Border.BorderBrushProperty, ThemeBrush.Border, "box");
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "box");
 
-        var isChecked = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-        isChecked.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "mark"));
-        isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBackground, "box"));
-        isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "box"));
-        template.Triggers.Add(isChecked);
+        AddTrigger(template, ToggleButton.IsCheckedProperty,
+            new Setter(UIElement.VisibilityProperty, Visibility.Visible, "mark"),
+            ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBackground, "box"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "box"));
         return template;
     }
 

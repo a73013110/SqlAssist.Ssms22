@@ -122,12 +122,8 @@ internal static partial class SqlAssistChrome
     }
 
     /// <summary>那一格沒有值時整個收起；清單列與預覽資訊列都不留空的插槽。</summary>
-    private static void CollapseWhenEmpty(DataTemplate template, string property, string name)
-    {
-        var empty = new DataTrigger { Binding = new Binding(property), Value = "" };
-        empty.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, name));
-        template.Triggers.Add(empty);
-    }
+    private static void CollapseWhenEmpty(DataTemplate template, string property, string name) =>
+        AddDataTrigger(template.Triggers, property, "", new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, name));
 
     /// <summary>一格裡顆數不定的膠囊：橫向排開、垂直置中，外距與停駐由呼叫端決定。</summary>
     internal static FrameworkElementFactory CreateBadgeStrip(string itemsProperty, string name, DataTemplate badge)
@@ -213,23 +209,42 @@ internal static partial class SqlAssistChrome
         SqlIcon icon, string label, SqlActionTone tone, bool separated, string? availabilityPath = null)
     {
         if (separated) actions.AppendChild(CreateRowActionDivider(name));
-        var button = new FrameworkElementFactory(typeof(Button)) { Name = name };
-        button.SetValue(FrameworkElement.TagProperty, action); button.SetValue(FrameworkElement.ToolTipProperty, label);
-        button.SetValue(AutomationProperties.NameProperty, label);
-        button.SetValue(Control.TemplateProperty, CreateGhostButtonTemplate(tone)); button.SetValue(Control.PaddingProperty, new Thickness(3));
-        button.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
-        // 動作列不再有實色底，前景必須跟隨卡片的 hover／selected 配對色（尤其高對比）。
-        button.SetBinding(Control.ForegroundProperty, OwnerForeground());
-        button.SetValue(FrameworkElement.WidthProperty, 24d); button.SetValue(FrameworkElement.HeightProperty, 22d);
+        var button = CreateRowActionButton(name, icon, label, tone);
+        button.SetValue(FrameworkElement.TagProperty, action);
         if (availabilityPath is { Length: > 0 })
         {
             button.SetBinding(UIElement.IsEnabledProperty, new Binding(availabilityPath));
         }
 
-        var glyph = new FrameworkElementFactory(typeof(SqlIconImage)); glyph.SetValue(SqlIconImage.IconProperty, icon);
-        button.AppendChild(glyph);
         actions.AppendChild(button);
         return button;
+    }
+
+    /// <summary>列上那一排圖示鈕的一顆；操作與窄版的 overflow 同一個尺寸與前景規則。</summary>
+    private static FrameworkElementFactory CreateRowActionButton(string name, SqlIcon icon, string label, SqlActionTone tone)
+    {
+        var button = new FrameworkElementFactory(typeof(Button)) { Name = name };
+        button.SetValue(FrameworkElement.ToolTipProperty, label);
+        button.SetValue(AutomationProperties.NameProperty, label);
+        button.SetValue(Control.TemplateProperty, CreateGhostButtonTemplate(tone));
+        button.SetValue(Control.PaddingProperty, new Thickness(3));
+        button.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
+        // 動作列不再有實色底，前景必須跟隨卡片的 hover／selected 配對色（尤其高對比）。
+        button.SetBinding(Control.ForegroundProperty, OwnerForeground());
+        button.SetValue(FrameworkElement.WidthProperty, 24d);
+        button.SetValue(FrameworkElement.HeightProperty, 22d);
+
+        var glyph = new FrameworkElementFactory(typeof(SqlIconImage));
+        glyph.SetValue(SqlIconImage.IconProperty, icon);
+        button.AppendChild(glyph);
+        return button;
+    }
+
+    /// <summary>名稱隨列內容變的操作（例如收藏／取消收藏）；Tooltip 與自動化名稱讀同一個屬性。</summary>
+    private static void BindRowActionLabel(FrameworkElementFactory button, string property)
+    {
+        button.SetBinding(FrameworkElement.ToolTipProperty, new Binding(property));
+        button.SetBinding(AutomationProperties.NameProperty, new Binding(property));
     }
 
     /// <summary>操作那一排裡分隔線的高度；比按鈕（22）矮一截，讀起來是界線不是邊框。</summary>
@@ -353,32 +368,12 @@ internal static partial class SqlAssistChrome
     internal static void RevealRowActions(DataTemplate template, string name = "actions", bool? motion = null)
     {
         var animate = motion ?? MotionEnabled;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        ease.Freeze();
-
         foreach (var property in new[] { nameof(UIElement.IsMouseOver), nameof(UIElement.IsKeyboardFocusWithin) })
         {
             var reveal = RowStateTrigger(property);
             reveal.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, name));
             if (animate)
-            {
-                var storyboard = new Storyboard { FillBehavior = FillBehavior.Stop };
-                var fade = new DoubleAnimation
-                {
-                    From = 0, To = 1, Duration = RowActionRevealDuration, EasingFunction = ease
-                };
-                Storyboard.SetTargetName(fade, name);
-                Storyboard.SetTargetProperty(fade, new PropertyPath(UIElement.OpacityProperty));
-                var slide = new DoubleAnimation
-                {
-                    From = 6, To = 0, Duration = RowActionRevealDuration, EasingFunction = ease
-                };
-                Storyboard.SetTargetName(slide, name);
-                Storyboard.SetTargetProperty(slide, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.X)"));
-                storyboard.Children.Add(fade);
-                storyboard.Children.Add(slide);
-                reveal.EnterActions.Add(new BeginStoryboard { Storyboard = storyboard });
-            }
+                reveal.EnterActions.Add(FadeAndSlide(name, "X", (0, 1), (6, 0), RowActionRevealDuration, FillBehavior.Stop));
 
             template.Triggers.Add(reveal);
         }
@@ -413,19 +408,10 @@ internal static partial class SqlAssistChrome
     /// </remarks>
     internal static FrameworkElementFactory CreateRowOverflowButton(string name = "overflow")
     {
-        var button = new FrameworkElementFactory(typeof(Button)) { Name = name };
-        button.SetValue(FrameworkElement.ToolTipProperty, OverflowLabel);
-        button.SetValue(AutomationProperties.NameProperty, OverflowLabel);
-        button.SetValue(Control.TemplateProperty, CreateGhostButtonTemplate());
-        button.SetValue(Control.PaddingProperty, new Thickness(3));
-        button.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
-        button.SetBinding(Control.ForegroundProperty, OwnerForeground());
-        button.SetValue(FrameworkElement.WidthProperty, 24d); button.SetValue(FrameworkElement.HeightProperty, 22d);
+        var button = CreateRowActionButton(name, SqlIcon.Overflow, OverflowLabel, SqlActionTone.Neutral);
         button.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 0, 0));
         // 一般版放得下整組操作；只有窄版的 trigger 才把它顯示出來。
         button.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        var glyph = new FrameworkElementFactory(typeof(SqlIconImage)); glyph.SetValue(SqlIconImage.IconProperty, SqlIcon.Overflow);
-        button.AppendChild(glyph);
         button.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OpenRowMenu));
         return button;
     }
@@ -493,9 +479,10 @@ internal static partial class SqlAssistChrome
         shell.SetResourceReference(Border.BorderBrushProperty, ThemeBrush.Hairline);
         shell.AppendChild(CenteredContent());
         var template = new ControlTemplate(typeof(Button)) { VisualTree = shell };
-        AddTrigger(template, UIElement.IsMouseOverProperty, Border.BackgroundProperty, ThemeBrush.RowHover, "pill");
-        AddTrigger(template, UIElement.IsMouseOverProperty, Border.BorderBrushProperty, ThemeBrush.Border, "pill");
-        AddTrigger(template, UIElement.IsMouseOverProperty, Control.ForegroundProperty, ThemeBrush.SelectedForeground);
+        AddTrigger(template, UIElement.IsMouseOverProperty,
+            ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.RowHover, "pill"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.Border, "pill"),
+            ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.SelectedForeground));
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "pill");
         AddTrigger(template, ButtonBase.IsPressedProperty, Border.BackgroundProperty, ThemeBrush.RowPressed, "pill");
         FadeWhenDisabled(template, 0.7, "pill");

@@ -68,22 +68,14 @@ internal static partial class SqlAssistChrome
         root.AppendChild(surface);
 
         var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = root };
-        DataTriggerSetter(template, "IsCurrent", Border.BackgroundProperty, ThemeBrush.AccentBorder, "dot");
-        DataTriggerSetter(template, "IsCurrent", Border.BorderBrushProperty, ThemeBrush.AccentBorder, "dot");
+        AddDataTrigger(template.Triggers, "IsCurrent", true,
+            ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBorder, "dot"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "dot"));
         foreach (var (flag, segment) in new[] { ("IsFirst", "railTop"), ("IsLast", "railBottom") })
-        {
-            var hide = new DataTrigger { Binding = new Binding(flag), Value = true };
-            hide.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Hidden, segment));
-            template.Triggers.Add(hide);
-        }
-        AddTrigger(template, UIElement.IsMouseOverProperty, Border.BackgroundProperty, ThemeBrush.RowHover, "surface");
-        AddTrigger(template, UIElement.IsMouseOverProperty, Control.ForegroundProperty, ThemeBrush.SelectedForeground);
-        AddTrigger(template, ListBoxItem.IsSelectedProperty, Border.BackgroundProperty, ThemeBrush.RowSelected, "surface");
-        AddTrigger(template, ListBoxItem.IsSelectedProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "surface");
-        AddTrigger(template, ListBoxItem.IsSelectedProperty, Control.ForegroundProperty, ThemeBrush.SelectedForeground);
-        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "surface");
+            AddDataTrigger(template.Triggers, flag, true, new Setter(UIElement.VisibilityProperty, Visibility.Hidden, segment));
+        AddSelectableStates(template, "surface", ListBoxItem.IsSelectedProperty);
         if (motion ?? MotionEnabled) AddCardMotion(root, template, removable: false);
-        return CreateRowContainerStyle(template);
+        return CreateRowContainerStyle(template, DefaultMetrics.Body);
     }
 
     /// <summary>
@@ -117,17 +109,12 @@ internal static partial class SqlAssistChrome
                 command.Tone, command.IsSeparated);
             if (command.LabelProperty is { } labelProperty)
             {
-                button.SetBinding(FrameworkElement.ToolTipProperty, new Binding(labelProperty));
-                button.SetBinding(AutomationProperties.NameProperty, new Binding(labelProperty));
+                BindRowActionLabel(button, labelProperty);
                 button.SetValue(ToolTipService.ShowOnDisabledProperty, true);
             }
             if (command.Action == SqlFavoriteRevisionAction.Revert) button.SetBinding(UIElement.IsEnabledProperty, new Binding("CanRevert"));
             if (command.HiddenOnCurrent)
-            {
-                var hide = new DataTrigger { Binding = new Binding("IsCurrent"), Value = true };
-                hide.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
-                template.Triggers.Add(hide);
-            }
+                AddDataTrigger(template.Triggers, "IsCurrent", true, new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
         }
 
         var time = BoundText("RelativeTime"); time.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
@@ -140,9 +127,7 @@ internal static partial class SqlAssistChrome
         detail.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.DimForeground);
         panel.AppendChild(detail);
 
-        var isCurrent = new DataTrigger { Binding = new Binding("IsCurrent"), Value = true };
-        isCurrent.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "current"));
-        template.Triggers.Add(isCurrent);
+        AddDataTrigger(template.Triggers, "IsCurrent", true, new Setter(UIElement.VisibilityProperty, Visibility.Visible, "current"));
         foreach (var property in new[] { "IsMouseOver", "IsKeyboardFocusWithin", "IsSelected" })
         {
             var reveal = RowStateTrigger(property);
@@ -204,13 +189,6 @@ internal static partial class SqlAssistChrome
             template.Triggers.Add(trigger);
         }
         return template;
-    }
-
-    private static void DataTriggerSetter(ControlTemplate template, string path, DependencyProperty property, ThemeBrush brush, string target)
-    {
-        var trigger = new DataTrigger { Binding = new Binding(path), Value = true };
-        trigger.Setters.Add(ThemeResourceSet.Setter(property, brush, target));
-        template.Triggers.Add(trigger);
     }
 
     /// <summary>無外觀的列容器：差異行只是閱讀內容，不參與選取，也不畫選取底色。</summary>

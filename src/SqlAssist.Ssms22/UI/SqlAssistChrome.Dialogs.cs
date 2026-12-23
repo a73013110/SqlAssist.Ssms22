@@ -274,10 +274,9 @@ internal static partial class SqlAssistChrome
         AddTrigger(template, UIElement.IsKeyboardFocusedProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "tile");
 
         // 選取寫在停駐與焦點之後：同時成立時，後宣告的那一個才是畫出來的那一種。
-        var isChecked = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-        isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBackground, "tile"));
-        isChecked.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "tile"));
-        template.Triggers.Add(isChecked);
+        AddTrigger(template, ToggleButton.IsCheckedProperty,
+            ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBackground, "tile"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "tile"));
 
         FadeWhenDisabled(template, 0.5, "tile");
         return template;

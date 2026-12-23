@@ -3,7 +3,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
-using System.Windows.Documents;
 
 namespace SqlAssist.Ssms22.UI;
 
@@ -226,22 +225,17 @@ internal static partial class SqlAssistChrome
     {
         var segment = CreateStateFrame("segment");
 
-        var label = CenteredContent("label");
-        label.SetResourceReference(TextElement.ForegroundProperty, ThemeBrush.DimForeground);
-        segment.AppendChild(label);
+        segment.AppendChild(CenteredContent());
 
         var template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = segment };
 
-        AddTrigger(template, UIElement.IsMouseOverProperty, TextElement.ForegroundProperty, ThemeBrush.ListForeground, "label");
         AddTrigger(template, UIElement.IsMouseOverProperty, Control.ForegroundProperty, ThemeBrush.ListForeground);
 
         // 選取寫在滑鼠之後：兩個條件同時成立時，後宣告的那一個才是使用者要看的。
-        var selected = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-        selected.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.ListBackground, "segment"));
-        selected.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.Hairline, "segment"));
-        selected.Setters.Add(ThemeResourceSet.Setter(TextElement.ForegroundProperty, ThemeBrush.ListForeground, "label"));
-        selected.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
-        template.Triggers.Add(selected);
+        AddTrigger(template, ToggleButton.IsCheckedProperty,
+            ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.ListBackground, "segment"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.Hairline, "segment"),
+            ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
 
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "segment");
 
@@ -300,10 +294,9 @@ internal static partial class SqlAssistChrome
 
         AddTrigger(template, UIElement.IsMouseOverProperty, Border.BackgroundProperty, ThemeBrush.RowHover, "toggle");
 
-        var on = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-        on.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBackground, "toggle"));
-        on.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "toggle"));
-        template.Triggers.Add(on);
+        AddTrigger(template, ToggleButton.IsCheckedProperty,
+            ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.AccentBackground, "toggle"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "toggle"));
 
         AddTrigger(template, ButtonBase.IsPressedProperty, Border.BackgroundProperty, ThemeBrush.RowPressed, "toggle");
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "toggle");

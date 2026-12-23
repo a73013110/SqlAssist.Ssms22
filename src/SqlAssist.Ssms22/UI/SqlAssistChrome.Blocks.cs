@@ -52,12 +52,8 @@ internal static partial class SqlAssistChrome
         border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
         var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
         foreach (var property in new[] { UIElement.IsMouseOverProperty, ButtonBase.IsPressedProperty })
-        {
-            var trigger = new Trigger { Property = property, Value = true };
             // 保留不透明淡底，透過手形與經對比校正的連結色提示導覽。
-            trigger.Setters.Add(ThemeResourceSet.Setter(TextElement.ForegroundProperty, ThemeBrush.BlockHintHoverForeground, "bg"));
-            template.Triggers.Add(trigger);
-        }
+            AddTrigger(template, property, TextElement.ForegroundProperty, ThemeBrush.BlockHintHoverForeground, "bg");
         surface.Template = template;
         return surface;
     }

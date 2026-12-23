@@ -113,11 +113,7 @@ internal static partial class SqlAssistChrome
         label.SetBinding(TextBlock.PaddingProperty, TemplatedParent(nameof(Control.Padding)));
         var template = new ControlTemplate(typeof(Button)) { VisualTree = label };
         foreach (var property in new[] { UIElement.IsMouseOverProperty, ButtonBase.IsPressedProperty })
-        {
-            var trigger = new Trigger { Property = property, Value = true };
-            trigger.Setters.Add(new Setter(TextBlock.TextDecorationsProperty, TextDecorations.Underline, "text"));
-            template.Triggers.Add(trigger);
-        }
+            AddTrigger(template, property, new Setter(TextBlock.TextDecorationsProperty, TextDecorations.Underline, "text"));
 
         var style = new Style(typeof(Button));
         style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.LinkForeground));

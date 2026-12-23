@@ -557,22 +557,13 @@ internal static partial class SqlAssistChrome
 
         var template = new ControlTemplate(typeof(Button)) { VisualTree = background };
 
-        AddTrigger(
-            template, UIElement.IsMouseOverProperty,
-            Border.BackgroundProperty, hover, "bg");
-
         AddTrigger(template, UIElement.IsMouseOverProperty,
-            TextElement.ForegroundProperty, paired, "bg");
-        AddTrigger(template, UIElement.IsMouseOverProperty,
-            Control.ForegroundProperty, paired);
+            ThemeResourceSet.Setter(Border.BackgroundProperty, hover, "bg"),
+            ThemeResourceSet.Setter(Control.ForegroundProperty, paired));
         AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty,
-            Border.BackgroundProperty, hover, "bg");
-        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty,
-            TextElement.ForegroundProperty, paired, "bg");
-        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty,
-            Control.ForegroundProperty, paired);
-        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty,
-            Border.BorderBrushProperty, ThemeBrush.Border, "bg");
+            ThemeResourceSet.Setter(Border.BackgroundProperty, hover, "bg"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.Border, "bg"),
+            ThemeResourceSet.Setter(Control.ForegroundProperty, paired));
 
         // 按下的回饋優先於焦點，否則滑鼠按下取得焦點後會把 pressed 底色蓋回去。
         AddTrigger(template, ButtonBase.IsPressedProperty,
@@ -947,37 +938,19 @@ internal static partial class SqlAssistChrome
         return CreateChoiceTemplate(typeof(RadioButton), 7, dot);
     }
 
-    /// <summary>清單的一列：與分段控制器同一種圓角，選取靠底色而不是外框。</summary>
+    /// <summary>純文字清單的一列：與分段控制器同一種圓角，停駐、選取與焦點和卡片同一套。</summary>
     public static Style CreateListItemStyle(Metrics metrics)
     {
-        var row = new FrameworkElementFactory(typeof(Border)) { Name = "row" };
-        row.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        row.SetValue(Border.CornerRadiusProperty, new CornerRadius(InnerRadius));
-        row.SetValue(Border.PaddingProperty, new Thickness(10, 4, 10, 5));
+        var row = CreateStateFrame("row");
         row.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 1, 0, 1));
         row.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
 
         var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = row };
 
-        AddTrigger(
-            template, UIElement.IsMouseOverProperty,
-            Border.BackgroundProperty, ThemeBrush.RowHover, "row");
-        AddTrigger(template, UIElement.IsMouseOverProperty,
-            TextElement.ForegroundProperty, ThemeBrush.SelectedForeground, "row");
+        AddSelectableStates(template, "row", ListBoxItem.IsSelectedProperty);
 
-        // 選取寫在滑鼠之後：兩個條件同時成立時，後宣告的那一個才是使用者要看的。
-        var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
-        selected.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.RowSelected, "row"));
-        selected.Setters.Add(ThemeResourceSet.Setter(TextElement.ForegroundProperty, ThemeBrush.SelectedForeground, "row"));
-        template.Triggers.Add(selected);
-
-        var style = new Style(typeof(ListBoxItem));
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
-        style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
-        style.Setters.Add(new Setter(Control.FontSizeProperty, metrics.Body));
-        style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
-        style.Setters.Add(new Setter(
-            Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        var style = CreateRowContainerStyle(template, metrics.Body);
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(9, 3, 9, 4)));
         return style;
     }
 
@@ -1065,6 +1038,8 @@ internal static partial class SqlAssistChrome
         var style = new Style(typeof(TabItem));
         style.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.DimForeground));
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 3, 12, 4)));
+        // 焦點由樣板畫強調框；留著內建的，方向鍵走過分頁時會再疊一圈虛線。
+        style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
         var tab = new TabItem { Header = header, Content = content, Template = CreateTabItemTemplate(), Style = style };
         tab.SetBinding(AutomationProperties.NameProperty,
             new Binding { Source = header, Path = new PropertyPath(AutomationProperties.NameProperty) });
@@ -1078,7 +1053,6 @@ internal static partial class SqlAssistChrome
     private static ControlTemplate CreateTabItemTemplate()
     {
         var segment = CreateStateFrame("segment");
-        segment.SetValue(Border.PaddingProperty, new Thickness(12, 3, 12, 4));
 
         var label = new FrameworkElementFactory(typeof(ContentPresenter));
         label.SetBinding(ContentPresenter.ContentProperty, TemplatedParent(nameof(TabItem.Header)));
@@ -1091,11 +1065,13 @@ internal static partial class SqlAssistChrome
         AddTrigger(template, UIElement.IsMouseOverProperty,
             Control.ForegroundProperty, ThemeBrush.ListForeground);
 
-        var selected = new Trigger { Property = TabItem.IsSelectedProperty, Value = true };
-        selected.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.ListBackground, "segment"));
-        selected.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.Hairline, "segment"));
-        selected.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
-        template.Triggers.Add(selected);
+        AddTrigger(template, TabItem.IsSelectedProperty,
+            ThemeResourceSet.Setter(Border.BackgroundProperty, ThemeBrush.ListBackground, "segment"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.Hairline, "segment"),
+            ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.ListForeground));
+
+        // 只看分頁自己的焦點，不看 Within：焦點在分頁內容裡時，亮的應該是內容裡的那一個。
+        AddTrigger(template, UIElement.IsKeyboardFocusedProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "segment");
 
         return template;
     }
@@ -1175,17 +1151,5 @@ internal static partial class SqlAssistChrome
     private static Binding TemplatedParent(string path)
     {
         return new Binding(path) { RelativeSource = RelativeSource.TemplatedParent };
-    }
-
-    private static void AddTrigger(
-        ControlTemplate template,
-        DependencyProperty property,
-        DependencyProperty target,
-        ThemeBrush targetValue,
-        string? targetName = null)
-    {
-        var trigger = new Trigger { Property = property, Value = true };
-        trigger.Setters.Add(ThemeResourceSet.Setter(target, targetValue, targetName));
-        template.Triggers.Add(trigger);
     }
 }

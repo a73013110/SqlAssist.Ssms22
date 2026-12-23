@@ -54,17 +54,11 @@ internal static partial class SqlAssistChrome
                 trigger.Actions.Add(new BeginStoryboard { Storyboard = storyboard }); template.Triggers.Add(trigger);
             }
         }
-        else AddTrigger(template, UIElement.IsMouseOverProperty, Border.BackgroundProperty, ThemeBrush.RowHover, "card");
+
         if (animate) AddCardMotion(border, template, removable);
-        AddTrigger(template, UIElement.IsMouseOverProperty, TextElement.ForegroundProperty, ThemeBrush.SelectedForeground, "card");
-        AddTrigger(template, UIElement.IsMouseOverProperty, Control.ForegroundProperty, ThemeBrush.SelectedForeground);
-        AddTrigger(template, ListBoxItem.IsSelectedProperty, Border.BackgroundProperty, ThemeBrush.RowSelected, "card");
-        AddTrigger(template, ListBoxItem.IsSelectedProperty, TextElement.ForegroundProperty, ThemeBrush.SelectedForeground, "card");
-        AddTrigger(template, ListBoxItem.IsSelectedProperty, Control.ForegroundProperty, ThemeBrush.SelectedForeground);
-        AddTrigger(template, ListBoxItem.IsSelectedProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "card");
-        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "card");
+        AddSelectableStates(template, "card", ListBoxItem.IsSelectedProperty, hover: !animate);
         if (checkable) AddCheckedCardTrigger(template);
-        var style = CreateRowContainerStyle(template);
+        var style = CreateRowContainerStyle(template, DefaultMetrics.Body);
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, 2, 4)));
         return style;
     }
@@ -83,29 +77,15 @@ internal static partial class SqlAssistChrome
     internal static void AddCardMotion(FrameworkElementFactory card, ControlTemplate template, bool removable = true)
     {
         card.SetValue(UIElement.RenderTransformProperty, new TranslateTransform());
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        ease.Freeze();
-        Storyboard Motion(double? fromOpacity, double toOpacity, double? fromY, double toY, System.TimeSpan duration, FillBehavior fill)
-        {
-            var storyboard = new Storyboard { FillBehavior = fill };
-            var fade = new DoubleAnimation { From = fromOpacity, To = toOpacity, Duration = duration, EasingFunction = ease };
-            Storyboard.SetTargetName(fade, "card"); Storyboard.SetTargetProperty(fade, new PropertyPath(UIElement.OpacityProperty));
-            var slide = new DoubleAnimation { From = fromY, To = toY, Duration = duration, EasingFunction = ease };
-            Storyboard.SetTargetName(slide, "card");
-            Storyboard.SetTargetProperty(slide, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.Y)"));
-            storyboard.Children.Add(fade); storyboard.Children.Add(slide);
-            return storyboard;
-        }
-
         // 進場結束就回到基底值（不透明、無位移），之後的 hover／selected 不受保留值影響。
         var enter = new DataTrigger { Binding = new Binding("IsNew"), Value = true };
-        enter.EnterActions.Add(new BeginStoryboard { Storyboard = Motion(0, 1, 6, 0, CardEnterDuration, FillBehavior.Stop) });
+        enter.EnterActions.Add(FadeAndSlide("card", "Y", (0, 1), (6, 0), CardEnterDuration, FillBehavior.Stop));
         template.Triggers.Add(enter);
         if (!removable) return;
         // 退場保持結束值直到列被移除；可中途反向：刪除失敗或容器被回收給別的列時，從當下值回到基底。
         var exit = new DataTrigger { Binding = new Binding("IsRemoving"), Value = true };
-        exit.EnterActions.Add(new BeginStoryboard { Storyboard = Motion(null, 0, null, -4, CardExitDuration, FillBehavior.HoldEnd) });
-        exit.ExitActions.Add(new BeginStoryboard { Storyboard = Motion(null, 1, null, 0, CardExitDuration, FillBehavior.Stop) });
+        exit.EnterActions.Add(FadeAndSlide("card", "Y", (null, 0), (null, -4), CardExitDuration, FillBehavior.HoldEnd));
+        exit.ExitActions.Add(FadeAndSlide("card", "Y", (null, 1), (null, 0), CardExitDuration, FillBehavior.Stop));
         template.Triggers.Add(exit);
     }
 }

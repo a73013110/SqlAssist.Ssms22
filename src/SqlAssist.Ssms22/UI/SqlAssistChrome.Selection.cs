@@ -91,12 +91,9 @@ internal static partial class SqlAssistChrome
     /// 焦點列（預覽中的那一筆）用的是選取底色；勾選只換外框，兩件事同時成立時仍分得出哪一筆在預覽。
     /// 外框本來就預留 1 DIP，只換 brush，不動 padding。
     /// </remarks>
-    private static void AddCheckedCardTrigger(ControlTemplate template)
-    {
-        var trigger = new DataTrigger { Binding = new Binding(nameof(ISqlCheckableRow.IsChecked)), Value = true };
-        trigger.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "card"));
-        template.Triggers.Add(trigger);
-    }
+    private static void AddCheckedCardTrigger(ControlTemplate template) =>
+        AddDataTrigger(template.Triggers, nameof(ISqlCheckableRow.IsChecked), true,
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder, "card"));
 
     /// <summary>
     /// 選取工具列的外殼：與搜尋框同一個圓角與外框，外框用強調色說「現在是多選」。

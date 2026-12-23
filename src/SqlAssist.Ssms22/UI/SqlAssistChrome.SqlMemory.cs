@@ -249,18 +249,7 @@ internal static partial class SqlAssistChrome
         border.SetBinding(TextElement.ForegroundProperty, TemplatedParent(nameof(Control.Foreground)));
         border.AppendChild(CenteredContent());
         var template = new ControlTemplate(typeof(RadioButton)) { VisualTree = border };
-        AddTrigger(template, UIElement.IsMouseOverProperty, Border.BackgroundProperty, ThemeBrush.RowHover, "pill");
-        AddTrigger(template, UIElement.IsMouseOverProperty, TextElement.ForegroundProperty, ThemeBrush.SelectedForeground, "pill");
-        AddTrigger(template, ToggleButton.IsCheckedProperty, Border.BackgroundProperty, ThemeBrush.RowSelected, "pill");
-        AddTrigger(template, ToggleButton.IsCheckedProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "pill");
-        AddTrigger(template, ToggleButton.IsCheckedProperty, TextElement.ForegroundProperty, ThemeBrush.SelectedForeground, "pill");
-        foreach (var property in new[] { ToggleButton.IsCheckedProperty, UIElement.IsMouseOverProperty })
-        {
-            var foreground = new Trigger { Property = property, Value = true };
-            foreground.Setters.Add(ThemeResourceSet.Setter(Control.ForegroundProperty, ThemeBrush.SelectedForeground));
-            template.Triggers.Add(foreground);
-        }
-        AddTrigger(template, UIElement.IsKeyboardFocusWithinProperty, Border.BorderBrushProperty, ThemeBrush.AccentBorder, "pill");
+        AddSelectableStates(template, "pill", ToggleButton.IsCheckedProperty);
         AddTrigger(template, ButtonBase.IsPressedProperty, Border.BackgroundProperty, ThemeBrush.RowPressed, "pill");
         FadeWhenDisabled(template, 0.45);
         var style = CreateClickableStyle(typeof(RadioButton), template, DefaultMetrics.Caption, minHeight: 24);
@@ -303,11 +292,7 @@ internal static partial class SqlAssistChrome
         {
             var button = AppendRowActionButton(row.Actions, "action" + command.Action, command.Action, command.Icon, command.Label,
                 command.Tone, command.IsSeparated);
-            if (command.LabelProperty is { } labelProperty)
-            {
-                button.SetBinding(FrameworkElement.ToolTipProperty, new Binding(labelProperty));
-                button.SetBinding(AutomationProperties.NameProperty, new Binding(labelProperty));
-            }
+            if (command.LabelProperty is { } labelProperty) BindRowActionLabel(button, labelProperty);
             // 不適用的操作直接收起，不留停用的灰色按鈕；判斷來源與快捷選單、Preview 相同。
             if (command.Kind == SqlMemoryRowKind.History) favorite.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
             else if (command.Kind == SqlMemoryRowKind.Favorite) history.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, button.Name));
@@ -337,13 +322,10 @@ internal static partial class SqlAssistChrome
     }
 
     /// <summary>執行過的那一筆狀態膠囊用強調色；清單列與預覽資訊列同一條規則。</summary>
-    private static void AccentExecutedStatus(DataTemplate template)
-    {
-        var executed = new DataTrigger { Binding = new Binding("IsExecuted"), Value = true };
-        executed.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, MemoryStatusBackground(true), "state"));
-        executed.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, MemoryStatusBorder(true), "state"));
-        template.Triggers.Add(executed);
-    }
+    private static void AccentExecutedStatus(DataTemplate template) =>
+        AddDataTrigger(template.Triggers, "IsExecuted", true,
+            ThemeResourceSet.Setter(Border.BackgroundProperty, MemoryStatusBackground(true), "state"),
+            ThemeResourceSet.Setter(Border.BorderBrushProperty, MemoryStatusBorder(true), "state"));
 
     /// <summary>
     /// 沒有標註的收藏不畫空膠囊，只執行過一次的也不留「×1」；History 沒有連線時列上仍有
