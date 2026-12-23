@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Data.SqlTypes;
 using System.Threading;
 using SqlAssist.Metadata.Querying;
 using SqlAssist.Metadata.Search;
@@ -428,8 +429,23 @@ internal sealed class FakeCatalogCommand : FakeDbCommand
         return value is DateTime modifiedAfter ? modifiedAfter : null;
     }
 
-    private static bool Keeps(DateTime? modifiedAfter, DateTime? modifiedAt) =>
-        modifiedAfter is not { } boundary || (modifiedAt is { } at && at >= boundary);
+    /// <summary>照伺服器的型別規則比 <c>modify_date &gt;= @modifiedAfter</c>。</summary>
+    /// <remarks>
+    /// 伺服器存的是 1/300 秒的刻度，交給用戶端時才四捨五入到毫秒。<c>datetime</c> 參數落回同一個刻度；
+    /// <c>datetime2</c> 參數則拿真正的刻度去比，<c>.007</c> 對 <c>.006667</c> 就不成立。
+    /// </remarks>
+    private bool Keeps(DateTime? modifiedAfter, DateTime? modifiedAt)
+    {
+        if (modifiedAfter is not { } boundary) return true;
+        if (modifiedAt is not { } at) return false;
+
+        var stored = new SqlDateTime(at);
+        var type = ((IDataParameter)_parameters[SqlCatalogSearchQueries.ModifiedAfterParameterName]).DbType;
+
+        return type == DbType.DateTime
+            ? (stored >= new SqlDateTime(boundary)).IsTrue
+            : at.Date.AddTicks(stored.TimeTicks * TimeSpan.TicksPerSecond / 300) >= boundary;
+    }
 
     private void ReadObjects(DataTable table)
     {

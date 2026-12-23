@@ -187,24 +187,17 @@ public sealed class SqlDatabaseSnapshot
             return Array.Empty<SqlObjectInfo>();
         }
 
-        if (string.IsNullOrEmpty(schemaName))
-        {
-            return candidates;
-        }
-
-        // 同一個名稱落在兩個結構描述上是少數，那時才配置一份過濾後的清單。
+        // 絕大多數名稱只有一個候選；兩個以上才配置一份過濾後的清單。
         if (candidates.Count == 1)
         {
-            return InSchema(candidates[0], schemaName!)
-                ? candidates
-                : Array.Empty<SqlObjectInfo>();
+            return InSchema(candidates[0], schemaName) ? candidates : Array.Empty<SqlObjectInfo>();
         }
 
         var matches = new List<SqlObjectInfo>(candidates.Count);
 
         foreach (var info in candidates)
         {
-            if (InSchema(info, schemaName!))
+            if (InSchema(info, schemaName) && !HasExactTwin(candidates, info, name, schemaName))
             {
                 matches.Add(info);
             }
@@ -213,10 +206,39 @@ public sealed class SqlDatabaseSnapshot
         return matches;
     }
 
-    private static bool InSchema(SqlObjectInfo info, string schemaName)
+    /// <summary>這個候選只差大小寫，而大小寫完全相同的那一個也在。</summary>
+    /// <remarks>
+    /// 比對不分大小寫，但同一個結構描述裡有兩個只差大小寫的名稱，就表示這個資料庫的定序分大小寫：
+    /// 那時寫 <c>LOAN</c> 指的只會是 <c>LOAN</c>。兩個都回的話，F12 與停留提示拿到的是排在前面的那一個。
+    /// 不同結構描述的同名物件不在此列，那是真的有兩個。
+    /// </remarks>
+    private static bool HasExactTwin(
+        IReadOnlyList<SqlObjectInfo> candidates, SqlObjectInfo info, string name, string? schemaName)
     {
-        return string.Equals(info.SchemaName, schemaName, StringComparison.OrdinalIgnoreCase);
+        if (IsExact(info, name, schemaName))
+        {
+            return false;
+        }
+
+        foreach (var other in candidates)
+        {
+            if (IsExact(other, name, schemaName) && InSchema(other, info.SchemaName))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
+
+    private static bool IsExact(SqlObjectInfo info, string name, string? schemaName) =>
+        string.Equals(info.Name, name, StringComparison.Ordinal) &&
+        (string.IsNullOrEmpty(schemaName) || string.Equals(info.SchemaName, schemaName, StringComparison.Ordinal));
+
+    /// <summary>沒有指定結構描述時一律算數。</summary>
+    private static bool InSchema(SqlObjectInfo info, string? schemaName) =>
+        string.IsNullOrEmpty(schemaName) ||
+        string.Equals(info.SchemaName, schemaName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 依名稱分組，同名的多筆把 dbo 排在前面。

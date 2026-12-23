@@ -312,6 +312,32 @@ public sealed class SqlCatalogSearchIndexTests
     }
 
     /// <summary>
+    /// 最後修改的那個物件一定在界線之內，不管它的時間戳落在哪一個刻度。
+    /// </summary>
+    /// <remarks>
+    /// 讀回來的毫秒是四捨五入過的，三個刻度裡有一個比伺服器上的大（<c>.006667</c> 讀成 <c>.007</c>）。
+    /// 界線比它大的話，那個物件既不沿用也沒有重撈，資料行與定義本文就此消失。
+    /// </remarks>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(7)]
+    public void 沒有任何變更時重新整理不會少東西(int milliseconds)
+    {
+        var server = new FakeCatalogServer();
+        server.Add("Library")
+            .WithObject(1, "dbo", "Lib_Tag", "V", "SELECT CopyNo FROM dbo.Loan;", Later.AddMilliseconds(milliseconds))
+            .WithColumn(1, "CopyNo")
+            .WithSchema("dbo");
+
+        var refreshed = SqlCatalogSearchIndex.TryRefresh(
+            Build(server, includeDefinitions: true)!, server.SourceFor("Library"), includeDefinitions: true, CancellationToken.None);
+
+        Assert.Equal(new[] { "CopyNo" }, refreshed!.Columns.Select(column => column.Name));
+        Assert.Equal("SELECT CopyNo FROM dbo.Loan;", refreshed.Definitions!.For(1));
+    }
+
+    /// <summary>
     /// 物件那一條整份重撈，所以卸除看得出來。
     /// </summary>
     /// <remarks>

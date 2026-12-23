@@ -703,8 +703,10 @@ public sealed class SqlCatalogSearchIndex
     /// <remarks>
     /// 有參數的查詢一律在這裡綁值，不留給呼叫端：漏綁的症狀是執行期的「必須宣告純量變數」，
     /// 而那是 <see cref="DbException"/>，會被降級成「這一輪沒有資料」——搜尋對那個資料庫
-    /// 安靜地空掉。型別明著指定成 <see cref="DbType.DateTime2"/>：傳 NULL 時推不出型別，
-    /// 而 <c>modify_date</c> 是 <c>datetime</c>，比較時由伺服器放大，不會失去精確度。
+    /// 安靜地空掉。型別明著指定（傳 NULL 時推不出來），而且一定要是
+    /// <see cref="DbType.DateTime"/>，與 <c>modify_date</c> 同一種：它的刻度是 1/300 秒，讀回來時四捨五入到毫秒，
+    /// 伺服器上的 <c>.006667</c> 到這裡是 <c>.007</c>。用 <c>datetime2</c> 送回去比，那個物件自己就不在界線之內了，
+    /// 重新整理之後它的資料行與定義本文會消失；同一種型別送回去會落回原來那個刻度。
     /// </remarks>
     private static IDbCommand CreateCommand(
         IDbConnection connection, string commandText, int commandTimeoutSeconds, DateTime? modifiedAfter = null)
@@ -720,7 +722,7 @@ public sealed class SqlCatalogSearchIndex
 
         var parameter = command.CreateParameter();
         parameter.ParameterName = SqlCatalogSearchQueries.ModifiedAfterParameterName;
-        parameter.DbType = DbType.DateTime2;
+        parameter.DbType = DbType.DateTime;
         parameter.Value = modifiedAfter.HasValue ? modifiedAfter.Value : (object)DBNull.Value;
         command.Parameters.Add(parameter);
         return command;

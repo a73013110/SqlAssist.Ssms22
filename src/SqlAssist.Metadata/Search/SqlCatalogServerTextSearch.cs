@@ -48,7 +48,7 @@ public static class SqlCatalogServerTextSearch
             using var command = connection.CreateCommand();
             command.CommandText = SqlCatalogSearchQueries.DefinitionsMatching;
             command.CommandTimeout = commandTimeoutSeconds;
-            AddParameter(command, SqlCatalogSearchQueries.ModifiedAfterParameterName, DbType.DateTime2, DBNull.Value);
+            AddParameter(command, SqlCatalogSearchQueries.ModifiedAfterParameterName, DbType.DateTime, DBNull.Value);
             AddParameter(command, SqlCatalogSearchQueries.PatternParameterName, DbType.String, LikePattern(query.Text));
 
             using var cancel = cancellationToken.Register(command.Cancel);

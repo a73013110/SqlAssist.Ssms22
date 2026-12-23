@@ -512,16 +512,25 @@ public sealed class SqlObjectLookup
             return new SqlObjectLocation(reference, owner, column: null, detail: scriptDetail);
         }
 
+        SqlColumnInfo? match = null;
+
         foreach (var column in detail.Columns)
         {
-            if (string.Equals(column.Name, reference.Name, StringComparison.OrdinalIgnoreCase))
+            // 分大小寫的資料庫可以同時有 Id 與 id，完全相同的那一個優先。
+            if (string.Equals(column.Name, reference.Name, StringComparison.Ordinal))
             {
-                return new SqlObjectLocation(reference, owner, column, scriptDetail);
+                match = column;
+                break;
+            }
+
+            if (match is null && string.Equals(column.Name, reference.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                match = column;
             }
         }
 
         // 限定詞確實是資料來源，只是沒有這個欄位；不要退回去猜同名的資料庫物件。
-        return null;
+        return match is null ? null : new SqlObjectLocation(reference, owner, match, scriptDetail);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using SqlAssist.Core.Parsing;
 using SqlAssist.Metadata.Model;
 using Xunit;
@@ -31,6 +32,34 @@ public sealed class SqlDatabaseSnapshotTests
     public void 建議只列擁有物件的結構描述()
     {
         Assert.Equal(new[] { "Cat", "dbo" }, Snapshot.SchemasWithObjects);
+    }
+
+    /// <remarks>
+    /// 只有分大小寫的資料庫才會在同一個結構描述裡有兩個只差大小寫的名稱；寫法對不上任何一個時兩個都留著。
+    /// </remarks>
+    [Theory]
+    [InlineData("Loan", "dbo", "1")]
+    [InlineData("LOAN", "dbo", "2")]
+    [InlineData("LOAN", null, "2,3,4")]
+    [InlineData("loan", "dbo", "1,2")]
+    [InlineData("Loan", "Cat", "3")]
+    [InlineData("Loan", "CAT", "4")]
+    public void 只差大小寫的名稱以完全相同的優先(string name, string? schemaName, string expected)
+    {
+        var snapshot = new SqlDatabaseSnapshot(
+            "Lib",
+            new[]
+            {
+                new SqlObjectInfo(1, "dbo", "Loan", SqlObjectKind.Table),
+                new SqlObjectInfo(2, "dbo", "LOAN", SqlObjectKind.Table),
+                new SqlObjectInfo(3, "Cat", "Loan", SqlObjectKind.Table),
+                new SqlObjectInfo(4, "CAT", "Loan", SqlObjectKind.Table)
+            },
+            Array.Empty<string>(),
+            Array.Empty<string>(),
+            DateTimeOffset.UtcNow);
+
+        Assert.Equal(expected, string.Join(",", snapshot.Find(name, schemaName).Select(info => info.ObjectId).OrderBy(id => id)));
     }
 
     [Fact]
