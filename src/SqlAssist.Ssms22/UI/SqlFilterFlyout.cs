@@ -92,6 +92,7 @@ internal sealed class SqlFilterFlyout : Button
     private readonly TextBlock _summary = SqlAssistChrome.CreateButtonText("");
     private readonly ItemsControl _options;
     private readonly SqlBusyNotice _notice = new();
+    private readonly SqlBusyNotice _noMatch = new();
     private readonly TextBox? _filter;
     // LastChildFill 要關掉：開著的話最後加進去的那一顆會吃掉排序左邊的整段空白，
     // 命令鈕就從一顆貼著文字的鈕變成一條橫跨面板的色塊。
@@ -150,6 +151,11 @@ internal sealed class SqlFilterFlyout : Button
             bar.Margin = new Thickness(0, 0, 0, 6);
             panel.Children.Add(bar);
             _filter.TextChanged += (_, _) => ApplyFilter();
+            // 打完字往下就是篩出來的那幾個，不必先 Tab 過清除鈕與整列命令。
+            _filter.PreviewKeyDown += (_, args) =>
+            {
+                if (args.Key == Key.Down) args.Handled = _options.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            };
         }
 
         // 排序靠右、整批命令靠左：兩者都是這個面板的命令，但排序改的是「哪一頁先到」，
@@ -189,6 +195,7 @@ internal sealed class SqlFilterFlyout : Button
         panel.Children.Add(_defaultRow);
         panel.Children.Add(_defaultDivider);
         panel.Children.Add(_options);
+        panel.Children.Add(_noMatch);
 
         // 續頁鈕在清單外面：它要一直看得見。捲進清單裡的那一版得先滑到底才按得到，
         // 而清單正是因為還沒到齊才需要它。
@@ -230,7 +237,10 @@ internal sealed class SqlFilterFlyout : Button
             if (_sortChevron is { } glyph) SqlAssistChrome.SetChevronExpanded(glyph, expanded: false, _motion);
         };
 
-        Click += (_, _) => Open();
+        Click += (_, _) =>
+        {
+            if (!SqlPopupToggle.ClosedByThisPress(this, _popup)) Open();
+        };
         // 箭頭轉向與面板開合同一個事實。綁在 Click 上的那一版在「按到外面自己關掉」時不會轉回來，
         // 而按鈕上就一直畫著一顆朝下的箭頭，指著一個已經不在畫面上的面板。
         _popup.Opened += (_, _) =>
@@ -643,6 +653,10 @@ internal sealed class SqlFilterFlyout : Button
         }
 
         _options.ItemsSource = rows;
+
+        // 選項還沒到齊時一個都沒有不是因為篩掉了，那時由宿主的 SetNotice 說話。
+        var filteredOut = rows.Count == 0 && pattern.Length != 0 && _groups.Any(group => group.Items.Count != 0);
+        _noMatch.Show(filteredOut ? ChromeText.NoMatchingName(_name) : "");
     }
 }
 

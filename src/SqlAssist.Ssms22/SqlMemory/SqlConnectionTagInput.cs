@@ -31,8 +31,12 @@ internal static class SqlConnectionTagInput
         var menu = SqlAssistChrome.CreateMenu();
         menu.PlacementTarget = input;
         menu.Placement = PlacementMode.Bottom;
-        dropDown.Click += (_, _) => _ = SqlMemoryActions.RunAsync(
-            () => OpenSuggestionsAsync(package, menu, input, label, databases, server(), includeFavorites, report), report);
+        dropDown.Click += (_, _) =>
+        {
+            if (SqlPopupToggle.ClosedByThisPress(dropDown, menu)) return;
+            _ = SqlMemoryActions.RunAsync(
+                () => OpenSuggestionsAsync(package, menu, input, label, databases, server(), includeFavorites, report), report);
+        };
         return SqlAssistChrome.CreateInputBar(icon, input, dropDown);
     }
 

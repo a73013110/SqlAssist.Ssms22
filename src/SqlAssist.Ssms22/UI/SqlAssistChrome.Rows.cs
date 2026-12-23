@@ -393,7 +393,7 @@ internal static partial class SqlAssistChrome
 
         var item = FindAncestor<ListBoxItem>(button);
         if (item is null || ItemsControl.ItemsControlFromItemContainer(item) is not ListBox list ||
-            list.ContextMenu is not { } menu) return;
+            list.ContextMenu is not { } menu || SqlPopupToggle.ClosedByThisPress(button, menu)) return;
 
         // 與右鍵同一條路：先選取這一列，選單的命令才作用在使用者按的那一筆上。
         item.IsSelected = true;

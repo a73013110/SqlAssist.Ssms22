@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using SqlAssist.Core.Lists;
@@ -1107,6 +1108,57 @@ public sealed class SqlSearchVisualTests
         });
     }
 
+    /// <remarks>
+    /// 照 WPF 的順序走：按下先把面板關掉、按鈕接著才取得捕捉，放開時捕捉先放掉、最後才是 Click。
+    /// 沒有真的滑鼠捕捉時走不到平台那一段，所以這裡直接發這幾個事件。
+    /// </remarks>
+    [Fact]
+    public void 面板開著時再按一次按鈕是收起來而不是收了又開()
+    {
+        WpfTest.Run(() =>
+        {
+            var anchor = new Button();
+            var menu = new ContextMenu();
+            var opened = 0;
+            anchor.Click += (_, _) =>
+            {
+                if (SqlPopupToggle.ClosedByThisPress(anchor, menu)) return;
+                opened++;
+                menu.IsOpen = true;
+            };
+
+            void Capture(RoutedEvent routed) =>
+                anchor.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = routed });
+            void Press(bool closesMenu, bool releaseOutside = false)
+            {
+                if (closesMenu) menu.IsOpen = false;
+                Capture(Mouse.GotMouseCaptureEvent);
+                Capture(Mouse.LostMouseCaptureEvent);
+                if (!releaseOutside) anchor.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Pump(20);
+            }
+
+            Press(closesMenu: false);
+            Assert.Equal(1, opened);
+            Press(closesMenu: true);
+            Assert.Equal(1, opened);
+            Press(closesMenu: false);
+            Assert.Equal(2, opened);
+
+            // 按下之後拖到外面放開：面板關了、沒有 Click，下一次按仍然要開得起來。
+            Press(closesMenu: true, releaseOutside: true);
+            Press(closesMenu: false);
+            Assert.Equal(3, opened);
+
+            // 按別的地方關掉的，下一次按也照樣打開。
+            menu.IsOpen = false;
+            Pump(20);
+            Press(closesMenu: false);
+            Assert.Equal(4, opened);
+            menu.IsOpen = false;
+        });
+    }
+
     [Fact]
     public void 複選面板選完不關且勾得起好幾個()
     {
@@ -1260,8 +1312,18 @@ public sealed class SqlSearchVisualTests
 
             databases.SetOptions(Array.Empty<SqlFilterGroup>());
             Layout();
-            var notice = Assert.Single(Descendants<SqlBusyNotice>(surface));
+            // 上面那一行由宿主說話，底下那一行只說「篩不到」。
+            var lines = Descendants<SqlBusyNotice>(surface).ToArray();
+            Assert.Equal(2, lines.Length);
+            var notice = lines[0];
+            var noMatch = lines[1];
+            var filter = Assert.Single(Descendants<TextBox>(surface));
             Assert.Equal(Visibility.Collapsed, notice.Visibility);
+
+            // 清單還沒到就先打字：那不是篩掉的，不能說沒有符合。
+            filter.Text = "Lib";
+            Layout();
+            Assert.Equal(Visibility.Collapsed, noMatch.Visibility);
 
             databases.SetNotice("正在讀取資料庫清單…", busy: true);
             Layout();
@@ -1278,8 +1340,18 @@ public sealed class SqlSearchVisualTests
             Assert.False(rotation.HasAnimatedProperties);
 
             databases.SetNotice("");
+            databases.SetOptions(new[]
+            {
+                new SqlFilterGroup("", new[] { new SqlFilterOption("Library", "", isSelected: false, _ => { }) })
+            });
             Layout();
             Assert.Equal(Visibility.Collapsed, notice.Visibility);
+            Assert.Equal(Visibility.Collapsed, noMatch.Visibility);
+
+            filter.Text = "Loan";
+            Layout();
+            Assert.Equal(Visibility.Visible, noMatch.Visibility);
+            Assert.Contains(Descendants<TextBlock>(noMatch), text => text.Text == "沒有符合的資料庫");
         });
     }
 

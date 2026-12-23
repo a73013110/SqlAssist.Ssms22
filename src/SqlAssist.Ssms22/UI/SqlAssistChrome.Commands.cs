@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 
 namespace SqlAssist.Ssms22.UI;
@@ -73,9 +74,12 @@ internal static partial class SqlAssistChrome
         }
     }
 
-    /// <summary>在按鈕旁邊打開 <see cref="FillChoices"/> 建的選單，照 <paramref name="current"/> 打勾。</summary>
-    public static void OpenChoices(ContextMenu menu, UIElement anchor, object? current)
+    /// <summary>
+    /// 在按鈕旁邊打開 <see cref="FillChoices"/> 建的選單，照 <paramref name="current"/> 打勾；選單開著時再按一次是收起來。
+    /// </summary>
+    public static void OpenChoices(ContextMenu menu, ButtonBase anchor, object? current)
     {
+        if (SqlPopupToggle.ClosedByThisPress(anchor, menu)) return;
         foreach (MenuItem item in menu.Items) item.IsChecked = Equals(item.Tag, current);
         menu.PlacementTarget = anchor;
         menu.IsOpen = true;

@@ -50,6 +50,7 @@
   // ── 過濾面板；{name} 是過濾的對象，例如「伺服器」「資料庫」 ──
   "ClearFilterText": "清除{name}篩選字",
   "FilterByName": "篩選{name}名稱",
+  "NoMatchingName": "沒有符合的{name}",
   "SortBy": "{name}排序",
   // {sort} 是目前排序那一項的名稱。
   "SortByToolTip": "{name}排序：{sort}",
