@@ -90,15 +90,8 @@ internal sealed class SqlStatementBoundaries
             return int.MaxValue;
         }
 
-        var index = 0;
-
-        while (index < tokens.Count && tokens[index].End < caretPosition)
-        {
-            index++;
-        }
-
         // 游標在詞元裡面，或貼著一個本身就是運算元的詞元（前後都算：正在打的字可能在游標兩側）。
-        for (var near = index; near < tokens.Count && tokens[near].Start <= caretPosition; near++)
+        for (var near = SqlTokenNavigator.CountEndingBy(tokens, caretPosition - 1); near < tokens.Count && tokens[near].Start <= caretPosition; near++)
         {
             var token = tokens[near];
 
@@ -113,12 +106,7 @@ internal sealed class SqlStatementBoundaries
             }
         }
 
-        while (index < tokens.Count && tokens[index].Start < caretPosition)
-        {
-            index++;
-        }
-
-        return index;
+        return SqlTokenNavigator.CountStartingBefore(tokens, caretPosition);
     }
 
     /// <summary>原本的詞元在 <c>operand</c> 那一格多一個零長度的名稱；不複製，每按一鍵都會走到這裡。</summary>

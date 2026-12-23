@@ -78,12 +78,7 @@ public static class SqlCursorDeclaration
             throw new ArgumentNullException(nameof(tokens));
         }
 
-        var equals = tokens.Count - 1;
-
-        while (equals >= 0 && tokens[equals].End > position)
-        {
-            equals--;
-        }
+        var equals = SqlTokenNavigator.CountEndingBy(tokens, position) - 1;
 
         if (equals < 2 ||
             tokens[equals] is not { Kind: SqlTokenKind.Operator, Value: "=" } ||

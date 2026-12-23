@@ -368,6 +368,48 @@ public static class SqlTokenNavigator
         return result;
     }
 
+    /// <summary>起點在 <paramref name="position"/> 之前的詞元數，也就是第一個起點不早於它的詞元索引。</summary>
+    /// <remarks>
+    /// 詞元依位置排好而且不重疊，位置換索引一律二分：這幾支在每一次按鍵上都會走到，
+    /// 從頭數起在長指令碼尾端打字時每按一鍵就掃完整份。
+    /// </remarks>
+    public static int CountStartingBefore(IReadOnlyList<SqlToken> tokens, int position)
+    {
+        var low = 0;
+        var high = tokens.Count;
+
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+
+            if (tokens[middle].Start < position)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+
+    /// <summary>在 <paramref name="position"/> 以前就結束的詞元數；減一就是那之前最後一個完整的詞元。</summary>
+    public static int CountEndingBy(IReadOnlyList<SqlToken> tokens, int position)
+    {
+        // 不重疊，所以只有最後一個起點在它之前的詞元可能還沒結束。
+        var count = CountStartingBefore(tokens, position);
+        return count > 0 && tokens[count - 1].End > position ? count - 1 : count;
+    }
+
+    /// <summary>剛好從 <paramref name="start"/> 開始的詞元；沒有時為 -1。</summary>
+    public static int FindStartingAt(IReadOnlyList<SqlToken> tokens, int start)
+    {
+        var index = CountStartingBefore(tokens, start);
+        return index < tokens.Count && tokens[index].Start == start ? index : -1;
+    }
+
     /// <summary>逗號分隔的清單裡，從 <paramref name="start"/> 起下一個同層逗號；沒有時回 <paramref name="end"/>。</summary>
     /// <remarks>括號裡的逗號屬於那一組（<c>decimal(10, 2)</c>），不算。</remarks>
     public static int FindListItemEnd(IReadOnlyList<SqlToken> tokens, int start, int end)

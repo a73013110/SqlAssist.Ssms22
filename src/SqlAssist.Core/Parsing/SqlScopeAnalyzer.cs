@@ -285,22 +285,8 @@ public static class SqlScopeAnalyzer
     }
 
     /// <summary>最後一個起點在游標之前的詞法單元。</summary>
-    private static int FindCaretTokenIndex(IReadOnlyList<SqlToken> tokens, int caretPosition)
-    {
-        var index = -1;
-
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            if (tokens[i].Start >= caretPosition)
-            {
-                break;
-            }
-
-            index = i;
-        }
-
-        return index < 0 ? 0 : index;
-    }
+    private static int FindCaretTokenIndex(IReadOnlyList<SqlToken> tokens, int caretPosition) =>
+        Math.Max(0, SqlTokenNavigator.CountStartingBefore(tokens, caretPosition) - 1);
 
     private static int FindScopeStart(SqlStatementBoundaries boundaries, int caretIndex)
     {

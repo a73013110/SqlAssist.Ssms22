@@ -35,7 +35,7 @@ internal sealed class SqlScriptTokens
     public IReadOnlyList<SqlToken> Before(int end)
     {
         var tokens = All;
-        var count = CountEndingBy(tokens, end);
+        var count = SqlTokenNavigator.CountEndingBy(tokens, end);
 
         if (count == tokens.Count && end == Text.Length)
         {
@@ -54,28 +54,6 @@ internal sealed class SqlScriptTokens
         joined.AddRange(before);
         joined.AddRange(tail);
         return joined;
-    }
-
-    private static int CountEndingBy(IReadOnlyList<SqlToken> tokens, int end)
-    {
-        var low = 0;
-        var high = tokens.Count;
-
-        while (low < high)
-        {
-            var middle = low + (high - low) / 2;
-
-            if (tokens[middle].End <= end)
-            {
-                low = middle + 1;
-            }
-            else
-            {
-                high = middle;
-            }
-        }
-
-        return low;
     }
 
     /// <summary>前 <see cref="Count"/> 個詞元，不複製。</summary>

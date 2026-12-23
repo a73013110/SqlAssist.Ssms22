@@ -407,7 +407,7 @@ public static class SqlCompletionContextAnalyzer
         // 與指派的左邊同理寫得出限定字（OF c.CopyNo），別名同列。
         if (context.Target == CompletionTarget.Any &&
             context.QualifierPath is null &&
-            SqlCursorDeclaration.ListsUpdateColumns(tokens, LastTokenBefore(tokens, context.TokenStart)))
+            SqlCursorDeclaration.ListsUpdateColumns(tokens, SqlTokenNavigator.CountEndingBy(tokens, context.TokenStart) - 1))
         {
             return withScope.AsColumnsOf(withScope.ScopeSources).WithScriptSources(SqlScopeAliasSuggestions.Create(scope, resolver));
         }
@@ -517,14 +517,8 @@ public static class SqlCompletionContextAnalyzer
             return false;
         }
 
-        var index = 0;
-
-        while (index < tokens.Count && tokens[index].Start < context.TokenStart)
-        {
-            index++;
-        }
-
-        return !SqlScriptVariableSuggestions.IsDeclarationSlot(tokens, index);
+        return !SqlScriptVariableSuggestions.IsDeclarationSlot(
+            tokens, SqlTokenNavigator.CountStartingBefore(tokens, context.TokenStart));
     }
 
     /// <summary>
@@ -685,13 +679,7 @@ public static class SqlCompletionContextAnalyzer
         SqlCaretPosition caret,
         int qualifierStart)
     {
-        var count = 0;
-
-        while (count < tokens.Count && (qualifierStart < 0 || tokens[count].Start < qualifierStart))
-        {
-            count++;
-        }
-
+        var count = qualifierStart < 0 ? tokens.Count : SqlTokenNavigator.CountStartingBefore(tokens, qualifierStart);
         var listed = false;
 
         while (count >= 2 && tokens[count - 1].IsPunctuation(",") && SqlTokenNavigator.IsNamePart(tokens[count - 2]))
@@ -866,7 +854,7 @@ public static class SqlCompletionContextAnalyzer
     /// <summary>從 <paramref name="keywordStart"/> 開始的 FROM 或 INTO 後面接資料來源。</summary>
     private static bool IntroducesDataSource(IReadOnlyList<SqlToken> tokens, string textBeforeToken, int keywordStart)
     {
-        var index = FindTokenAt(tokens, keywordStart);
+        var index = SqlTokenNavigator.FindStartingAt(tokens, keywordStart);
 
         // 文字與詞元對不起來（關鍵字寫在尾端的註解裡），照舊當成資料來源。
         return index < 0 || new SqlStatementBoundaries(textBeforeToken, tokens).IntroducesDataSource(index);
@@ -878,7 +866,7 @@ public static class SqlCompletionContextAnalyzer
     /// <remarks>TOP 子句以右括號結尾，不能照關鍵字那樣從字元往回找詞元的起點。</remarks>
     private static SqlToken? FindDmlTarget(IReadOnlyList<SqlToken> tokens, string textBeforeToken, int end)
     {
-        var index = LastTokenBefore(tokens, end);
+        var index = SqlTokenNavigator.CountEndingBy(tokens, end) - 1;
 
         return index >= 0 && new SqlStatementBoundaries(textBeforeToken, tokens).FindDmlTarget(index) is var verb and >= 0
             ? tokens[verb]
@@ -888,7 +876,7 @@ public static class SqlCompletionContextAnalyzer
     /// <summary>從 <paramref name="keywordStart"/> 開始的關鍵字是一句的開頭。</summary>
     private static bool StartsStatementAt(IReadOnlyList<SqlToken> tokens, string textBeforeToken, int keywordStart)
     {
-        var index = FindTokenAt(tokens, keywordStart);
+        var index = SqlTokenNavigator.FindStartingAt(tokens, keywordStart);
 
         // 文字與詞元對不起來（關鍵字寫在尾端的註解裡），照舊當成一句的開頭。
         return index < 0 || new SqlStatementBoundaries(textBeforeToken, tokens).IsStatementHead(index);
@@ -897,36 +885,9 @@ public static class SqlCompletionContextAnalyzer
     /// <summary>從 <paramref name="tokenStart"/> 開始的詞元之後是游標名稱。</summary>
     private static bool IntroducesCursor(IReadOnlyList<SqlToken> tokens, string textBeforeToken, int tokenStart)
     {
-        var index = FindTokenAt(tokens, tokenStart);
+        var index = SqlTokenNavigator.FindStartingAt(tokens, tokenStart);
 
         return index >= 0 && new SqlStatementBoundaries(textBeforeToken, tokens).IntroducesCursor(index);
-    }
-
-    /// <summary>結束在 <paramref name="position"/> 之前的最後一個詞元；沒有時為 -1。</summary>
-    private static int LastTokenBefore(IReadOnlyList<SqlToken> tokens, int position)
-    {
-        var index = tokens.Count - 1;
-
-        while (index >= 0 && tokens[index].End > position)
-        {
-            index--;
-        }
-
-        return index;
-    }
-
-    /// <summary>從 <paramref name="start"/> 開始的詞元；文字與詞元對不起來時為 -1。</summary>
-    private static int FindTokenAt(IReadOnlyList<SqlToken> tokens, int start)
-    {
-        for (var index = tokens.Count - 1; index >= 0 && tokens[index].Start >= start; index--)
-        {
-            if (tokens[index].Start == start)
-            {
-                return index;
-            }
-        }
-
-        return -1;
     }
 
     private static bool EndsWithKeywords(string text, string first, string second, out int keywordStart) =>

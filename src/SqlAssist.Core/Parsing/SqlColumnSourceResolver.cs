@@ -425,12 +425,7 @@ public sealed class SqlColumnSourceResolver
     /// </remarks>
     public IReadOnlyList<string> FindOrderByAliases(int tokenStart)
     {
-        var previous = -1;
-
-        while (previous + 1 < _tokens.Count && _tokens[previous + 1].End <= tokenStart)
-        {
-            previous++;
-        }
+        var previous = SqlTokenNavigator.CountEndingBy(_tokens, tokenStart) - 1;
 
         if (previous < 1 || !(_tokens[previous].IsPunctuation(",") || IsOrderBy(previous)))
         {
@@ -600,7 +595,7 @@ public sealed class SqlColumnSourceResolver
 
         if (reference.IsDerived)
         {
-            var open = FindTokenAt(_tokens, reference.Start);
+            var open = SqlTokenNavigator.FindStartingAt(_tokens, reference.Start);
 
             // 衍生資料表的第一個詞法單元是左括號；資料表變數（@t）不是。
             // 它的欄位確實不在中繼資料裡——資料表變數根本不是 sys.objects 裡的物件
@@ -1329,24 +1324,6 @@ public sealed class SqlColumnSourceResolver
                 tokens[index + 1].Value[0] == '#'
                 ? index + 1
                 : -1;
-        }
-
-        return -1;
-    }
-
-    private static int FindTokenAt(IReadOnlyList<SqlToken> tokens, int position)
-    {
-        for (var index = 0; index < tokens.Count; index++)
-        {
-            if (tokens[index].Start == position)
-            {
-                return index;
-            }
-
-            if (tokens[index].Start > position)
-            {
-                break;
-            }
         }
 
         return -1;

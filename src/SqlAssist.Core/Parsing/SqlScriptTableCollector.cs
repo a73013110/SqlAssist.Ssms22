@@ -240,12 +240,7 @@ public static class SqlScriptTableCollector
             throw new ArgumentNullException(nameof(target));
         }
 
-        var before = -1;
-
-        while (before + 1 < tokens.Count && tokens[before + 1].Start < position)
-        {
-            before++;
-        }
+        var before = SqlTokenNavigator.CountStartingBefore(tokens, position) - 1;
 
         for (var open = SqlTokenNavigator.FindUnclosedParenthesis(tokens, before);
              open >= 2;

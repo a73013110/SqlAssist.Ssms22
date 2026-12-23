@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Parsing;
 
@@ -141,19 +142,7 @@ public static class SqlScriptObjectSuggestions
             throw new ArgumentNullException(nameof(tokens));
         }
 
-        List<SqlSuggestion>? suggestions = null;
-
-        foreach (var name in CollectTemporaryProcedures(tokens))
-        {
-            (suggestions ??= new List<SqlSuggestion>()).Add(new SqlSuggestion(
-                name,
-                name,
-                SqlKindText.TemporaryProcedure,
-                ScriptSuggestionText.NameWithDescription(name, SqlKindText.TemporaryProcedure),
-                SuggestionKind.Procedure));
-        }
-
-        return (IReadOnlyList<SqlSuggestion>?)suggestions ?? Array.Empty<SqlSuggestion>();
+        return Named(CollectTemporaryProcedures(tokens), SqlKindText.TemporaryProcedure, SuggestionKind.Procedure);
     }
 
     /// <summary>
@@ -169,19 +158,7 @@ public static class SqlScriptObjectSuggestions
             throw new ArgumentNullException(nameof(tokens));
         }
 
-        List<SqlSuggestion>? suggestions = null;
-
-        foreach (var name in SqlCursorDeclaration.CollectNames(tokens))
-        {
-            (suggestions ??= new List<SqlSuggestion>()).Add(new SqlSuggestion(
-                name,
-                name,
-                SqlKindText.Cursor,
-                ScriptSuggestionText.NameWithDescription(name, SqlKindText.Cursor),
-                SuggestionKind.Cursor));
-        }
-
-        return (IReadOnlyList<SqlSuggestion>?)suggestions ?? Array.Empty<SqlSuggestion>();
+        return Named(SqlCursorDeclaration.CollectNames(tokens), SqlKindText.Cursor, SuggestionKind.Cursor);
     }
 
     /// <summary>
@@ -199,34 +176,17 @@ public static class SqlScriptObjectSuggestions
         }
 
         var scope = SqlScopeAnalyzer.Analyze(sql, tokens, caretPosition);
-        var start = 0;
-
-        while (start < tokens.Count && tokens[start].Start < scope.Start)
-        {
-            start++;
-        }
-
-        var end = start;
-
-        while (end < tokens.Count && tokens[end].Start < scope.End)
-        {
-            end++;
-        }
-
-        List<SqlSuggestion>? suggestions = null;
-
-        foreach (var name in SqlWindowClause.CollectNames(tokens, start, end, caretPosition))
-        {
-            (suggestions ??= new List<SqlSuggestion>()).Add(new SqlSuggestion(
-                name,
-                name,
-                SqlKindText.Window,
-                ScriptSuggestionText.NameWithDescription(name, SqlKindText.Window),
-                SuggestionKind.Window));
-        }
-
-        return (IReadOnlyList<SqlSuggestion>?)suggestions ?? Array.Empty<SqlSuggestion>();
+        var start = SqlTokenNavigator.CountStartingBefore(tokens, scope.Start);
+        var end = SqlTokenNavigator.CountStartingBefore(tokens, scope.End);
+        return Named(SqlWindowClause.CollectNames(tokens, start, end, caretPosition), SqlKindText.Window, SuggestionKind.Window);
     }
+
+    /// <summary>只有名稱可說的一組：插入的就是名稱本身，沒有中繼資料可以再查。</summary>
+    private static IReadOnlyList<SqlSuggestion> Named(IReadOnlyCollection<string> names, string description, SuggestionKind kind) =>
+        names.Count == 0
+            ? Array.Empty<SqlSuggestion>()
+            : names.Select(name => new SqlSuggestion(
+                name, name, description, ScriptSuggestionText.NameWithDescription(name, description), kind)).ToArray();
 
     /// <summary>
     /// 這份指令碼裡當成程序用的井號名稱，依出現順序、不重複。
