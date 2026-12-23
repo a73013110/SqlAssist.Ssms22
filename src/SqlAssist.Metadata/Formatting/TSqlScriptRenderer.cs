@@ -240,6 +240,15 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
                     continue;
                 }
 
+                if (index.Form == SqlIndexForm.Other)
+                {
+                    var skipped = new StringBuilder();
+                    SqlScriptComment.AppendLine(skipped,
+                        ScriptText.IndexUnsupported(Identifier(index.Name, options), index.TypeDescription), context.NewLine);
+                    statements.Add(new Statement(skipped.ToString(), batched: false));
+                    continue;
+                }
+
                 statements.Add(new Statement(BuildCreateIndex(index, name, context), batched: true));
 
                 if (index.Options.IsDisabled)
@@ -519,7 +528,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
         foreach (var index in structure.Indexes)
         {
-            if ((!index.IsPrimaryKey && !options.IncludeIndexes) ||
+            if ((!index.IsPrimaryKey && (!options.IncludeIndexes || index.Form == SqlIndexForm.Other)) ||
                 ((index.IsPrimaryKey || index.IsUniqueConstraint) && !RetainsConstraintName(index.Name, index.IsSystemNamed, options)))
             {
                 continue;
@@ -1066,14 +1075,19 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
 
         builder.Append(index.TypeDescription).Append(" INDEX ").Append(Identifier(index.Name, options))
-            .Append(" ON ").Append(tableName)
-            .Append(" (").Append(KeyColumns(index, options)).Append(')');
+            .Append(" ON ").Append(tableName);
 
-        var included = IncludedColumns(index, options);
+        if (index.Form == SqlIndexForm.Rowstore)
+        {
+            builder.Append(" (").Append(KeyColumns(index, options)).Append(')');
+        }
+
+        // 資料行存放區的資料行在目錄檢視上全部標成 INCLUDE；非叢集的直接列成清單，叢集的涵蓋整張表。
+        var included = index.Form == SqlIndexForm.ClusteredColumnstore ? "" : IncludedColumns(index, options);
 
         if (included.Length > 0)
         {
-            builder.Append(" INCLUDE (").Append(included).Append(')');
+            builder.Append(index.Form == SqlIndexForm.Rowstore ? " INCLUDE (" : " (").Append(included).Append(')');
         }
 
         if (!string.IsNullOrWhiteSpace(index.FilterDefinition))

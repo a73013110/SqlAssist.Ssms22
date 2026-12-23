@@ -23,7 +23,8 @@ public sealed class SqlIndexOptions
     /// <summary><c>fill_factor</c> 是 0 代表沒有指定，不是 0%。</summary>
     private const byte UnspecifiedFillFactor = 0;
 
-    private const string NoCompression = "NONE";
+    /// <summary>資料列存放區與資料行存放區各自的預設壓縮；兩種索引收的值不重疊，不必知道是哪一種。</summary>
+    private static readonly string[] DefaultCompressions = { "NONE", "COLUMNSTORE" };
 
     public SqlIndexOptions(
         byte fillFactor = UnspecifiedFillFactor,
@@ -113,7 +114,8 @@ public sealed class SqlIndexOptions
         }
 
         if (!string.IsNullOrEmpty(DataCompression) &&
-            !string.Equals(DataCompression, NoCompression, StringComparison.OrdinalIgnoreCase))
+            Array.FindIndex(DefaultCompressions, name =>
+                string.Equals(DataCompression, name, StringComparison.OrdinalIgnoreCase)) < 0)
         {
             items.Add("DATA_COMPRESSION = " + DataCompression);
         }

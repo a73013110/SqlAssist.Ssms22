@@ -167,8 +167,6 @@ public sealed class SqlHeapTableRule : ISqlSchemaRule
 
     public string Title => SchemaCheckText.HeapTableTitle;
 
-    private const string Clustered = "CLUSTERED";
-
     public IEnumerable<SqlSchemaFinding> Analyze(SqlObjectStructure structure)
     {
         if (structure.Object.Kind != SqlObjectKind.Table || structure.Columns.Count == 0)
@@ -178,8 +176,7 @@ public sealed class SqlHeapTableRule : ISqlSchemaRule
 
         foreach (var index in structure.Indexes)
         {
-            if (index.TypeDescription.Equals(Clustered, StringComparison.OrdinalIgnoreCase) ||
-                index.TypeDescription.Equals("CLUSTERED COLUMNSTORE", StringComparison.OrdinalIgnoreCase))
+            if (index.IsClustered)
             {
                 yield break;
             }

@@ -454,6 +454,45 @@ public sealed class TSqlScriptRendererTests
         Assert.Contains("ALTER TABLE [dbo].[Loan] ADD PRIMARY KEY CLUSTERED ([LoanId])", primaryKey);
     }
 
+    /// <remarks>資料行存放區在目錄檢視上每一個資料行都標成 INCLUDE、沒有索引鍵；照資料列索引的寫法是語法錯誤。</remarks>
+    [Fact]
+    public void 資料行存放區索引照自己的語法寫()
+    {
+        var columns = new[] { new SqlIndexColumn("Days", isIncluded: true), new SqlIndexColumn("LoanId", isIncluded: true) };
+        var script = RenderIndexes(
+            new SqlIndexInfo(1, "CCI_Loan", columns, typeDescription: "CLUSTERED COLUMNSTORE",
+                options: new SqlIndexOptions(dataCompression: "COLUMNSTORE")),
+            new SqlIndexInfo(2, "NCCI_Loan", columns, typeDescription: "NONCLUSTERED COLUMNSTORE",
+                filterDefinition: "([Days]>(3))", options: new SqlIndexOptions(dataCompression: "COLUMNSTORE_ARCHIVE")));
+
+        Assert.Contains("CREATE CLUSTERED COLUMNSTORE INDEX [CCI_Loan] ON [dbo].[Loan]\n", script);
+        Assert.Contains(
+            "CREATE NONCLUSTERED COLUMNSTORE INDEX [NCCI_Loan] ON [dbo].[Loan] ([Days], [LoanId]) " +
+            "WHERE ([Days]>(3)) WITH (DATA_COMPRESSION = COLUMNSTORE_ARCHIVE)\n",
+            script);
+    }
+
+    [Theory]
+    [InlineData("XML")]
+    [InlineData("SPATIAL")]
+    [InlineData("NONCLUSTERED HASH")]
+    public void 寫不出完整定義的索引種類只留註解(string type)
+    {
+        var script = RenderIndexes(new SqlIndexInfo(2, "IX_Doc", new[] { new SqlIndexColumn("Days") }, typeDescription: type));
+
+        Assert.DoesNotContain("INDEX [IX_Doc]", script);
+        Assert.Contains("-- 未輸出索引 [IX_Doc]：" + type, script);
+    }
+
+    private static string RenderIndexes(params SqlIndexInfo[] indexes) =>
+        TSqlScriptRenderer.Default.Render(
+            new SqlObjectStructure(
+                new SqlObjectDetail(
+                    new SqlObjectInfo(1, "dbo", "Loan", SqlObjectKind.Table),
+                    new[] { new SqlColumnInfo(1, "LoanId", "int", false), new SqlColumnInfo(2, "Days", "int", true) }),
+                indexes),
+            Context(SqlScriptOptions.Fidelity));
+
     private static string RenderForeignKey(SqlForeignKeyInfo foreignKey, SqlScriptOptions options) =>
         TSqlScriptRenderer.Default.Render(
             new SqlObjectStructure(

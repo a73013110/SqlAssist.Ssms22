@@ -126,6 +126,7 @@ public sealed class SqlIndexInfo
         IsUnique = isUnique;
         IsUniqueConstraint = isUniqueConstraint;
         TypeDescription = typeDescription ?? string.Empty;
+        Form = FormOf(TypeDescription);
         FilterDefinition = filterDefinition;
         Options = options ?? SqlIndexOptions.Default;
         DataSpace = dataSpace;
@@ -148,6 +149,12 @@ public sealed class SqlIndexInfo
 
     /// <summary>sys.indexes.type_desc，例如 <c>CLUSTERED</c>。</summary>
     public string TypeDescription { get; }
+
+    public SqlIndexForm Form { get; }
+
+    /// <summary>資料表本身照這個索引存放；一個都沒有的資料表是堆積。</summary>
+    public bool IsClustered =>
+        Form == SqlIndexForm.ClusteredColumnstore || Is(TypeDescription, "CLUSTERED");
 
     /// <summary>篩選索引的條件；一般索引為 null。</summary>
     public string? FilterDefinition { get; }
@@ -247,6 +254,21 @@ public sealed class SqlIndexInfo
 
         return IsUnique ? $"UNIQUE {TypeDescription}" : TypeDescription;
     }
+
+    private static SqlIndexForm FormOf(string type)
+    {
+        if (Is(type, "CLUSTERED") || Is(type, "NONCLUSTERED"))
+        {
+            return SqlIndexForm.Rowstore;
+        }
+
+        return Is(type, "CLUSTERED COLUMNSTORE") ? SqlIndexForm.ClusteredColumnstore
+            : Is(type, "NONCLUSTERED COLUMNSTORE") ? SqlIndexForm.NonclusteredColumnstore
+            : SqlIndexForm.Other;
+    }
+
+    private static bool Is(string type, string expected) =>
+        string.Equals(type, expected, StringComparison.OrdinalIgnoreCase);
 
     private static SqlIndexInfo Create(SqlIndexRow row, List<SqlIndexColumn> columns)
     {

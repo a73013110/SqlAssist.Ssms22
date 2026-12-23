@@ -401,6 +401,12 @@ WHERE ep.class = 1
     ///
     /// 四個 JOIN 都限制成最多一列（<c>stats_id</c>、<c>partition_number = 1</c>、
     /// <c>partition_ordinal = 1</c>、<c>unique_index_id</c>），不會讓每個資料行多出幾列。
+    ///
+    /// 引擎為了對齊分割而自己加進索引的分割資料行要排除：它的 <c>key_ordinal</c> 是 0、
+    /// 又不算 <c>INCLUDE</c>，留著就會排在第一個索引鍵的前面。
+    ///
+    /// 資料行存放區（<c>type</c> 5、6）沒有鎖定選項，目錄檢視卻回 0；照抄會寫出
+    /// 引擎不收的 <c>ALLOW_ROW_LOCKS = OFF</c>。
     /// </remarks>
     public const string Indexes = @"
 SELECT
@@ -417,8 +423,8 @@ SELECT
     i.fill_factor,
     i.is_padded,
     i.ignore_dup_key,
-    i.allow_row_locks,
-    i.allow_page_locks,
+    CASE WHEN i.type IN (5, 6) THEN NULL ELSE i.allow_row_locks END AS allow_row_locks,
+    CASE WHEN i.type IN (5, 6) THEN NULL ELSE i.allow_page_locks END AS allow_page_locks,
     i.is_disabled,
     st.no_recompute,
     p.data_compression_desc,
@@ -446,6 +452,7 @@ LEFT JOIN sys.key_constraints AS kc
 WHERE i.object_id = @objectId
   AND i.type <> 0
   AND i.name IS NOT NULL
+  AND NOT (ic.partition_ordinal > 0 AND ic.key_ordinal = 0 AND ic.is_included_column = 0)
 ORDER BY i.index_id, ic.is_included_column, ic.key_ordinal, ic.index_column_id;";
 
     /// <summary>
