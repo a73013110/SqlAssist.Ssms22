@@ -254,10 +254,10 @@ internal static class SqlColumnOwner
             : null;
     }
 
-    /// <summary>左括號緊接在資料表名稱後面，而名稱前面是指定那張表的字。</summary>
+    /// <summary>左括號接在資料表名稱後面（INSERT 的目標還可以隔著 <c>WITH (提示)</c>），而名稱前面是指定那張表的字。</summary>
     private static SqlTableReference? FindNamedListOwner(IReadOnlyList<SqlToken> tokens, int open)
     {
-        var nameEnd = open - 1;
+        var nameEnd = SkipGroupAfter(tokens, open - 1, "WITH");
 
         if (nameEnd < 1 || tokens[nameEnd].Kind is not (SqlTokenKind.Identifier or SqlTokenKind.Variable))
         {

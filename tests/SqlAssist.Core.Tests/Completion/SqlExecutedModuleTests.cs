@@ -21,6 +21,8 @@ public sealed class SqlExecutedModuleTests
     [InlineData("EXEC dbo.usp_Renew @days = 7 OUTPUT, @", "dbo", "usp_Renew")]
     [InlineData("EXEC dbo.usp_Renew @days = DEFAULT, @", "dbo", "usp_Renew")]
     [InlineData("DECLARE @rid INT;\r\nEXEC dbo.usp_Renew @", "dbo", "usp_Renew")]
+    [InlineData("EXEC @rc = dbo.usp_Renew @", "dbo", "usp_Renew")]
+    [InlineData("EXECUTE @rc = usp_Renew @readerId = 1, @", null, "usp_Renew")]
     public void 認得出正在呼叫的模組(string textBeforeCaret, string? schema, string name)
     {
         var context = SqlCompletionContextAnalyzer.Analyze(textBeforeCaret);
@@ -64,6 +66,7 @@ public sealed class SqlExecutedModuleTests
     /// <summary>讀不出名稱的呼叫方式一律放棄。</summary>
     [Theory]
     [InlineData("EXEC @")]
+    [InlineData("EXEC @rc = @")]
     [InlineData("EXEC ('SELECT 1'), @")]
     public void 讀不出名稱就放棄(string textBeforeCaret)
     {

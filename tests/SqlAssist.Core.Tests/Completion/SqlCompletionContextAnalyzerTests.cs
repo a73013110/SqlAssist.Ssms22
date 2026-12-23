@@ -265,6 +265,9 @@ public sealed class SqlCompletionContextAnalyzerTests
     [InlineData("EXEC ", CompletionIntent.ExecuteCall)]
     [InlineData("EXECUTE ", CompletionIntent.ExecuteCall)]
     [InlineData("exec usp", CompletionIntent.ExecuteCall)]
+    [InlineData("EXEC @rc = ", CompletionIntent.ExecuteCall)]
+    [InlineData("EXECUTE @rc = dbo.usp", CompletionIntent.ExecuteCall)]
+    [InlineData("EXEC dbo.usp_Renew @days = ", CompletionIntent.Reference)]
     [InlineData("INSERT INTO ", CompletionIntent.InsertStatement)]
     [InlineData("insert into lo", CompletionIntent.InsertStatement)]
     [InlineData("SELECT * INTO ", CompletionIntent.Reference)]
@@ -289,12 +292,23 @@ public sealed class SqlCompletionContextAnalyzerTests
         Assert.Equal(CompletionTarget.DataSource, context.Target);
     }
 
+    /// <remarks>展開從 EXEC 換起，接回傳值的 @rc = 由 SqlProcedureCallText.ReadCall 帶回去。</remarks>
+    [Fact]
+    public void 接回傳值的EXEC起點仍是EXEC()
+    {
+        var context = SqlCompletionContextAnalyzer.Analyze("  EXEC @rc = dbo.usp");
+
+        Assert.Equal(2, context.TargetKeywordStart);
+        Assert.Equal(CompletionTarget.Procedure, context.Target);
+    }
+
     /// <remarks>
     /// EXEC 之後要列出 sp_executesql、sp_help 這些系統程序，而那份清單掛在
     /// WantsSystemObjects 上；提交行為換成 ExecuteCall 之後那個判斷仍然要成立。
     /// </remarks>
     [Theory]
     [InlineData("EXEC ", true)]
+    [InlineData("EXEC @rc = ", true)]
     [InlineData("ALTER PROCEDURE ", false)]
     public void EXEC之後仍然要系統物件(string textBeforeCaret, bool expected)
     {

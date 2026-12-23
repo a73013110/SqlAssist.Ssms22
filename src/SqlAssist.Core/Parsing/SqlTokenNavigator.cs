@@ -121,6 +121,15 @@ public static class SqlTokenNavigator
         token.IsKeyword("INTERSECT") ||
         token.IsKeyword("ORDER");
 
+    /// <summary>跳過 <c>EXEC</c> 後面接回傳值的 <c>@rc =</c>；沒有就是原位。</summary>
+    internal static int SkipReturnStatus(IReadOnlyList<SqlToken> tokens, int start) =>
+        start + 1 < tokens.Count &&
+        tokens[start].Kind == SqlTokenKind.Variable &&
+        tokens[start + 1].Kind == SqlTokenKind.Operator &&
+        tokens[start + 1].Value == "="
+            ? start + 2
+            : start;
+
     /// <summary>
     /// 從一個限定名稱的<b>最後一個</b>詞元往回走到它的第一個詞元。
     /// </summary>

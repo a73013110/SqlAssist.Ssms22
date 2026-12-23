@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
+using SqlAssist.Core.Parsing;
 
 namespace SqlAssist.Core.Statements;
 
@@ -19,7 +20,7 @@ public static class SqlProcedureCallText
     /// <summary>
     /// 組出 <c>EXEC 名稱 @參數 = 值, …</c>，只收變數的參數在前面補上 <c>DECLARE</c>。
     /// </summary>
-    /// <param name="executeKeyword">使用者原本寫的 <c>EXEC</c> 或 <c>EXECUTE</c>，照原文帶回去。</param>
+    /// <param name="call">名稱之前那一段，見 <see cref="ReadCall"/>。</param>
     /// <param name="qualifiedName">已經加好結構描述與方括號的模組名稱。</param>
     /// <param name="parameters">參數，順序就是輸出順序。</param>
     /// <param name="indent">第二行起每一行的前導文字，通常是 <c>EXEC</c> 那一行的縮排。</param>
@@ -27,16 +28,16 @@ public static class SqlProcedureCallText
     /// <param name="caretOffset">回傳結果字串中第一個參數的值的位置。</param>
     [Localizable(false)]
     public static string Build(
-        string executeKeyword,
+        string call,
         string qualifiedName,
         IReadOnlyList<SqlStatementParameter> parameters,
         string indent,
         string newLine,
         out int caretOffset)
     {
-        if (string.IsNullOrEmpty(executeKeyword))
+        if (string.IsNullOrEmpty(call))
         {
-            throw new ArgumentException("EXEC 關鍵字不可為空。", nameof(executeKeyword));
+            throw new ArgumentException("EXEC 關鍵字不可為空。", nameof(call));
         }
 
         if (string.IsNullOrEmpty(qualifiedName))
@@ -78,11 +79,11 @@ public static class SqlProcedureCallText
         // 使用者已經宣告過同名變數時會撞名，但那是一個當場看得見的編譯錯誤。
         AppendDeclarations(builder, parameters, indent, newLine);
 
-        builder.Append(executeKeyword).Append(' ').Append(qualifiedName).Append(' ');
+        builder.Append(call).Append(' ').Append(qualifiedName).Append(' ');
 
         // 只補「EXEC 名稱 」那一段的寬度：行首的縮排由下面的 Append(indent) 原樣重複，
         // 縮排裡有定位字元時才不會因為一個定位字元只算一個字元而歪掉。
-        var continuation = new string(' ', executeKeyword.Length + 1 + qualifiedName.Length + 1);
+        var continuation = new string(' ', call.Length + 1 + qualifiedName.Length + 1);
 
         for (var index = 0; index < parameters.Count; index++)
         {
@@ -102,8 +103,36 @@ public static class SqlProcedureCallText
             }
         }
 
-        caretOffset = CaretOffset(executeKeyword, qualifiedName, parameters, indent, newLine);
+        caretOffset = CaretOffset(call, qualifiedName, parameters, indent, newLine);
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// 使用者在模組名稱之前寫的那一段：<c>EXEC</c>、<c>EXECUTE</c>，接回傳值的連同 <c>@rc =</c>。
+    /// </summary>
+    /// <remarks>
+    /// 統一改寫成 <c>EXEC</c> 也是合法的 T-SQL，但那是使用者沒有要求的改動；大小寫同樣不動，
+    /// 關鍵字要不要大寫由另一個功能決定。中間的空白收成一格：後面每一列都對齊到這一段的寬度。
+    /// </remarks>
+    /// <param name="statement">從 <c>EXEC</c> 開始的整句。</param>
+    [Localizable(false)]
+    public static string ReadCall(string statement)
+    {
+        var tokens = SqlTokenizer.Tokenize(statement);
+
+        if (tokens.Count == 0 || tokens[0].Kind != SqlTokenKind.Identifier)
+        {
+            return "EXEC";
+        }
+
+        var parts = new string[SqlTokenNavigator.SkipReturnStatus(tokens, 1)];
+
+        for (var index = 0; index < parts.Length; index++)
+        {
+            parts[index] = tokens[index].Text;
+        }
+
+        return string.Join(" ", parts);
     }
 
     /// <remarks>
@@ -111,7 +140,7 @@ public static class SqlProcedureCallText
     /// 這裡重算一次而不是在迴圈裡記，是因為 DECLARE 那一段的長度只有這裡算得準。
     /// </remarks>
     private static int CaretOffset(
-        string executeKeyword,
+        string call,
         string qualifiedName,
         IReadOnlyList<SqlStatementParameter> parameters,
         string indent,
@@ -121,7 +150,7 @@ public static class SqlProcedureCallText
         AppendDeclarations(declarations, parameters, indent, newLine);
 
         return declarations.Length
-            + executeKeyword.Length + 1
+            + call.Length + 1
             + qualifiedName.Length + 1
             + parameters[0].Name.Length
             + " = ".Length;

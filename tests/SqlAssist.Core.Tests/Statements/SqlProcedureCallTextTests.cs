@@ -99,6 +99,17 @@ public sealed class SqlProcedureCallTextTests
         Assert.StartsWith(keyword + " dbo.usp_Loan_Renew ", text);
     }
 
+    /// <summary>名稱之前那一段照原文，接回傳值的連同變數一起；空白收成一格，後面的列才對得齊。</summary>
+    [Theory]
+    [InlineData("EXEC dbo.usp_Loan_Renew", "EXEC")]
+    [InlineData("  execute usp_Loan_Renew", "execute")]
+    [InlineData("EXEC @rc = dbo.usp_Loan_Renew", "EXEC @rc =")]
+    [InlineData("Exec\t@rc=[dbo].[usp_Loan_Renew]", "Exec @rc =")]
+    public void 讀出名稱之前那一段(string statement, string expected)
+    {
+        Assert.Equal(expected, SqlProcedureCallText.ReadCall(statement));
+    }
+
     /// <remarks>
     /// 縮排裡有定位字元時，續行只補「EXEC 名稱 」那一段的寬度：
     /// 一個定位字元只算一個字元，把它算進續行的空白數就會歪掉。

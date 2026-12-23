@@ -207,19 +207,8 @@ public static class SqlScriptObjectSuggestions
     {
         var previous = tokens[name - 1];
 
-        if (previous.IsKeyword("PROCEDURE") || previous.IsKeyword("PROC") || IsExecute(previous))
-        {
-            return true;
-        }
-
-        return name >= 3 &&
-               previous.Kind == SqlTokenKind.Operator &&
-               previous.Value == "=" &&
-               tokens[name - 2].Kind == SqlTokenKind.Variable &&
-               IsExecute(tokens[name - 3]);
+        return previous.IsKeyword("PROCEDURE") || previous.IsKeyword("PROC") || SqlExecutedModule.FindCall(tokens, name - 1) >= 0;
     }
-
-    private static bool IsExecute(SqlToken token) => token.IsKeyword("EXEC") || token.IsKeyword("EXECUTE");
 
     private static SqlSuggestion DataSource(string name, string description, SqlScriptTable? table = null)
     {

@@ -30,6 +30,7 @@ public sealed class SqlColumnOwnerTests
     [InlineData("MERGE dbo.Loan AS t USING dbo.Copy AS s ON t.CopyNo = s.CopyNo WHEN MATCHED THEN UPDATE SET |", "Loan")]
     [InlineData("MERGE INTO dbo.Loan t USING dbo.Copy s ON t.CopyNo = s.CopyNo WHEN NOT MATCHED THEN INSERT (|", "Loan")]
     [InlineData("INSERT INTO dbo.Loan (|", "Loan")]
+    [InlineData("INSERT INTO dbo.Loan WITH (TABLOCK, HOLDLOCK) (CopyNo, |", "Loan")]
     [InlineData("INSERT INTO dbo.Loan (CopyNo, |", "Loan")]
     [InlineData("INSERT dbo.Loan (|", "Loan")]
     [InlineData("INSERT TOP (5) INTO dbo.Loan (|", "Loan")]

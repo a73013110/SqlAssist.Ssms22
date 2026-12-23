@@ -275,7 +275,7 @@ internal sealed class SqlProcedureCallExpansion : SqlStatementExpansion
         }
 
         var text = SqlProcedureCallText.Build(
-            ExecuteKeyword(site.StatementText),
+            SqlProcedureCallText.ReadCall(site.StatementText),
             insertedName,
             parameters,
             site.Indent,
@@ -288,27 +288,6 @@ internal sealed class SqlProcedureCallExpansion : SqlStatementExpansion
             CompletionText.ExecuteExpanded(Object.QualifiedName, parameters.Count),
             caretOffset,
             parameters.Count);
-    }
-
-    /// <summary>
-    /// 使用者原本寫的是 <c>EXEC</c> 還是 <c>EXECUTE</c>，照原文帶回去。
-    /// </summary>
-    /// <remarks>
-    /// 統一改寫成 <c>EXEC</c> 也是合法的 T-SQL，但那是他沒有要求的改動——
-    /// 與展開萬用字元時保留使用者自己寫的限定字（<c>dbo.PUBLISHER.*</c>）是同一條。
-    /// 大小寫同樣不動：關鍵字要不要大寫由另一個功能決定。
-    /// </remarks>
-    private static string ExecuteKeyword(string statementText)
-    {
-        var text = statementText.TrimStart();
-        var length = 0;
-
-        while (length < text.Length && char.IsLetter(text[length]))
-        {
-            length++;
-        }
-
-        return length == 0 ? "EXEC" : text.Substring(0, length);
     }
 }
 

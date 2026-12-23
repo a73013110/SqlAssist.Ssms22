@@ -781,6 +781,13 @@ public static class SqlCompletionContextAnalyzer
             return CompletionTarget.Procedure;
         }
 
+        // EXEC @rc = | 接回傳值，要的仍是程序；展開從 EXEC 換起，@rc = 照樣留著。
+        if (SqlExecutedModule.FindCall(tokens, SqlTokenNavigator.CountEndingBy(tokens, text.Length) - 1) is var call and >= 0)
+        {
+            keywordStart = tokens[call].Start;
+            return CompletionTarget.Procedure;
+        }
+
         intent = CompletionIntent.Reference;
 
         // EXEC … WITH RESULT SETS (AS OBJECT 取的是資料表、檢視或資料表值函式的資料行形狀，AS TYPE 取資料表型別的。

@@ -67,14 +67,23 @@ public sealed class SqlExecutedModule
             index--;
         }
 
-        if (index < 0 ||
-            (!tokens[index].IsKeyword("EXEC") && !tokens[index].IsKeyword("EXECUTE")))
+        return index >= 0 && IsExecute(tokens[index]) ? ParseName(tokens, SqlTokenNavigator.SkipReturnStatus(tokens, index + 1)) : null;
+    }
+
+    /// <summary><paramref name="last"/> 之後寫的是被呼叫的模組時，回傳那個 <c>EXEC</c>；否則 -1。</summary>
+    /// <remarks><c>EXEC |</c> 與接回傳值的 <c>EXEC @rc = |</c> 是同一格。</remarks>
+    internal static int FindCall(IReadOnlyList<SqlToken> tokens, int last)
+    {
+        if (last >= 0 && IsExecute(tokens[last]))
         {
-            return null;
+            return last;
         }
 
-        return ParseName(tokens, index + 1);
+        var execute = last - 2;
+        return execute >= 0 && IsExecute(tokens[execute]) && SqlTokenNavigator.SkipReturnStatus(tokens, execute + 1) == last + 1 ? execute : -1;
     }
+
+    private static bool IsExecute(SqlToken token) => token.IsKeyword("EXEC") || token.IsKeyword("EXECUTE");
 
     /// <summary>
     /// 讀 <c>EXEC</c> 後面那個一到四段的名稱。
