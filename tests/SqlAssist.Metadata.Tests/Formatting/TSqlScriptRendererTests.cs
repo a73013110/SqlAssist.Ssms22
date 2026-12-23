@@ -771,6 +771,44 @@ public sealed class TSqlScriptRendererTests
         Assert.DoesNotContain("IS_DISABLED", script);
     }
 
+    /// <remarks>
+    /// 主索引鍵與唯一條件約束也停用得了。停用叢集索引之後整張表就讀不到，所以排在所有索引都建完之後；
+    /// 風格省略系統配的名稱時也要留著，不然停用指到一個不存在的名字。
+    /// </remarks>
+    [Theory]
+    [InlineData(SqlConstraintPlacement.Inline)]
+    [InlineData(SqlConstraintPlacement.SeparateStatement)]
+    public void 停用的主索引鍵與唯一條件約束在索引都建完之後停回去(SqlConstraintPlacement placement)
+    {
+        var disabled = new SqlIndexOptions(isDisabled: true);
+        var structure = new SqlObjectStructure(
+            new SqlObjectDetail(
+                new SqlObjectInfo(1, "dbo", "Loan", SqlObjectKind.Table),
+                new[] { new SqlColumnInfo(1, "LoanId", "int", false), new SqlColumnInfo(2, "Status", "tinyint", false) }),
+            new[]
+            {
+                new SqlIndexInfo(1, "PK__Loan__6E1F6D1A", new[] { new SqlIndexColumn("LoanId") },
+                    isPrimaryKey: true, isUnique: true, typeDescription: "CLUSTERED", options: disabled, isSystemNamed: true),
+                new SqlIndexInfo(2, "UQ__Loan__3BD019AF", new[] { new SqlIndexColumn("Status") },
+                    isUnique: true, isUniqueConstraint: true, typeDescription: "NONCLUSTERED", options: disabled, isSystemNamed: true),
+                new SqlIndexInfo(3, "IX_Loan_Status", new[] { new SqlIndexColumn("Status") }, typeDescription: "NONCLUSTERED")
+            });
+
+        var script = TSqlScriptRenderer.Default.Render(structure, Context(SqlScriptOptions.Fidelity with
+        {
+            ConstraintNaming = SqlConstraintNaming.OnlyUserNamed,
+            PrimaryKeyPlacement = placement,
+            UniqueConstraintPlacement = placement
+        }));
+
+        Assert.Contains("CONSTRAINT [PK__Loan__6E1F6D1A] PRIMARY KEY", script);
+        Assert.Contains("CONSTRAINT [UQ__Loan__3BD019AF] UNIQUE", script);
+        var created = script.IndexOf("CREATE NONCLUSTERED INDEX [IX_Loan_Status]", StringComparison.Ordinal);
+        var primaryKey = script.IndexOf("ALTER INDEX [PK__Loan__6E1F6D1A] ON [dbo].[Loan] DISABLE", StringComparison.Ordinal);
+        Assert.InRange(created, 0, primaryKey);
+        Assert.Contains("ALTER INDEX [UQ__Loan__3BD019AF] ON [dbo].[Loan] DISABLE", script);
+    }
+
     // ── CHECK 條件約束 ────────────────────────────────────────────────
 
     [Fact]

@@ -249,11 +249,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
                 }
 
                 statements.Add(new Statement(BuildCreateIndex(index, name, context), batched: true));
-
-                if (index.Options.IsDisabled)
-                {
-                    statements.Add(new Statement(BuildDisableIndex(index, name, context), batched: true));
-                }
             }
         }
 
@@ -273,9 +268,31 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             }
         }
 
+        AppendDisabledIndexes(statements, structure, name, context);
         AppendSystemVersioning(statements, structure.Storage.SystemVersioning, name, context);
         AppendTriggers(statements, structure, context);
         AppendExtendedProperties(statements, structure, context);
+    }
+
+    /// <summary>停用的索引；主索引鍵與唯一條件約束背後的那一個也算。</summary>
+    /// <remarks>
+    /// 全部排在索引與外來鍵都建完之後：叢集索引一停用，整張表就讀不到，接著的 <c>CREATE INDEX</c>
+    /// 與 <c>ADD FOREIGN KEY</c> 都會失敗。
+    /// </remarks>
+    private static void AppendDisabledIndexes(
+        List<Statement> statements,
+        SqlObjectStructure structure,
+        string name,
+        SqlScriptContext context)
+    {
+        foreach (var index in structure.Indexes)
+        {
+            if (index.Options.IsDisabled &&
+                (index.IsPrimaryKey || (context.Options.IncludeIndexes && index.Form != SqlIndexForm.Other)))
+            {
+                statements.Add(new Statement(BuildDisableIndex(index, name, context), batched: true));
+            }
+        }
     }
 
     /// <summary>寫不進 <c>CREATE TABLE</c> 的特性寫成註解，放在它前面。</summary>
@@ -522,7 +539,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         string tableName,
         SqlScriptContext context)
     {
-        var options = NamingOptions(constraint, context.Options);
+        var options = NamingOptions(constraint.IsDisabled, context.Options);
         var builder = new StringBuilder();
         builder.Append("ALTER TABLE ").Append(tableName)
             .Append(constraint.IsDisabled || withNoCheck ? " WITH NOCHECK ADD " : " ADD ");
@@ -600,7 +617,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         foreach (var index in structure.Indexes)
         {
             if ((!index.IsPrimaryKey && (!options.IncludeIndexes || index.Form == SqlIndexForm.Other)) ||
-                ((index.IsPrimaryKey || index.IsUniqueConstraint) && !RetainsConstraintName(index.Name, index.IsSystemNamed, options)))
+                ((index.IsPrimaryKey || index.IsUniqueConstraint) && !RetainsConstraintName(index.Name, index.IsSystemNamed, NamingOptions(index.Options.IsDisabled, options))))
             {
                 continue;
             }
@@ -612,14 +629,14 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
         foreach (var check in structure.CheckConstraints)
         {
-            if (options.IncludeCheckConstraints && RetainsConstraintName(check.Name, check.IsSystemNamed, NamingOptions(check, options)))
+            if (options.IncludeCheckConstraints && RetainsConstraintName(check.Name, check.IsSystemNamed, NamingOptions(check.IsDisabled, options)))
             {
                 constraints.Add(check.Name);
             }
         }
         foreach (var key in structure.ForeignKeys)
         {
-            if (options.IncludeForeignKeys && RetainsConstraintName(key.Name, key.IsSystemNamed, NamingOptions(key, options)))
+            if (options.IncludeForeignKeys && RetainsConstraintName(key.Name, key.IsSystemNamed, NamingOptions(key.IsDisabled, options)))
             {
                 constraints.Add(key.Name);
             }
@@ -974,7 +991,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     private static string KeyConstraintBody(SqlIndexInfo index, SqlScriptOptions options)
     {
         var builder = new StringBuilder();
-        AppendConstraintName(builder, index.Name, index.IsSystemNamed, options);
+        AppendConstraintName(builder, index.Name, index.IsSystemNamed, NamingOptions(index.Options.IsDisabled, options));
         builder.Append(index.IsPrimaryKey ? "PRIMARY KEY " : "UNIQUE ")
             .Append(index.TypeDescription)
             .Append(" (").Append(KeyColumns(index, options)).Append(')');
@@ -1024,9 +1041,9 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
     }
 
-    // 後續 NOCHECK 必須指到同一個約束；可執行性優先於省略系統名稱的風格。
-    private static SqlScriptOptions NamingOptions(SqlRuleConstraint constraint, SqlScriptOptions options) =>
-        constraint.IsDisabled && options.ConstraintNaming != SqlConstraintNaming.Always
+    // 後續的 NOCHECK 與 DISABLE 必須指到同一個約束；可執行性優先於省略系統名稱的風格。
+    private static SqlScriptOptions NamingOptions(bool isDisabled, SqlScriptOptions options) =>
+        isDisabled && options.ConstraintNaming != SqlConstraintNaming.Always
             ? options with { ConstraintNaming = SqlConstraintNaming.Always } : options;
 
     private static string BuildConstraint(SqlIndexInfo index, string tableName, SqlScriptContext context)
@@ -1034,7 +1051,8 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         var options = context.Options;
         var builder = new StringBuilder();
         builder.Append("ALTER TABLE ").Append(tableName).Append(" ADD ").Append(KeyConstraintBody(index, options));
-        return Complete(builder, ConstraintMissing(index.Name, index.IsSystemNamed, tableName, options), context);
+        var naming = NamingOptions(index.Options.IsDisabled, options);
+        return Complete(builder, ConstraintMissing(index.Name, index.IsSystemNamed, tableName, naming), context);
     }
 
     /// <summary>
