@@ -38,7 +38,7 @@
 | 通知島的形態狀態機、浮層定位、表面、提醒檢視、附條、對齊基準、狀態圖示與換字 | `Ssms22/Notifications/NotificationIslandState.cs`、`NotificationPlacement.cs`、`Ssms22/UI/NotificationIsland.cs`、`NotificationPromptView.cs`、`NotificationActivityStrip.cs`、`NotificationLayout.cs`、`NotificationTicker.cs` |
 | 通知專屬的動畫節奏；可中斷的彈簧 | `Ssms22/UI/NotificationMotion.cs`、`SpringMotion.cs` |
 | 浮層（通知島、浮動預覽）的進出場、進度圈、膠囊與狀態圖示 | `Ssms22/UI/SurfaceMotion.cs`、`SurfaceCapsule.cs`、`SurfaceStatusIcon.cs` |
-| 結構預覽的內容與分層載入（浮動與工具窗共用）；浮動外殼 | `Ssms22/Preview/SqlStructurePanel.cs`、`SqlStructurePresenter.cs`；`PreviewSurface.cs` |
+| 結構預覽的內容與分層載入（浮動與工具窗共用）；浮動外殼 | `Ssms22/Preview/SqlStructurePanel.cs`（抬頭 `SqlStructureHeader.cs`、資料格 `SqlStructureGrids.cs`、資料列 `SqlStructureRows.cs`）、`SqlStructurePresenter.cs`；`PreviewSurface.cs` |
 | 浮層的圓角、柔影與叉號 | `Ssms22/UI/SqlAssistChrome.Surfaces.cs` |
 | 通知內容、活動期限、全域控制器、右下浮層與提醒按鈕派送 | `Ssms22/Notifications/NotificationPresenter.cs`、`NotificationLifecycle.cs`、`NotificationIslandController.cs`、`NotificationOverlay.cs`、`NotificationActionRouter.cs` |
 

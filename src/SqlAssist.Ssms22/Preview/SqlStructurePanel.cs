@@ -1,17 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Microsoft.VisualStudio.Imaging;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Text.Editor;
 using SqlAssist.Core.Completion;
@@ -20,11 +17,12 @@ using SqlAssist.Core.Localization;
 using SqlAssist.Core.Matching;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Snippets;
-using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Settings;
 using SqlAssist.Ssms22.UI;
+using static SqlAssist.Ssms22.Preview.SqlStructureRows;
+using GridColumn = SqlAssist.Ssms22.Preview.SqlStructureGrids.GridColumn;
 
 namespace SqlAssist.Ssms22.Preview;
 
@@ -48,35 +46,6 @@ namespace SqlAssist.Ssms22.Preview;
 /// </remarks>
 internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposable
 {
-    /// <summary>
-    /// 內建對照表的一列。
-    /// </summary>
-    /// <remarks>
-    /// 四個具名屬性而不是索引子：資料格的複製與空欄收合都靠繫結路徑反射屬性，
-    /// <c>[0]</c> 這種路徑在那條路上讀不出來，症狀是整張表複製出來一片空白。
-    /// </remarks>
-    private sealed class ReferenceRow
-    {
-        public ReferenceRow(IReadOnlyList<string> cells)
-        {
-            Cell1 = Cell(cells, 0);
-            Cell2 = Cell(cells, 1);
-            Cell3 = Cell(cells, 2);
-            Cell4 = Cell(cells, 3);
-        }
-
-        public string Cell1 { get; }
-
-        public string Cell2 { get; }
-
-        public string Cell3 { get; }
-
-        public string Cell4 { get; }
-
-        private static string Cell(IReadOnlyList<string> cells, int index) =>
-            index < cells.Count ? cells[index] : string.Empty;
-    }
-
     /// <summary>
     /// 一張內建對照表的分頁。
     /// </summary>
@@ -155,229 +124,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         public string CopiedMessage { get; }
     }
 
-    private sealed class ColumnRow
-    {
-        public ColumnRow(SqlColumnInfo column)
-        {
-            Ordinal = column.Ordinal;
-            Name = column.Name;
-            DataType = column.DataType;
-            FlagList = PreviewChrome.BuildFlags(column);
-            Flags = string.Join(" ", FlagList);
-            Description = SqlDescriptionText.Collapse(column.Description) ?? string.Empty;
-            Computed = DescribeComputed(column);
-            Default = column.DefaultDefinition ?? string.Empty;
-        }
-
-        public int Ordinal { get; }
-
-        public string Name { get; }
-
-        public string DataType { get; }
-
-        /// <summary>畫成一列膠囊徽章的旗標。</summary>
-        public IReadOnlyList<string> FlagList { get; }
-
-        /// <summary>複製時用的純文字版本；徽章欄不是文字欄，複製要有東西可以讀。</summary>
-        public string Flags { get; }
-
-        /// <summary>資料行的 <c>MS_Description</c>；收斂成單行，全文留在 Tooltip 裡。</summary>
-        public string Description { get; }
-
-        public string Computed { get; }
-
-        public string Default { get; }
-
-        /// <remarks>
-        /// <c>PERSISTED</c> 併進運算式那一欄，不另給徽章：T-SQL 自己就把它寫在
-        /// 運算式後面（<c>AS (…) PERSISTED</c>），而它只對計算資料行有意義——
-        /// 開一整欄給一個九成九是空的旗標，是那一欄自己不划算。
-        /// </remarks>
-        private static string DescribeComputed(SqlColumnInfo column)
-        {
-            if (!column.IsComputed)
-            {
-                return string.Empty;
-            }
-
-            var expression = column.ComputedDefinition ?? "COMPUTED";
-
-            return column.Script.IsPersisted ? expression + " PERSISTED" : expression;
-        }
-    }
-
-    private sealed class IndexRow
-    {
-        public IndexRow(SqlIndexInfo index)
-        {
-            Name = index.Name;
-            Kind = index.DescribeKind();
-            KeyColumns = index.DescribeKeyColumns();
-            IncludedColumns = index.DescribeIncludedColumns();
-            Filter = index.FilterDefinition ?? string.Empty;
-            Options = DescribeOptions(index);
-            Location = index.DataSpace?.ToString() ?? string.Empty;
-        }
-
-        public string Name { get; }
-
-        public string Kind { get; }
-
-        public string KeyColumns { get; }
-
-        public string IncludedColumns { get; }
-
-        public string Filter { get; }
-
-        /// <summary>停用狀態，以及與預設值不同的那幾個 <c>WITH</c> 選項。</summary>
-        public string Options { get; }
-
-        /// <summary>檔案群組，或分割配置加上分割資料行。</summary>
-        public string Location { get; }
-
-        /// <remarks>
-        /// 停用與選項擺同一欄：兩者都在回答「這個索引跟預設的不一樣在哪裡」，
-        /// 分成兩欄的話那兩欄有九成的列都是空的。哪些算預設值由
-        /// <see cref="SqlIndexOptions.DescribeNonDefaults"/> 回答，這裡不再判斷一次。
-        ///
-        /// 停用寫在最前面：它不是一個選項，是「這個索引現在沒有資料」。
-        /// </remarks>
-        private static string DescribeOptions(SqlIndexInfo index)
-        {
-            var options = index.Options.DescribeNonDefaults();
-
-            if (!index.Options.IsDisabled)
-            {
-                return string.Join(", ", options);
-            }
-
-            return options.Count == 0
-                ? DisabledText
-                : DisabledText + PreviewText.PartSeparator + string.Join(", ", options);
-        }
-    }
-
-    private sealed class ForeignKeyRow
-    {
-        public ForeignKeyRow(SqlForeignKeyInfo foreignKey)
-        {
-            Name = foreignKey.Name;
-            Columns = foreignKey.DescribeColumns();
-            Actions = foreignKey.DescribeActions();
-        }
-
-        public string Name { get; }
-
-        public string Columns { get; }
-
-        public string Actions { get; }
-    }
-
-    private sealed class ParameterRow
-    {
-        public ParameterRow(SqlParameterInfo parameter)
-        {
-            Ordinal = parameter.Ordinal;
-            Name = parameter.Name;
-            DataType = parameter.DataType;
-            Direction = parameter.IsOutput ? "OUTPUT" : string.Empty;
-        }
-
-        /// <summary>參數的順序；照位置傳引數時要的正是這個號碼。</summary>
-        public int Ordinal { get; }
-
-        public string Name { get; }
-
-        public string DataType { get; }
-
-        public string Direction { get; }
-    }
-
-    private sealed class CheckRow
-    {
-        public CheckRow(SqlCheckConstraint constraint)
-        {
-            Name = constraint.Name;
-            Column = constraint.ColumnName ?? string.Empty;
-            Definition = constraint.Definition;
-            State = DescribeState(constraint);
-        }
-
-        public string Name { get; }
-
-        /// <summary>寫在單一資料行上的條件約束；寫在資料表層級時是空的。</summary>
-        public string Column { get; }
-
-        public string Definition { get; }
-
-        public string State { get; }
-
-        /// <remarks>
-        /// 停用一定要標。看的人多半正在問「為什麼這筆資料進得來」，
-        /// 而一個停用的 <c>CHECK</c> 在清單上與啟用的長得一模一樣。
-        /// 系統命名也一起標：那種名字每建一次就換一個，照著它寫指令碼會讓
-        /// 同一張表在兩個資料庫裡對不起來。
-        /// </remarks>
-        private static string DescribeState(SqlCheckConstraint constraint)
-        {
-            var parts = new List<string>(3);
-
-            if (constraint.IsDisabled)
-            {
-                parts.Add(DisabledText);
-            }
-
-            if (constraint.IsNotForReplication)
-            {
-                parts.Add("NOT FOR REPLICATION");
-            }
-
-            if (constraint.IsSystemNamed)
-            {
-                parts.Add(PreviewText.SystemNamed);
-            }
-
-            return string.Join(PreviewText.PartSeparator, parts);
-        }
-    }
-
-    private sealed class TriggerRow
-    {
-        public TriggerRow(SqlTriggerInfo trigger)
-        {
-            Name = trigger.Name;
-            State = DescribeState(trigger);
-        }
-
-        public string Name { get; }
-
-        public string State { get; }
-
-        /// <remarks>
-        /// 取不到定義要寫出來，不能只是留白：那一句是「這個觸發程序仍然會執行，
-        /// 只是這裡看不到它做什麼」，而空白會被讀成「它沒做什麼」。
-        /// </remarks>
-        private static string DescribeState(SqlTriggerInfo trigger)
-        {
-            var parts = new List<string>(2);
-
-            if (trigger.IsDisabled)
-            {
-                parts.Add(DisabledText);
-            }
-
-            if (!trigger.CanScript)
-            {
-                parts.Add(PreviewText.TriggerDefinitionUnavailable);
-            }
-
-            return string.Join(PreviewText.PartSeparator, parts);
-        }
-    }
-
-    /// <summary>索引、條件約束與觸發程序共用的停用字樣。</summary>
-    private static string DisabledText => CommonText.Disabled;
-
     /// <summary>
     /// 一個資料格分頁的完整宣告。
     /// </summary>
@@ -422,57 +168,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     }
 
     /// <summary>
-    /// 資料格的一欄。
-    /// </summary>
-    /// <remarks>
-    /// 兩件事只有欄自己知道，因此寫在宣告裡而不是散在建立資料格的迴圈裡：
-    ///
-    /// 自由文字欄（說明、運算式、篩選條件、條件約束定義）不能讓一段兩百字的說明把它
-    /// 後面的每一欄都推出視窗外。每張表最長的那一欄吃剩餘寬度（<see cref="Fill"/>），
-    /// 其餘自由文字欄設寬度上限；只設上限的那一版在寬視窗裡照樣把說明截斷，而右邊
-    /// 明明還空著一大片。名稱與型別不設上限——那幾欄本來就短。
-    ///
-    /// 有些欄整張表都是空的（沒有計算資料行、沒有掛說明、沒有篩選索引）。那一欄
-    /// 仍佔著標題與內距而一個字都沒有，所以整欄收掉。
-    /// </remarks>
-    private readonly struct GridColumn
-    {
-        /// <summary>自由文字欄的寬度上限，以預設預覽寬度（620）估的。</summary>
-        public const double TextWidth = 260;
-
-        /// <summary>吃剩餘寬度的那一欄再窄也保留的寬度；再窄就一個詞都讀不完。</summary>
-        public const double FillMinimumWidth = 160;
-
-        public GridColumn(string header, string path, double maximumWidth = 0, bool optional = false, bool fill = false)
-        {
-            Header = header;
-            Path = path;
-            MaximumWidth = maximumWidth;
-            Optional = optional;
-            Fill = fill;
-        }
-
-        public string Header { get; }
-
-        public string Path { get; }
-
-        /// <summary>0 代表不設上限。</summary>
-        public double MaximumWidth { get; }
-
-        /// <summary>這一次的資料裡整欄都是空的時候收掉。</summary>
-        public bool Optional { get; }
-
-        /// <summary>吃剩餘寬度；一張表只給最長的那一欄。</summary>
-        public bool Fill { get; }
-
-        /// <summary>會長到讀不完的那幾欄；換行開關只作用在它們身上。</summary>
-        public bool IsFreeText => Fill || MaximumWidth > 0;
-
-        public static implicit operator GridColumn((string Header, string Path) column) =>
-            new(column.Header, column.Path);
-    }
-
-    /// <summary>
     /// 分頁列右側工具的字級。
     /// </summary>
     /// <remarks>
@@ -484,29 +179,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// <summary>搜尋框的寬度；夠打一個欄名，又不把分頁擠出這一列。</summary>
     private const double SearchWidth = 168;
 
-    private readonly TextBlock _title;
-    private readonly CrispImage _kindIcon;
-    private readonly SqlPill _kindPill;
-    private readonly SqlPill _keyPill;
-    private readonly SqlPill _pendingPill;
-    private readonly SqlPill _failurePill;
-    private readonly TextBlock _signature;
-    private readonly TextBlock _description;
-
-    /// <summary>名稱底下那幾行的展開箭頭；有東西收著才出現。</summary>
-    private readonly Button _leadToggle;
-
-    /// <summary>
-    /// 寫法與說明要不要整段攤開；所有預覽共用，這次開過下次還是開著。
-    /// </summary>
-    /// <remarks>
-    /// 跟著人走而不是跟著內容走：看 MERGE 時攤開的人，換到 CONVERT 多半也要看完整寫法；
-    /// 每換一項就收回去，等於每一次都要再按一次。
-    /// </remarks>
-    private static bool _leadExpanded;
-
-    /// <summary>完整的寫法；收著時畫面上只有第一行。</summary>
-    private string _signatureText = string.Empty;
+    private readonly SqlStructureHeader _header = new();
+    private readonly SqlStructureGrids _grids;
     private readonly TextBlock _status;
     private readonly TabControl _tabs;
 
@@ -523,23 +197,9 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     private readonly Button _clearSearch;
     private readonly ToggleButton _wrap;
     private readonly DispatcherTimer _searchDelay;
-    private readonly DataGridTemplateColumn _flags;
-
-    /// <summary>抬頭：名稱、摘要與宿主的工具。</summary>
-    private readonly DockPanel _header;
-
-    /// <summary>抬頭右上角留給宿主的那一格。</summary>
-    private readonly ContentControl _headerTools;
 
     /// <summary>目前套用的字級；相同就不重建樣式。</summary>
-    private SqlAssistChrome.Metrics _metrics;
-
     private double _fontSize;
-
-    /// <summary>自由文字欄的兩種儲存格樣式；換行開關換的是這一份，不重建資料格。</summary>
-    private readonly Style _cellLine;
-
-    private readonly Style _cellWrapped;
 
     private int _openContextMenuCount;
 
@@ -557,12 +217,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
     /// <summary>這一輪搜尋字在指令碼上的命中；分頁數字與畫面上的高亮讀同一份。</summary>
     private MatchHighlightSet? _scriptHits;
-
-    /// <summary>整欄都空就收掉的那些欄；每次填完資料重新判斷一次。</summary>
-    private readonly HashSet<DataGridColumn> _optionalColumns = new();
-
-    /// <summary>會長到讀不完的那幾欄；換行開關只換它們的樣板。</summary>
-    private readonly List<DataGridTemplateColumn> _freeTextColumns = new();
 
     private readonly List<ContextMenu> _contextMenus = new();
 
@@ -592,91 +246,12 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     {
         _textView = textView;
         VsThemeBrushes.Apply(this);
-        _metrics = SqlAssistChrome.DefaultMetrics;
-
-        _title = new TextBlock
-        {
-            FontFamily = SqlAssistChrome.InterfaceFont,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center
-        }.WithTheme(TextBlock.ForegroundProperty, ThemeBrush.ListForeground);
-        _title.SetBinding(ToolTipProperty,
-            new Binding(nameof(TextBlock.Text)) { Source = _title });
-
-        // 抬頭只有一列：名稱後面接幾顆膠囊，順序與 SQL Search 清單列相同（名稱 → 種類 →
-        // 次要標記）。種類、主索引鍵與載入狀態原本是名稱底下一整行淡色字，而規模數字
-        // 已經寫在分頁標籤上——那一行留著只是把同一件事說兩次，還多佔一列。
-        _kindIcon = PreviewChrome.CreateObjectIcon();
-        _kindPill = new SqlPill(_kindIcon);
-
-        // 主索引鍵是這個視窗唯一的強調色：它回答「這張表靠什麼認一筆」，而且只列欄名，
-        // 排序方向要看的人到索引分頁去看——總覽裡的 ASC 是每一次都在的雜訊。
-        _keyPill = new SqlPill(SqlIcon.PrimaryKey);
-
-        _pendingPill = new SqlPill();
-
-        // 第四層查詢失敗時底下每一頁都會說謊：沒有索引、沒有外來鍵、「沒有主索引鍵」
-        // ——那全是空清單，不是答案。這一顆同時是使用者唯一看得到的線索。
-        _failurePill = new SqlPill(SqlIcon.Warning)
-        {
-            Text = PreviewText.LoadFailedPill,
-            ToolTip = PreviewText.LoadFailedToolTip
-        };
-
-        var pills = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(SqlAssistChrome.Spacing.Group, 0, 0, 0)
-        };
-
-        foreach (var pill in new[] { _kindPill, _keyPill, _pendingPill, _failurePill })
-        {
-            pill.Margin = new Thickness(0, 0, SqlAssistChrome.Spacing.Tight, 0);
-            pill.MaxWidth = 280;
-            pill.Visibility = Visibility.Collapsed;
-            pills.Children.Add(pill);
-        }
-
-        // 靠左而且膠囊先停：整列只量自己的寬度，放得下時膠囊緊跟在名稱後面；
-        // 放不下時讓的是可以省略的名稱，膠囊不被擠出這一列。
-        var titleRow = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left };
-        DockPanel.SetDock(pills, Dock.Right);
-        titleRow.Children.Add(pills);
-        titleRow.Children.Add(_title);
-
-        // 內建名稱的簽章自己一行：那是使用者開這個視窗時第一個要看的東西。
-        _signature = SqlAssistChrome.CreateMetadataText(string.Empty, SqlAssistChrome.DefaultMetrics);
-        _signature.Margin = new Thickness(0, 4, 0, 0);
-        _signature.Visibility = Visibility.Collapsed;
-
-        // 資料表描述排在名稱底下：那是使用者自己寫的一句話，膠囊說不出來。
-        // 沒有掛說明時整列收掉，不留一條空白撐高標題。
-        _description = SqlAssistChrome.CreateMetadataText(string.Empty, SqlAssistChrome.DefaultMetrics);
-        _description.Margin = new Thickness(0, 3, 0, 0);
-        _description.Visibility = Visibility.Collapsed;
-
-        // 一個「更多／收起」管寫法與說明兩段：MERGE 的寫法有七行，平常攤開就把分頁擠到視窗下半。
-        // 收著時每段一行、全文在 Tooltip，要讀的人按一下攤開。它貼在這兩段最後一行的尾端，就是字被
-        // 截斷的地方；兩段各一個的話，抬頭多兩個按鈕卻只是同一件事。
-        _leadToggle = SqlAssistChrome.CreateLinkButton(PreviewText.LeadMore);
-        _leadToggle.Focusable = false;
-        _leadToggle.VerticalAlignment = VerticalAlignment.Bottom;
-        _leadToggle.Margin = new Thickness(SqlAssistChrome.Spacing.Tight, 0, 0, 0);
-        _leadToggle.Visibility = Visibility.Collapsed;
-        _leadToggle.Click += (_, _) => SqlAssistPlatformGuard.Run("切換預覽抬頭的展開", () =>
-        {
-            _leadExpanded = !_leadExpanded;
-            ApplyLead();
-        });
+        _grids = new SqlStructureGrids(CreateGridMenu);
 
         _status = SqlAssistChrome.CreateStatusText(SqlAssistChrome.DefaultMetrics);
         _status.Margin = new Thickness(24, 0, 24, 6);
 
-        _cellLine = CreateCellStyle(wrap: false);
-        _cellWrapped = CreateCellStyle(wrap: true);
-
-        var columns = CreateGrid(
+        var columns = _grids.Create(
             ("#", nameof(ColumnRow.Ordinal)),
             (SqlKindText.Column, nameof(ColumnRow.Name)),
             (CommonText.Type, nameof(ColumnRow.DataType)),
@@ -686,11 +261,9 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
         // NULL、PK、IDENTITY 三個文字欄收成一欄膠囊，插在型別後面。
         // 它與文字欄一樣可收：一張全部可為 NULL、又沒有主索引鍵的表一個徽章都沒有。
-        _flags = CreateFlagsColumn();
-        columns.Columns.Insert(3, _flags);
-        _optionalColumns.Add(_flags);
+        _grids.InsertFlags(columns, 3);
 
-        var indexes = CreateGrid(
+        var indexes = _grids.Create(
             (PreviewText.HeaderIndex, nameof(IndexRow.Name)),
             (CommonText.Kind, nameof(IndexRow.Kind)),
             (PreviewText.HeaderKeyColumns, nameof(IndexRow.KeyColumns)),
@@ -699,22 +272,22 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             new GridColumn(PreviewText.HeaderOptions, nameof(IndexRow.Options), optional: true),
             new GridColumn(PreviewText.HeaderLocation, nameof(IndexRow.Location), optional: true));
 
-        var foreignKeys = CreateGrid(
+        var foreignKeys = _grids.Create(
             (PreviewText.HeaderForeignKey, nameof(ForeignKeyRow.Name)),
             new GridColumn(PreviewText.HeaderReferences, nameof(ForeignKeyRow.Columns), fill: true),
             new GridColumn(PreviewText.HeaderActions, nameof(ForeignKeyRow.Actions), optional: true));
 
-        var checks = CreateGrid(
+        var checks = _grids.Create(
             (SqlKindText.Constraint, nameof(CheckRow.Name)),
             new GridColumn(SqlKindText.Column, nameof(CheckRow.Column), optional: true),
             new GridColumn(CommonText.Definition, nameof(CheckRow.Definition), fill: true),
             new GridColumn(CommonText.Status, nameof(CheckRow.State), optional: true));
 
-        var triggers = CreateGrid(
+        var triggers = _grids.Create(
             (SqlKindText.Trigger, nameof(TriggerRow.Name)),
             new GridColumn(CommonText.Status, nameof(TriggerRow.State), optional: true));
 
-        var parameters = CreateGrid(
+        var parameters = _grids.Create(
             ("#", nameof(ParameterRow.Ordinal)),
             (SqlKindText.Parameter, nameof(ParameterRow.Name)),
             (CommonText.Type, nameof(ParameterRow.DataType)),
@@ -824,8 +397,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         // 換行是一個維持著的狀態不是一次動作，所以是開關不是按鈕。
         _wrap = SqlAssistChrome.CreateIconToggle(SqlIcon.Wrap, PreviewText.WrapToggle);
         _wrap.Focusable = false;
-        _wrap.Checked += (_, _) => SqlAssistPlatformGuard.Run("預覽換行", () => ApplyWrap(true));
-        _wrap.Unchecked += (_, _) => SqlAssistPlatformGuard.Run("預覽取消換行", () => ApplyWrap(false));
+        _wrap.Checked += (_, _) => SqlAssistPlatformGuard.Run("預覽換行", () => SetWrap(true));
+        _wrap.Unchecked += (_, _) => SqlAssistPlatformGuard.Run("預覽取消換行", () => SetWrap(false));
 
         // 一顆複製：有選取就複製選取，沒有就是完整的 CREATE 指令碼——那是按下去的人多半要的；
         // 「整個表格」這種少用的留在右鍵選單。
@@ -841,51 +414,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         tools.Children.Add(_wrap);
         tools.Children.Add(copy);
         SqlAssistChrome.SetTabStripTrailing(_tabs, tools);
-
-        // 寫法與說明疊成一欄，「更多／收起」自成一欄靠底：不論收著或攤開，它都接在最後一行後面，
-        // 而字讓出它的寬度，截斷的省略號不會壓在它底下。
-        var leadText = new StackPanel();
-        leadText.Children.Add(_signature);
-        leadText.Children.Add(_description);
-        var lead = new Grid();
-        lead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        lead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(_leadToggle, 1);
-        lead.Children.Add(leadText);
-        lead.Children.Add(_leadToggle);
-
-        // 放不放得下一行要看這一欄的寬度：視窗縮放、連結出現或收掉時都重新判斷一次。
-        leadText.SizeChanged += (_, eventArgs) =>
-        {
-            if (eventArgs.WidthChanged)
-            {
-                SqlAssistPlatformGuard.Run("重新判斷預覽抬頭是否收著內容", UpdateLeadToggle);
-            }
-        };
-
-        var headerText = new StackPanel();
-        headerText.Children.Add(titleRow);
-        headerText.Children.Add(lead);
-
-        // 抬頭右側留一格給宿主：浮動預覽放圖釘、移到工具視窗與關閉，工具視窗什麼都不放。
-        // 按鈕不在這裡建，因為那幾顆回答的是「這扇窗怎麼收」，而那只有宿主知道。
-        _headerTools = new ContentControl
-        {
-            Focusable = false,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(SqlAssistChrome.Spacing.Group, -4, 0, 0)
-        };
-
-        // 透明底色：抬頭的空白處也要接得到按下，浮動預覽靠它拖抬頭搬動。
-        _header = new DockPanel
-        {
-            Margin = new Thickness(16, 12, 10, 10),
-            LastChildFill = true,
-            Background = Brushes.Transparent
-        };
-        DockPanel.SetDock(_headerTools, Dock.Right);
-        _header.Children.Add(_headerTools);
-        _header.Children.Add(headerText);
 
         var footer = new Grid();
         footer.Children.Add(_status);
@@ -945,8 +473,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// <summary>抬頭右上角的宿主工具（圖釘、移到工具視窗、關閉）；null 是不放。</summary>
     public UIElement? HeaderTools
     {
-        get => _headerTools.Content as UIElement;
-        set => _headerTools.Content = value;
+        get => _header.Tools;
+        set => _header.Tools = value;
     }
 
     /// <summary>
@@ -1000,76 +528,11 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _scriptText = null;
         ResetContent();
         LeaveDocument();
-        SetTitle(objectInfo);
-        ShowPills(pending: CommonText.Loading);
-        SetDescription(null);
+        _header.ShowObject(objectInfo);
+        _header.ShowPills(pending: CommonText.Loading);
+        _header.SetLead(string.Empty, null);
         _status.Text = string.Empty;
         ClearTabs();
-    }
-
-    /// <summary>
-    /// 標題永遠寫在填內容的同一條路上。
-    /// </summary>
-    /// <remarks>
-    /// 只在 <see cref="SetTarget"/> 裡寫標題是不夠的：那條路只有快取沒命中時才走。
-    /// 命中第四層時呼叫端會直接 <see cref="Populate(SqlObjectStructure)"/>，
-    /// 標題就會停在上一個物件上——畫面出現「標題是同義字、內容是資料表」。
-    /// </remarks>
-    private void SetTitle(SqlObjectInfo objectInfo)
-    {
-        SetKind(SqlIcons.GetMoniker(objectInfo.Kind), objectInfo.Kind.ToDisplayName(),
-            SqlIcons.GetImageElement(objectInfo.Kind).AutomationName);
-
-        _title.Inlines.Clear();
-
-        // 指令碼自己宣告的名稱沒有結構描述，那時整段前綴都不寫：[].[#TempTest]
-        // 宣稱有一個叫空字串的結構描述，而 [dbo].[@rows] 連文法都不成立。
-        if (objectInfo.SchemaPrefix is { Length: > 0 } prefix)
-        {
-            _title.Inlines.Add(new Run(prefix)
-                .WithTheme(Run.ForegroundProperty, ThemeBrush.DimForeground));
-        }
-
-        _title.Inlines.Add(new Run(objectInfo.QuotedName)
-        {
-            FontWeight = FontWeights.SemiBold
-        });
-    }
-
-    /// <summary>種類膠囊：圖示與種類文字一起出現，辨識不只靠圖示。</summary>
-    private void SetKind(Microsoft.VisualStudio.Imaging.Interop.ImageMoniker moniker, string name, string? automationName)
-    {
-        _kindIcon.Moniker = moniker;
-        AutomationProperties.SetName(_kindIcon, automationName ?? name);
-        _kindPill.Text = name;
-        _kindPill.Visibility = Visibility.Visible;
-    }
-
-    /// <summary>
-    /// 種類以外的那幾顆膠囊。
-    /// </summary>
-    /// <param name="primaryKey">主索引鍵的欄名；null 表示這一次不談主索引鍵。</param>
-    /// <param name="noPrimaryKey">資料表確定沒有主索引鍵；那是一件值得說的事（堆積表）。</param>
-    /// <param name="pending">還在載入的那一段；null 表示沒有東西在等。</param>
-    private void ShowPills(string? primaryKey = null, bool noPrimaryKey = false, string? pending = null, bool failed = false)
-    {
-        if (primaryKey is not null)
-        {
-            _keyPill.Text = primaryKey;
-            _keyPill.ToolTip = PreviewText.PrimaryKeyToolTip(primaryKey);
-            _keyPill.Tone = SqlPillTone.Accent;
-        }
-        else if (noPrimaryKey)
-        {
-            _keyPill.Text = PreviewText.NoPrimaryKey;
-            _keyPill.ToolTip = null;
-            _keyPill.Tone = SqlPillTone.Neutral;
-        }
-
-        _keyPill.Visibility = Visible(primaryKey is not null || noPrimaryKey);
-        _pendingPill.Text = pending ?? string.Empty;
-        _pendingPill.Visibility = Visible(pending is not null);
-        _failurePill.Visibility = Visible(failed);
     }
 
     /// <summary>
@@ -1117,16 +580,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         ResetContent();
         ClearTabs();
 
-        // 圖示與種類文字與滑鼠停留提示共用同一份對照（SqlBuiltInKinds、SqlIcons）：
-        // 兩個表面畫的是同一個名稱，分成兩份的症狀是改了一邊另一邊沒改。
-        SetKind(SqlIcons.GetMoniker(document.Kind), document.KindName, SqlIcons.GetImageElement(document.Kind).AutomationName);
-        ShowPills();
-
-        _title.Inlines.Clear();
-        _title.Inlines.Add(new Run(document.Title) { FontWeight = FontWeights.SemiBold });
-
-        _signatureText = document.Signature;
-        SetDescription(document.Summary);
+        _header.ShowDocument(document.Title, document.Kind, document.KindName);
+        _header.SetLead(document.Signature, document.Summary);
         _status.Text = string.Empty;
 
         foreach (var tab in _gridTabs)
@@ -1136,7 +591,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
         _scriptText = document.Sql;
         _scriptHeader.Label = document.SqlLabel;
-        _scriptTab.Visibility = Visible(document.Sql.Length > 0);
+        _scriptTab.Visibility = SqlAssistChrome.VisibleWhen(document.Sql.Length > 0);
 
         for (var index = 0; index < _referenceTabs.Count || index < document.References.Count; index++)
         {
@@ -1171,7 +626,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         {
             var used = column < reference.Columns.Count;
             tab.Grid.Columns[column].Header = used ? reference.Columns[column] : string.Empty;
-            tab.Grid.Columns[column].Visibility = Visible(used);
+            tab.Grid.Columns[column].Visibility = SqlAssistChrome.VisibleWhen(used);
         }
 
         var rows = new List<ReferenceRow>(reference.Rows.Count);
@@ -1193,12 +648,11 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             return _referenceTabs[index];
         }
 
-        var grid = CreateGrid(
+        var grid = _grids.Create(
             (string.Empty, nameof(ReferenceRow.Cell1)),
             new GridColumn(string.Empty, nameof(ReferenceRow.Cell2), GridColumn.TextWidth),
             new GridColumn(string.Empty, nameof(ReferenceRow.Cell3), GridColumn.TextWidth),
             new GridColumn(string.Empty, nameof(ReferenceRow.Cell4), GridColumn.TextWidth));
-        ApplyGridMetrics(grid, SqlAssistChrome.CreateColumnHeaderStyle(_metrics));
 
         var header = new SqlTabHeader(string.Empty, SqlIcon.Reference);
         var item = SqlAssistChrome.CreateTab(header, grid);
@@ -1218,12 +672,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         ResetContent();
         LeaveDocument();
 
-        // 沒有物件語意的訊息不顯示種類膠囊，避免誤認為未知種類的物件。
-        _kindPill.Visibility = Visibility.Collapsed;
-        ShowPills();
-        _title.Inlines.Clear();
-        _title.Inlines.Add(new Run(title));
-        SetDescription(message);
+        _header.ShowMessage(title);
+        _header.SetLead(string.Empty, message);
         _status.Text = string.Empty;
         ClearTabs();
     }
@@ -1246,7 +696,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _scriptText = null;
         ResetContent();
         LeaveDocument();
-        SetTitle(structure.Object);
+        _header.ShowObject(structure.Object);
         // 切頁可能同步回報顯示失敗，不能在填入之後再把那句訊息清掉。
         _status.Text = string.Empty;
 
@@ -1255,11 +705,11 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         foreach (var tab in _gridTabs)
         {
             var count = tab.Count(structure);
-            tab.Item.Visibility = Visible((!structure.IsStructurePending || !tab.RequiresStructure) && count > 0);
+            tab.Item.Visibility = SqlAssistChrome.VisibleWhen((!structure.IsStructurePending || !tab.RequiresStructure) && count > 0);
             tab.Header.ShowTotal(count);
         }
 
-        _scriptTab.Visibility = Visible(!structure.IsStructurePending);
+        _scriptTab.Visibility = SqlAssistChrome.VisibleWhen(!structure.IsStructurePending);
 
         if (_tabs.SelectedItem is not TabItem selected || selected.Visibility != Visibility.Visible)
         {
@@ -1269,26 +719,26 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         PopulateSelectedTab();
         UpdateSearchResults();
         ShowStructurePills(structure);
-        SetDescription(structure.Description);
+        _header.SetLead(string.Empty, structure.Description);
     }
 
     private void ShowStructurePills(SqlObjectStructure structure)
     {
         if (structure.IsStructurePending)
         {
-            ShowPills(pending: PreviewText.IndexesLoading);
+            _header.ShowPills(pending: PreviewText.IndexesLoading);
         }
         else if (structure.IsStructureUnavailable)
         {
-            ShowPills(failed: true);
+            _header.ShowPills(failed: true);
         }
         else if (structure.PrimaryKey is { } primaryKey)
         {
-            ShowPills(primaryKey: primaryKey.DescribeKeyColumnNames());
+            _header.ShowPills(primaryKey: primaryKey.DescribeKeyColumnNames());
         }
         else
         {
-            ShowPills(noPrimaryKey: structure.Object.Kind == SqlObjectKind.Table);
+            _header.ShowPills(noPrimaryKey: structure.Object.Kind == SqlObjectKind.Table);
         }
     }
 
@@ -1314,7 +764,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         }
 
         PopulateSelectedTab();
-        _scriptNavigation.Visibility = Visible(ReferenceEquals(_tabs.SelectedItem, _scriptTab));
+        _scriptNavigation.Visibility = SqlAssistChrome.VisibleWhen(ReferenceEquals(_tabs.SelectedItem, _scriptTab));
     }
 
     /// <summary>
@@ -1331,7 +781,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             return;
         }
 
-        _scriptNavigation.Visibility = Visible(ReferenceEquals(tab, _scriptTab));
+        _scriptNavigation.Visibility = SqlAssistChrome.VisibleWhen(ReferenceEquals(tab, _scriptTab));
 
         if (_structure is null && _document is null)
         {
@@ -1391,29 +841,10 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         {
             rows = tab.Rows(structure);
             _rows.Add(tab, rows);
-            UpdateOptionalColumns(tab.Grid, rows);
+            _grids.CollapseEmptyColumns(tab.Grid, rows);
         }
 
         return rows;
-    }
-
-    /// <summary>
-    /// 把這一次整欄都是空的那些欄收掉。
-    /// </summary>
-    /// <remarks>
-    /// 只在填入之後做一次，成本落在使用者真的切過去的那一個分頁上。讀不出繫結
-    /// 路徑或那個屬性時一律保留整欄——把看不懂的東西藏起來，症狀會是「資料明明
-    /// 查到了卻不見了」，那比多一個空欄糟得多。
-    /// </remarks>
-    private void UpdateOptionalColumns(DataGrid grid, System.Collections.IEnumerable rows)
-    {
-        foreach (var column in grid.Columns)
-        {
-            if (_optionalColumns.Contains(column))
-            {
-                column.Visibility = Visible(SqlDataGridText.HasAnyValue(column, rows));
-            }
-        }
     }
 
     private GridTab? FindGridTab(TabItem item)
@@ -1429,99 +860,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         return null;
     }
 
-    /// <summary>標題底下那一行說明；沒有掛說明時整列收掉。每一條換內容的路最後都走這裡。</summary>
-    /// <remarks>
-    /// 收斂空白走 <see cref="SqlDescriptionText"/>：說明是使用者自己打進
-    /// <c>sp_addextendedproperty</c> 的字串，帶換行的那一段會把這一行撐成好幾行，
-    /// 而標題列的高度是浮動視窗量出來的。要讀全文的人攤開（<see cref="ApplyLead"/>）或看 Tooltip。
-    /// </remarks>
-    private void SetDescription(string? description)
-    {
-        var text = SqlDescriptionText.Collapse(description);
-        _description.Text = text ?? string.Empty;
-        _description.Visibility = Visible(text is not null);
-        ApplyLead();
-    }
-
-    /// <summary>
-    /// 照目前的展開狀態畫寫法與說明：收著時每段一行、全文在 Tooltip，攤開時整段換行顯示。
-    /// </summary>
-    private void ApplyLead()
-    {
-        var expanded = _leadExpanded;
-        var newline = _signatureText.IndexOf('\n');
-
-        // 收著時寫法只留第一行，後面接省略號說還有：第一行本身放得下時，裁切的省略號不會出現。
-        _signature.Text = expanded || newline < 0
-            ? _signatureText
-            : _signatureText.Substring(0, newline).TrimEnd('\r') + " …";
-        _signature.Visibility = Visible(_signatureText.Length > 0);
-
-        foreach (var (block, full) in new[] { (_signature, _signatureText), (_description, _description.Text) })
-        {
-            block.TextWrapping = expanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
-            block.TextTrimming = expanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
-            block.ToolTip = expanded || full.Length == 0 ? null : full;
-        }
-
-        var text = expanded ? PreviewText.LeadLess : PreviewText.LeadMore;
-        var help = expanded ? PreviewText.LeadCollapse : PreviewText.LeadExpand;
-        _leadToggle.Content = text;
-        _leadToggle.ToolTip = help;
-        AutomationProperties.SetName(_leadToggle, text);
-        AutomationProperties.SetHelpText(_leadToggle, help);
-        UpdateLeadToggle();
-    }
-
-    /// <summary>
-    /// 「更多／收起」只在有東西收著時出現：寫法不只一行，或寫法、說明有一段放不進一行。
-    /// </summary>
-    /// <remarks>
-    /// 一律顯示的話，一行就寫完的 <c>smallint</c> 後面也跟著一個按了沒反應的「更多」。放不放得下看的是
-    /// 單行寬度，與目前收著還是攤開無關，所以攤開之後「收起」還在。量的是扣掉連結之後的欄寬：
-    /// 連結出現讓欄變窄只會更放不下，收掉讓欄變寬的前提是本來就放得下，所以不會出現一顯一藏的來回。
-    /// </remarks>
-    private void UpdateLeadToggle()
-    {
-        var hidden = _signatureText.IndexOf('\n') >= 0 ||
-            Overflows(_signature, _signatureText) ||
-            Overflows(_description, _description.Text);
-        _leadToggle.Visibility = Visible(hidden);
-    }
-
-    /// <summary>這段文字排成一行時比這一格寬；還沒排過版（寬度 0）時先當作放得下，排好之後會再問一次。</summary>
-    private static bool Overflows(TextBlock block, string text)
-    {
-        if (text.Length == 0 || block.Visibility != Visibility.Visible || block.ActualWidth <= 0)
-        {
-            return false;
-        }
-
-        var formatted = new FormattedText(
-            text,
-            CultureInfo.CurrentUICulture,
-            block.FlowDirection,
-            new Typeface(block.FontFamily, block.FontStyle, block.FontWeight, block.FontStretch),
-            block.FontSize,
-            Brushes.Black,
-            VisualTreeHelper.GetDpi(block).PixelsPerDip);
-
-        return formatted.WidthIncludingTrailingWhitespace > block.ActualWidth + 0.5;
-    }
-
-    private static List<TRow> Map<TSource, TRow>(IReadOnlyList<TSource> source, Func<TSource, TRow> convert)
-    {
-        var rows = new List<TRow>(source.Count);
-
-        foreach (var item in source)
-        {
-            rows.Add(convert(item));
-        }
-
-        return rows;
-    }
-
-    /// <summary>換一份內容之前丟掉上一份留下的東西：填過的分頁、建好的資料列與簽章。</summary>
+    /// <summary>換一份內容之前丟掉上一份留下的東西：填過的分頁與建好的資料列。</summary>
     private void ResetContent()
     {
         _populated.Clear();
@@ -1529,7 +868,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _searchIndexes.Clear();
         _hits.Clear();
         _scriptHits = null;
-        _signatureText = string.Empty;
     }
 
     private void ClearTabs()
@@ -1654,7 +992,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _hits.Clear();
         _scriptHits = null;
 
-        foreach (var grid in SearchableGrids())
+        foreach (var grid in _grids.All)
         {
             if (grid.ItemsSource is not null)
             {
@@ -1773,45 +1111,10 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _scriptHeader.ShowTotal(null);
     }
 
-    private IEnumerable<DataGrid> SearchableGrids()
+    private void SetWrap(bool wrap)
     {
-        foreach (var tab in _gridTabs)
-        {
-            yield return tab.Grid;
-        }
-
-        foreach (var tab in _referenceTabs)
-        {
-            yield return tab.Grid;
-        }
-    }
-
-    /// <summary>
-    /// 換行開關：自由文字欄折成多行、列高跟著內容長，指令碼一起換行。
-    /// </summary>
-    /// <remarks>
-    /// 只換儲存格樣板與列高，不重建資料格：選取、捲動位置與收起的空欄都留著。
-    /// 名稱與型別不跟著換行——那幾欄折起來只會讓一列變成三行而讀不出是同一列。
-    /// </remarks>
-    private void ApplyWrap(bool wrap)
-    {
-        foreach (var column in _freeTextColumns)
-        {
-            column.CellTemplate = CreateCellTemplate(column.SortMemberPath, wrap ? _cellWrapped : _cellLine);
-        }
-
-        foreach (var grid in SearchableGrids())
-        {
-            ApplyRowHeight(grid);
-        }
-
+        _grids.SetWrap(wrap);
         _script.SetWrap(wrap);
-    }
-
-    private void ApplyRowHeight(DataGrid grid)
-    {
-        grid.MinRowHeight = _metrics.RowHeight;
-        grid.RowHeight = _wrap.IsChecked == true ? double.NaN : _metrics.RowHeight;
     }
 
     /// <summary>Esc：搜尋框裡有字時先清字，第二次才關視窗。</summary>
@@ -2014,119 +1317,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         base.OnPreviewKeyDown(eventArgs);
     }
 
-    private static Visibility Visible(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
-
-    /// <summary>
-    /// 建立唯讀資料格。
-    /// </summary>
-    /// <remarks>
-    /// 以儲存格為選取單位，使用者才能只拉走要的那幾欄；
-    /// 複製走自己的處理常式，不依賴內建命令的繞送。
-    ///
-    /// 文字欄一律是樣板欄加 <see cref="SqlHighlightText"/>：搜尋時每一格自己標出命中。
-    /// <see cref="DataGridColumn.SortMemberPath"/> 指向同一個屬性，複製、排序與空欄判斷
-    /// 讀的都是它（見 <see cref="SqlDataGridText"/>）。
-    /// </remarks>
-    private DataGrid CreateGrid(params GridColumn[] columns)
-    {
-        var grid = SqlAssistChrome.CreateDataGrid(SqlAssistChrome.DefaultMetrics);
-
-        // 外觀之外的都是這個視窗自己的行為：以儲存格為選取單位、允許橫向捲動，
-        // 以及一份自己的內容選單。
-        grid.IsReadOnly = true;
-        grid.SelectionMode = DataGridSelectionMode.Extended;
-        grid.SelectionUnit = DataGridSelectionUnit.CellOrRowHeader;
-        grid.ClipboardCopyMode = DataGridClipboardCopyMode.IncludeHeader;
-        grid.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
-        grid.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        grid.ContextMenu = CreateGridMenu();
-
-        foreach (var column in columns)
-        {
-            var text = new DataGridTemplateColumn
-            {
-                Header = column.Header,
-                SortMemberPath = column.Path,
-                CellTemplate = CreateCellTemplate(column.Path, _cellLine),
-                Width = column.Fill ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto
-            };
-
-            if (column.Fill)
-            {
-                text.MinWidth = GridColumn.FillMinimumWidth;
-            }
-            else if (column.MaximumWidth > 0)
-            {
-                text.MaxWidth = column.MaximumWidth;
-            }
-
-            if (column.IsFreeText)
-            {
-                _freeTextColumns.Add(text);
-            }
-
-            if (column.Optional)
-            {
-                _optionalColumns.Add(text);
-            }
-
-            grid.Columns.Add(text);
-        }
-
-        return grid;
-    }
-
-    private static DataTemplate CreateCellTemplate(string path, Style style)
-    {
-        var text = new FrameworkElementFactory(typeof(SqlHighlightText));
-        text.SetBinding(SqlHighlightText.SourceTextProperty, new Binding(path) { Mode = BindingMode.OneWay });
-        text.SetValue(StyleProperty, style);
-        return new DataTemplate { VisualTree = text };
-    }
-
-    /// <summary>
-    /// 儲存格文字的兩種樣式：單行省略，或整段換行。
-    /// </summary>
-    /// <remarks>
-    /// 以共用的儲存格樣式為底（內距、垂直置中），只換斷行與 Tooltip。Tooltip 讀
-    /// <see cref="SqlHighlightText.SourceText"/> 而不是 <see cref="TextBlock.Text"/>：
-    /// 高亮是用 Run 組起來的，那時 Text 不是完整的一格。
-    /// </remarks>
-    private static Style CreateCellStyle(bool wrap)
-    {
-        var style = new Style(typeof(SqlHighlightText), SqlAssistChrome.CreateCellTextStyle());
-        style.Setters.Add(new Setter(TextBlock.TextWrappingProperty, wrap ? TextWrapping.Wrap : TextWrapping.NoWrap));
-        style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis));
-        style.Setters.Add(new Setter(ToolTipProperty,
-            new Binding(nameof(SqlHighlightText.SourceText)) { RelativeSource = RelativeSource.Self }));
-
-        if (wrap)
-        {
-            // 換行之後一格可能好幾行；上下留一點距離，列與列之間才分得開。
-            style.Setters.Add(new Setter(MarginProperty, new Thickness(10, 4, 10, 4)));
-        }
-
-        return style;
-    }
-
-    /// <summary>
-    /// 把旗標畫成一列膠囊的欄。
-    /// </summary>
-    /// <remarks>
-    /// <see cref="DataGridColumn.SortMemberPath"/> 不是為了排序才設的——這一欄不是文字欄，
-    /// 複製時讀不到繫結路徑。複製的程式碼會退回這個路徑，因此它必須指向
-    /// 旗標的純文字版本。
-    /// </remarks>
-    private static DataGridTemplateColumn CreateFlagsColumn()
-    {
-        return new DataGridTemplateColumn
-        {
-            Header = PreviewText.HeaderFlags,
-            SortMemberPath = nameof(ColumnRow.Flags),
-            Width = DataGridLength.Auto
-        };
-    }
-
     /// <summary>
     /// 套用基準字級。
     /// </summary>
@@ -2134,9 +1324,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// 每次顯示都呼叫一次，設定改完不必重開查詢視窗就會生效。相同的值直接返回，
     /// 因為重建樣式會讓資料格重新量一次所有欄寬——那是換選取時最不該付的成本。
     ///
-    /// 資料格的字級靠繼承傳給儲存格，但欄位標題與徽章的字級是寫在樣式與範本裡的，
-    /// 那兩樣只能整個換掉。指令碼分頁不動，它跟的是編輯器的字型與字級；分頁列右側
-    /// 的工具也不動，理由見 <see cref="ToolMetrics"/>。
+    /// 指令碼分頁不動，它跟的是編輯器的字型與字級；分頁列右側的工具也不動，理由見
+    /// <see cref="ToolMetrics"/>。
     /// </remarks>
     public void ApplyFontSize(double baseSize)
     {
@@ -2146,40 +1335,11 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         }
 
         _fontSize = baseSize;
-        _metrics = new SqlAssistChrome.Metrics(baseSize);
-
-        _title.FontSize = _metrics.Title;
-        _signature.FontSize = _metrics.Caption;
-        _description.FontSize = _metrics.Caption;
-        _leadToggle.FontSize = _metrics.Caption;
-        _status.FontSize = _metrics.Caption;
-        _tabs.FontSize = _metrics.Body;
-
-        foreach (var pill in new[] { _kindPill, _keyPill, _pendingPill, _failurePill })
-        {
-            pill.TextSize = _metrics.Caption;
-        }
-
-        var headerStyle = SqlAssistChrome.CreateColumnHeaderStyle(_metrics);
-
-        foreach (var grid in SearchableGrids())
-        {
-            ApplyGridMetrics(grid, headerStyle);
-        }
-
-        _flags.CellTemplate = PreviewChrome.CreateFlagsCellTemplate(
-            nameof(ColumnRow.FlagList),
-            _metrics);
-
-        // 字變大，放得下一行的說明可能就放不下了。
-        UpdateLeadToggle();
-    }
-
-    private void ApplyGridMetrics(DataGrid grid, Style headerStyle)
-    {
-        grid.FontSize = _metrics.Body;
-        grid.ColumnHeaderStyle = headerStyle;
-        ApplyRowHeight(grid);
+        var metrics = new SqlAssistChrome.Metrics(baseSize);
+        _status.FontSize = metrics.Caption;
+        _tabs.FontSize = metrics.Body;
+        _header.ApplyMetrics(metrics);
+        _grids.SetMetrics(metrics);
     }
 
     public void Dispose()

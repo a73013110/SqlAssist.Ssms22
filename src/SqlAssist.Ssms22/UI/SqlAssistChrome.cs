@@ -668,13 +668,16 @@ internal static partial class SqlAssistChrome
         return root;
     }
 
+    /// <summary>不顯示就不佔位置；要留著空位的（<see cref="Visibility.Hidden"/>）是少數，由呼叫端自己寫。</summary>
+    internal static Visibility VisibleWhen(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
     /// <summary>換掉一行可有可無的字：沒有內容就連同它的外距整行收起，不留空白也不留空的 Tooltip。</summary>
     /// <param name="toolTip">那一行會被裁切時才給；換行顯示全文的字再浮一份一樣的只是擋住畫面。</param>
     internal static void SetOptionalText(TextBlock line, string text, bool toolTip = false)
     {
         line.Text = text;
         if (toolTip) line.ToolTip = text.Length == 0 ? null : text;
-        line.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        line.Visibility = VisibleWhen(text.Length > 0);
     }
 
     /// <summary>底部那一條回饋訊息；平常是空的，所以永遠比內容淡。</summary>

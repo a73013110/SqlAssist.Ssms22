@@ -84,7 +84,7 @@ internal sealed class NotificationRow : Grid
         _sourceLine = Dim(SqlAssistChrome.CreateHint(_sourceText, SqlAssistChrome.DefaultMetrics));
         _sourceLine.TextWrapping = TextWrapping.NoWrap; _sourceLine.TextTrimming = TextTrimming.CharacterEllipsis;
         _sourceLine.ToolTip = _sourceText;
-        _sourceLine.Visibility = Visible(_sourceText.Length > 0);
+        _sourceLine.Visibility = SqlAssistChrome.VisibleWhen(_sourceText.Length > 0);
         text.Children.Add(_sourceLine);
         _message = Dim(SqlAssistChrome.CreateHint("", SqlAssistChrome.DefaultMetrics));
         _message.TextWrapping = TextWrapping.Wrap; _message.LineHeight = 15; _message.MaxHeight = 30;
@@ -138,7 +138,7 @@ internal sealed class NotificationRow : Grid
         if (item is null) throw new ArgumentNullException(nameof(item));
         var headline = item.Subject.Length > 0 ? item.Title + Separator + item.Subject : item.Title;
         var provenance = Provenance(item, showDocument);
-        var source = Visible(provenance.Length > 0);
+        var source = SqlAssistChrome.VisibleWhen(provenance.Length > 0);
         var changed = _state != item.Status;
         if (!changed && _headlineText == headline && _repeat == item.Repeat && _motion == motion &&
             StatusText == item.StatusText && _message.Text == item.Message && _sourceLine.Visibility == source &&
@@ -156,10 +156,10 @@ internal sealed class NotificationRow : Grid
         TitleText.ToolTip = headline;
         _sourceLine.Visibility = source;
         _message.Text = item.Message; _message.ToolTip = item.Message;
-        _message.Visibility = Visible(item.Message.Length > 0);
+        _message.Visibility = SqlAssistChrome.VisibleWhen(item.Message.Length > 0);
         _badgeText.Text = "×" + SqlText.Number(item.Repeat);
         _badge.ToolTip = NotificationCatalog.RepeatBadge(item.Repeat);
-        _badge.Visibility = Visible(item.Repeat > 1);
+        _badge.Visibility = SqlAssistChrome.VisibleWhen(item.Repeat > 1);
         AutomationProperties.SetName(_badge, (string)_badge.ToolTip);
         // 輔助技術唸的那一句不受抬頭去重影響：讀出來的人看不到抬頭那一行。
         var full = NotificationCatalog.Provenance(item.Document, item.Source);
@@ -305,5 +305,4 @@ internal sealed class NotificationRow : Grid
     private static string Provenance(NotificationActivityItem item, bool showDocument) =>
         NotificationCatalog.Provenance(showDocument ? item.Document : "", item.Source);
 
-    private static Visibility Visible(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 }
