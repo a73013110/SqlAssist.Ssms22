@@ -1137,8 +1137,6 @@ internal static partial class SqlAssistChrome
     public static readonly DependencyProperty TabStripTrailingProperty = DependencyProperty.RegisterAttached(
         "TabStripTrailing", typeof(object), typeof(SqlAssistChrome), new PropertyMetadata(null));
 
-    public static object? GetTabStripTrailing(TabControl tabs) => tabs.GetValue(TabStripTrailingProperty);
-
     public static void SetTabStripTrailing(TabControl tabs, object? value) => tabs.SetValue(TabStripTrailingProperty, value);
 
     /// <summary>

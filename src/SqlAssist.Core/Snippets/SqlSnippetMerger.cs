@@ -137,8 +137,7 @@ public static class SqlSnippetMerger
 
         return new SqlSnippetConfiguration(
             new SqlSnippetLibrary(effective),
-            entries,
-            document);
+            entries);
     }
 
     /// <summary>

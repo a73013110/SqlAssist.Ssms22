@@ -44,9 +44,6 @@ public sealed class SqlExecutedModule
 
     public string ObjectName => Path.Name;
 
-    /// <summary>這個模組在目前這條連線上查得到嗎。</summary>
-    public bool IsLocal => Path.IsLocal;
-
     /// <summary>
     /// 從游標前方的詞元找出正在呼叫的模組；不在 <c>EXEC</c> 的引數清單裡就回傳 null。
     /// </summary>

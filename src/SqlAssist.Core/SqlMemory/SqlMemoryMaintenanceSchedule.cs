@@ -18,15 +18,12 @@ public sealed class SqlMemoryMaintenanceSchedule
     {
         if (startupDelay < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(startupDelay));
         Validate(interval, pendingDelay, idleMinimumGap);
-        StartupDelay = startupDelay;
         Interval = interval;
         PendingDelay = pendingDelay;
         IdleMinimumGap = idleMinimumGap;
         _notBefore = startedAt + startupDelay;
         NextDueAt = _notBefore;
     }
-
-    public TimeSpan StartupDelay { get; }
     public TimeSpan Interval { get; private set; }
     public TimeSpan PendingDelay { get; private set; }
 

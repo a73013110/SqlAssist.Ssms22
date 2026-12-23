@@ -31,7 +31,7 @@ public sealed class SqlSnippetDefaultsTests
         {
             Assert.True(SqlSnippetIdentity.IsValid(snippet.Id), snippet.Id);
             Assert.Equal("builtin." + snippet.Shortcut, snippet.Id); // 識別碼與捷徑不同會讓 override 的鍵難以追蹤。
-            Assert.True(SqlSnippetLibrary.Empty.ValidateShortcut(snippet.Shortcut, null, out var error), error);
+            Assert.True(SqlSnippetValidation.ValidateShortcut(snippet.Shortcut, out var error), error);
             Assert.False(SqlKeywordCatalog.TryGetCanonical(snippet.Shortcut, out _), snippet.Shortcut);
             Assert.DoesNotContain("$CURSOR$", snippet.Code, StringComparison.Ordinal);
         });
@@ -93,13 +93,13 @@ public sealed class SqlSnippetDefaultsTests
         CompletionTarget target,
         CompletionIntent intent)
     {
-        Assert.True(SqlSnippetDefaults.Current.TryGet(shortcut, out var snippet));
+        var snippet = Assert.Single(SqlSnippetDefaults.Current.Snippets, item => item.Shortcut == shortcut);
         Assert.Equal(SqlSnippetExpansionMode.Caret, snippet.ExpansionMode);
         Assert.True(snippet.TriggerFollowUp, shortcut);
 
-        var expanded = snippet.Expand(out var caret);
+        var expanded = snippet.Expansion.Text;
 
-        Assert.Equal(expanded.Length, caret);
+        Assert.Equal(expanded.Length, snippet.Expansion.CaretOffset);
 
         var context = SqlCompletionContextAnalyzer.Analyze(expanded);
 
@@ -194,8 +194,8 @@ public sealed class SqlSnippetDefaultsTests
     [Fact]
     public void CASE捷徑不與關鍵字撞名()
     {
-        Assert.False(SqlSnippetDefaults.Current.TryGet("case", out _));
-        Assert.True(SqlSnippetDefaults.Current.TryGet("cs", out _));
+        Assert.DoesNotContain(SqlSnippetDefaults.Current.Snippets, item => item.Shortcut == "case");
+        Assert.Contains(SqlSnippetDefaults.Current.Snippets, item => item.Shortcut == "cs");
     }
 
     [Fact]

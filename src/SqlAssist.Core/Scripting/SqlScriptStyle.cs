@@ -2,8 +2,7 @@ namespace SqlAssist.Core.Scripting;
 
 /// <summary>三組內建的輸出風格。</summary>
 /// <remarks>
-/// 風格不是「主題」，是一整組選項的具名預設值：使用者選了風格之後仍然可以逐項覆寫，
-/// 覆寫的結果由 <see cref="SqlScriptOptionsSerializer"/> 存成使用者設定。
+/// 風格不是「主題」，是一整組選項的具名預設值：使用者選了風格之後仍然可以逐項覆寫。
 /// 值本身會寫進設定檔，改名等於讓所有存過設定的人回到預設。
 /// </remarks>
 public enum SqlScriptStyle

@@ -167,20 +167,6 @@ public sealed class SqlSnippet
     /// <summary>同一筆不可變片段只剖析一次，Completion 與原生 XML 共用結果。</summary>
     public SqlSnippetExpansion Expansion => _expansion.Value;
 
-    /// <summary>
-    /// 把佔位符換成預設值、移除游標標記之後的文字，以及游標該落在哪裡。
-    /// </summary>
-    /// <remarks>
-    /// 沒有宣告的佔位符原樣保留：<c>$$</c> 之間的東西不見得是佔位符，
-    /// 而把使用者寫的字默默吃掉遠比多留幾個錢字號難查。
-    /// </remarks>
-    public string Expand(out int caretOffset)
-    {
-        var expansion = Expansion;
-        caretOffset = expansion.CaretOffset;
-        return expansion.Text;
-    }
-
     /// <summary>把選取的文字接進包夾欄位，得到這一次要插入的片段。</summary>
     /// <remarks>
     /// 不改動原片段：整份清單是不可變的共用參考（見 <see cref="SqlSnippetLibrary"/>），

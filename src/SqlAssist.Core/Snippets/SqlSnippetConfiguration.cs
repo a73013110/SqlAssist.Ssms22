@@ -8,12 +8,10 @@ public sealed class SqlSnippetConfiguration
 {
     public SqlSnippetConfiguration(
         SqlSnippetLibrary library,
-        IReadOnlyList<SqlSnippetConfigurationEntry> entries,
-        SqlSnippetDocument document)
+        IReadOnlyList<SqlSnippetConfigurationEntry> entries)
     {
         Library = library ?? throw new ArgumentNullException(nameof(library));
         Entries = entries ?? Array.Empty<SqlSnippetConfigurationEntry>();
-        Document = document ?? SqlSnippetDocument.Empty;
     }
 
     /// <summary>建議清單使用的啟用項目。</summary>
@@ -21,8 +19,6 @@ public sealed class SqlSnippetConfiguration
 
     /// <summary>管理介面使用的全部項目，包含被停用的內建片段。</summary>
     public IReadOnlyList<SqlSnippetConfigurationEntry> Entries { get; }
-
-    public SqlSnippetDocument Document { get; }
 }
 
 public sealed class SqlSnippetConfigurationEntry
@@ -70,7 +66,4 @@ public sealed class SqlSnippetConfigurationEntry
     /// 片段消失卻沒有任何說明。規則見 <see cref="SqlSnippetValidation"/>。
     /// </remarks>
     public string? ValidationError { get; }
-
-    /// <summary>這一輪要不要出現在建議清單。</summary>
-    public bool IsEffective => !IsDisabled && !IsShadowed;
 }

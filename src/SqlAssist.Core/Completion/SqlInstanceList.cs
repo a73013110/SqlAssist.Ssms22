@@ -92,9 +92,6 @@ public sealed class SqlInstanceList
     /// <summary>值寫進指令碼的樣子。</summary>
     public SqlInstanceValueForm Form { get; }
 
-    /// <summary>種類名稱；通知主體與沒有細節的列尾說明。</summary>
-    public string KindText => _kindText();
-
     /// <summary>
     /// 文法上的字，不必問伺服器（<c>DATABASE_DEFAULT</c>、<c>CATALOG_DEFAULT</c>）。
     /// </summary>

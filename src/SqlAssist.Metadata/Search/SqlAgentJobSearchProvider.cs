@@ -64,9 +64,6 @@ public sealed class SqlAgentJobSearchProvider : ISearchProvider
 
     public IReadOnlyList<SearchCategory> Categories { get; }
 
-    /// <summary>這個 provider 用的快照快取；重新整理時整批丟掉用得到。</summary>
-    public SqlAgentJobSearchSnapshotCache SnapshotCache => _snapshotCache;
-
     /// <remarks>
     /// 走一次 <see cref="Task.Run(Action, CancellationToken)"/>，與目錄那一邊同一個理由：
     /// 撈快照與掃描都是同步的阻塞工作，而聚合器是直接 await 每一個 provider 的——
@@ -291,7 +288,7 @@ public sealed class SqlAgentJobSearchProvider : ISearchProvider
     private static SqlAgentJobSearchTarget TargetFor(
         SqlSearchOrigin origin, string serverName, SqlAgentJob job, SqlAgentJobStep step) =>
         new(origin, serverName, job.JobId, job.Name, job.IsEnabled,
-            step.StepId, step.Name, step.Subsystem, step.DatabaseName);
+            step.StepId, step.DatabaseName);
 
     /// <summary>
     /// 跨 provider 穩定的去重鍵：伺服器、作業，步驟再加一段。

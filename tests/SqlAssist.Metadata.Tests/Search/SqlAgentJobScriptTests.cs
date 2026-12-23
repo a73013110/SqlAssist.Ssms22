@@ -85,7 +85,7 @@ public sealed class SqlAgentJobScriptTests
         var script = Build(
             server,
             new SqlAgentJobSearchTarget(
-                Origin, "LIBSQL01", job.JobId, job.Name, isEnabled: false, stepId: 2, subsystem: "CmdExec"))!;
+                Origin, "LIBSQL01", job.JobId, job.Name, isEnabled: false, stepId: 2))!;
 
         Assert.Contains("子系統不是 TSQL", script);
 
@@ -174,7 +174,7 @@ public sealed class SqlAgentJobScriptTests
     {
         var job = server.Jobs[0];
         return new SqlAgentJobSearchTarget(
-            Origin, "LIBSQL01", job.JobId, job.Name, job.Enabled, stepId, subsystem: "TSQL", databaseName: "Library");
+            Origin, "LIBSQL01", job.JobId, job.Name, job.Enabled, stepId, databaseName: "Library");
     }
 
     private static FakeAgentServer NewServer()

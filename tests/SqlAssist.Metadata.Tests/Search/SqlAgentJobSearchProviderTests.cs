@@ -54,7 +54,6 @@ public sealed class SqlAgentJobSearchProviderTests
         Assert.Equal(1, target.StepId);
         Assert.Equal("Lib_Loan 夜間維護", target.JobName);
         Assert.Equal("LIBSQL01", target.ServerName);
-        Assert.Equal("TSQL", target.Subsystem);
     }
 
     /// <summary>步驟的命令就是這個來源的「定義本文」。</summary>

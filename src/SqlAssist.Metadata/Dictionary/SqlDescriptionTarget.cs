@@ -28,8 +28,6 @@ public static class SqlDescriptionValue
 
     public static bool AreEqual(string? left, string? right) =>
         string.Equals(Normalize(left), Normalize(right), StringComparison.Ordinal);
-
-    public static bool IsTooLong(string? value) => Normalize(value).Length > MaxLength;
 }
 
 /// <summary>

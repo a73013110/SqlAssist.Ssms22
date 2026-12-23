@@ -12,10 +12,9 @@ namespace SqlAssist.Core.Search;
 /// </remarks>
 public sealed class SearchProgress
 {
-    internal SearchProgress(IReadOnlyList<SearchTargetStatus> targets, int hitCount)
+    internal SearchProgress(IReadOnlyList<SearchTargetStatus> targets)
     {
         Targets = targets;
-        HitCount = hitCount;
 
         var sum = 0.0;
         foreach (var target in targets)
@@ -28,9 +27,6 @@ public sealed class SearchProgress
     }
 
     public IReadOnlyList<SearchTargetStatus> Targets { get; }
-
-    /// <summary>到目前為止收到的命中（去重之前）。</summary>
-    public int HitCount { get; }
 
     /// <summary>已經有結局的目標數。</summary>
     public int Finished { get; }

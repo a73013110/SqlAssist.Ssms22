@@ -53,21 +53,6 @@ public static class SqlTypeName
         return name.Trim().ToLowerInvariant();
     }
 
-    /// <summary>是不是 Unicode 文字型別（字面值要加 <c>N</c> 前綴）。</summary>
-    public static bool IsUnicodeText(string? dataType)
-    {
-        switch (BaseOf(dataType))
-        {
-            case "nchar":
-            case "nvarchar":
-            case "ntext":
-            case "sysname":
-                return true;
-            default:
-                return false;
-        }
-    }
-
     /// <summary>
     /// 是不是<b>確定</b>不需要 <c>N</c> 前綴的文字型別。
     /// </summary>

@@ -177,8 +177,7 @@ public sealed class SqlSearchActivationTests
 
     private static SearchHit JobHit(int? step, string database = "") => Hit(new SqlAgentJobSearchTarget(
         Origin, "LIBSQL01", Guid.Empty, "Lib_Loan 夜間維護", isEnabled: true,
-        stepId: step, stepName: step is null ? null : "續借", subsystem: step is null ? "" : "TSQL",
-        databaseName: database));
+        stepId: step, databaseName: database));
 
     private static SearchHit Hit(object? payload) =>
         new("catalog", "catalog.table", SearchMatchTarget.Name, "Cat_BookCopy", "Cat_BookCopy", 10,

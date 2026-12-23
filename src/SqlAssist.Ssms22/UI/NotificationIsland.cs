@@ -220,7 +220,6 @@ internal sealed class NotificationIsland : Grid
     internal StackPanel Rows => _rows;
     internal TextBlock DocumentLabel => _listDocument;
     internal NotificationTicker ListSummary => _listSummary;
-    internal UIElement FailureChip => _failureChip;
     internal NotificationActivityStrip ListFooter => _footer;
     internal SurfaceStatusIcon ListIcon => _listIcon;
     internal ScaleTransform Progress => _progress;

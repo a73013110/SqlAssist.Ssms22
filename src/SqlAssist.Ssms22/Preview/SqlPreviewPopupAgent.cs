@@ -46,7 +46,6 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
     private const double BoundsPadding = 4;
 
     private readonly IWpfTextView _view;
-    private readonly ISpaceReservationManager _manager;
     private readonly PreviewSurface _surface;
     private readonly ContentControl _container;
     private readonly ExactPopup _popup;
@@ -118,12 +117,10 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
 
     public SqlPreviewPopupAgent(
         IWpfTextView view,
-        ISpaceReservationManager manager,
         ITrackingSpan anchor,
         PreviewSurface surface)
     {
         _view = view ?? throw new ArgumentNullException(nameof(view));
-        _manager = manager ?? throw new ArgumentNullException(nameof(manager));
         _anchor = anchor ?? throw new ArgumentNullException(nameof(anchor));
         _surface = surface ?? throw new ArgumentNullException(nameof(surface));
 

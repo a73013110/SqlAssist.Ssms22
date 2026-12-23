@@ -261,12 +261,6 @@ internal sealed class SqlMetadataService : IDisposable
             _confirmedConnectionEvents != Volatile.Read(ref _connectionEvents);
     }
 
-    /// <summary>取得目前資料庫的第一層中繼資料；沒有可用連線時回傳 null。</summary>
-    public Task<SqlDatabaseSnapshot?> GetSnapshotAsync(CancellationToken cancellationToken)
-    {
-        return GetSnapshotAsync(path: null, cancellationToken);
-    }
-
     /// <summary>取得路徑指名的那個資料庫的第一層中繼資料；查不到時回傳 null。</summary>
     public async Task<SqlDatabaseSnapshot?> GetSnapshotAsync(
         SqlObjectPath? path,
@@ -500,15 +494,6 @@ internal sealed class SqlMetadataService : IDisposable
         return catalog is not null && catalog.TryGetCachedStructure(objectInfo.ObjectId, out var structure)
             ? structure
             : null;
-    }
-
-    /// <summary>清掉單一物件的明細與結構快取，下一次要求會重新查詢。</summary>
-    public void InvalidateObject(SqlObjectInfo objectInfo)
-    {
-        if (objectInfo is not null)
-        {
-            ScopeTo(PeekCatalog(), objectInfo)?.InvalidateObject(objectInfo.ObjectId);
-        }
     }
 
     /// <summary>

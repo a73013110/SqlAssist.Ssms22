@@ -165,8 +165,6 @@ public sealed class SqlMemoryBrowserModel
 
     /// <summary>最近一次 <see cref="Invalidate"/> 算出的期間起點；同一次分頁的每一頁都用它，游標指紋才對得上。</summary>
     public DateTimeOffset? Since { get; private set; }
-
-    public long Generation => _page.Generation;
     public bool IsLoading => _page.Loading;
 
     /// <summary>上一頁因搜尋預算提早結束時的進度說明；null 表示游標是一般的「載入更多」。</summary>

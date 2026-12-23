@@ -169,8 +169,6 @@ internal sealed class SqlSearchRow : INotifyPropertyChanged, ISqlCheckableRow
     /// <summary>provider 掛的脈絡膠囊（伺服器、資料庫）；沒有時是空的，那一段收起。</summary>
     public IReadOnlyList<SqlSearchBadge> Badges { get; }
 
-    public SearchMatchTarget MatchTarget => Hit.MatchTarget;
-
     /// <summary>這一列代表幾處命中；併成一列之前的筆數。</summary>
     public int MatchCount { get; }
 

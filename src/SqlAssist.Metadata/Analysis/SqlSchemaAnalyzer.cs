@@ -44,32 +44,6 @@ public sealed class SqlSchemaAnalyzer
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
     }
 
-    /// <summary>只留下識別碼在 <paramref name="enabledRuleIds"/> 裡的那幾條。</summary>
-    /// <remarks>
-    /// 傳 null 代表全開。空集合則是「一條都不跑」，與全開是兩回事——
-    /// 把兩者混為一談的話，使用者關掉最後一條規則會得到全部打開。
-    /// </remarks>
-    public static SqlSchemaAnalyzer ForRules(IReadOnlyCollection<string>? enabledRuleIds)
-    {
-        if (enabledRuleIds is null)
-        {
-            return Default;
-        }
-
-        var enabled = new HashSet<string>(enabledRuleIds, StringComparer.OrdinalIgnoreCase);
-        var rules = new List<ISqlSchemaRule>();
-
-        foreach (var rule in BuiltInRules)
-        {
-            if (enabled.Contains(rule.Id))
-            {
-                rules.Add(rule);
-            }
-        }
-
-        return new SqlSchemaAnalyzer(rules);
-    }
-
     /// <summary>
     /// 跑一次健檢；順序是規則的順序，同一條規則之內是資料行的順序。
     /// </summary>

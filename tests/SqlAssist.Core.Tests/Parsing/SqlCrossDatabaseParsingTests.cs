@@ -190,7 +190,7 @@ public sealed class SqlCrossDatabaseParsingTests
         Assert.Equal("LibArchive", module!.Path.DatabaseName);
         Assert.Equal("dbo", module.SchemaName);
         Assert.Equal("usp_Renew", module.ObjectName);
-        Assert.False(module.IsLocal);
+        Assert.False(module.Path.IsLocal);
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public sealed class SqlCrossDatabaseParsingTests
         var module = FindModule("EXEC dbo.usp_Renew @");
 
         Assert.NotNull(module);
-        Assert.True(module!.IsLocal);
+        Assert.True(module!.Path.IsLocal);
         Assert.Equal("dbo", module.SchemaName);
     }
 
@@ -210,7 +210,7 @@ public sealed class SqlCrossDatabaseParsingTests
 
         Assert.NotNull(module);
         Assert.Equal("192.0.2.10", module!.Path.ServerName);
-        Assert.False(module.IsLocal);
+        Assert.False(module.Path.IsLocal);
     }
 
     /// <remarks>

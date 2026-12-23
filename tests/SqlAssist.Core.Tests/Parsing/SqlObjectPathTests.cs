@@ -130,22 +130,6 @@ public sealed class SqlObjectPathTests
         Assert.False(SqlObjectPath.TryParseQualifier(new[] { string.Empty, string.Empty }, out _));
     }
 
-    /// <remarks>
-    /// 只比位置、不比名稱：問這個問題的是「這兩筆要不要走同一份中繼資料」。
-    /// 大小寫不敏感，因為 SQL Server 的資料庫與伺服器名稱本來就是。
-    /// </remarks>
-    [Fact]
-    public void 同一個來源只看伺服器與資料庫()
-    {
-        Assert.True(SqlObjectPath.TryParseName(new[] { "LibArchive", "dbo", "Loan" }, out var loan));
-        Assert.True(SqlObjectPath.TryParseName(new[] { "libarchive", "dbo", "Branch" }, out var branch));
-        Assert.True(SqlObjectPath.TryParseName(new[] { "dbo", "Loan" }, out var local));
-
-        Assert.True(loan!.HasSameSource(branch));
-        Assert.False(loan.HasSameSource(local));
-        Assert.False(loan.HasSameSource(null));
-    }
-
     [Fact]
     public void 沒有限定的名稱就是目前這條連線()
     {

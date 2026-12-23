@@ -21,10 +21,10 @@ public sealed class SqlSnippetTests
                 new SqlSnippetPlaceholder("columns", "a, b")
             });
 
-        var text = snippet.Expand(out var caret);
+        var expansion = snippet.Expansion;
 
-        Assert.Equal("INSERT INTO dbo.T (a, b)\nVALUES ();", text);
-        Assert.Equal(text.IndexOf("();", System.StringComparison.Ordinal) + 1, caret);
+        Assert.Equal("INSERT INTO dbo.T (a, b)\nVALUES ();", expansion.Text);
+        Assert.Equal(expansion.Text.IndexOf("();", System.StringComparison.Ordinal) + 1, expansion.CaretOffset);
     }
 
     [Fact]
@@ -32,10 +32,10 @@ public sealed class SqlSnippetTests
     {
         var snippet = new SqlSnippet("ssf", "SELECT * FROM ");
 
-        var text = snippet.Expand(out var caret);
+        var expansion = snippet.Expansion;
 
-        Assert.Equal("SELECT * FROM ", text);
-        Assert.Equal(text.Length, caret);
+        Assert.Equal("SELECT * FROM ", expansion.Text);
+        Assert.Equal(expansion.Text.Length, expansion.CaretOffset);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class SqlSnippetTests
         // $$ 之間的東西不見得是佔位符，默默吃掉比多留幾個錢字號難查得多。
         var snippet = new SqlSnippet("x", "SELECT $unknown$");
 
-        Assert.Equal("SELECT $unknown$", snippet.Expand(out _));
+        Assert.Equal("SELECT $unknown$", snippet.Expansion.Text);
     }
 
     [Theory]
@@ -88,7 +88,7 @@ public sealed class SqlSnippetTests
 
         var round = ReadLibrary(SqlSnippetSerializer.Serialize(original));
 
-        Assert.True(round.TryGet("ins", out var snippet));
+        var snippet = Assert.Single(round.Snippets, item => item.Shortcut == "ins");
         Assert.Equal("user.ins", snippet.Id);
         Assert.Equal("INSERT INTO $table$\nVALUES ($end$);", snippet.Code);
         Assert.Equal("含「引號」與\t定位字元的說明", snippet.Description);
@@ -112,8 +112,7 @@ public sealed class SqlSnippetTests
             }
             """);
 
-        Assert.Equal(1, library.Count);
-        Assert.True(library.TryGet("ok", out _));
+        Assert.Equal("ok", Assert.Single(library.Snippets).Shortcut);
     }
 
     [Fact]
@@ -126,18 +125,15 @@ public sealed class SqlSnippetTests
     }
 
     [Theory]
-    [InlineData("ssf", false)]
     [InlineData("", false)]
     [InlineData("  ", false)]
     [InlineData("my snippet", false)]
     [InlineData("sel-all", false)]
     [InlineData("sel_all2", true)]
-    public void 捷徑必須是單一詞元且不能撞名(string shortcut, bool expected)
+    public void 捷徑必須是單一詞元(string shortcut, bool expected)
     {
         // 展開與比對都是在「一個詞元」上做的，含空白或標點的捷徑永遠打不出來。
-        var library = SqlSnippetDefaults.Current;
-
-        Assert.Equal(expected, library.ValidateShortcut(shortcut, allowedExisting: null, out _));
+        Assert.Equal(expected, SqlSnippetValidation.ValidateShortcut(shortcut, out _));
     }
 
     /// <remarks>
@@ -145,7 +141,7 @@ public sealed class SqlSnippetTests
     /// 關鍵字，而展開器分不出這一次要的是哪一個。內建片段用 <c>cs</c>、<c>be</c>、
     /// <c>ifb</c> 讓開這一條路，而那條規則原本只有內建片段的守門測試在管——
     /// 使用者自己在管理介面加一筆 <c>select</c> 沒有人擋。規則因此放在
-    /// <see cref="SqlSnippetLibrary.ValidateShortcut"/>，管理介面存檔時走的正是它。
+    /// <see cref="SqlSnippetValidation.ValidateShortcut"/>，管理介面存檔與載入時走的都是它。
     /// </remarks>
     [Theory]
     [InlineData("select")]
@@ -154,22 +150,8 @@ public sealed class SqlSnippetTests
     [InlineData("Case")]
     public void 捷徑不能與T_SQL關鍵字撞名(string shortcut)
     {
-        Assert.False(
-            SqlSnippetDefaults.Current.ValidateShortcut(shortcut, allowedExisting: null, out var error));
+        Assert.False(SqlSnippetValidation.ValidateShortcut(shortcut, out var error));
         Assert.Contains("關鍵字", error);
-
-        // 連「這一筆本來就叫這個名字」也擋：舊檔帶進來的撞名要修掉，
-        // 放行等於讓它繼續吃掉那個關鍵字。
-        Assert.False(
-            SqlSnippetDefaults.Current.ValidateShortcut(shortcut, allowedExisting: shortcut, out _));
-    }
-
-    [Fact]
-    public void 編輯既有項目時不會被自己的捷徑擋下來()
-    {
-        var library = SqlSnippetDefaults.Current;
-
-        Assert.True(library.ValidateShortcut("ssf", allowedExisting: "ssf", out _));
     }
 
     [Fact]
@@ -254,7 +236,7 @@ public sealed class SqlSnippetTests
             }
             """);
 
-        Assert.True(library.TryGet("ord", out var snippet));
+        var snippet = Assert.Single(library.Snippets);
         Assert.Equal(new[] { "first", "second" }, snippet.Placeholders.Select(item => item.Id));
         Assert.Equal(new[] { "1", "2" }, snippet.Placeholders.Select(item => item.DefaultValue));
     }
@@ -277,7 +259,7 @@ public sealed class SqlSnippetTests
             "{ \"version\": 2, \"snippets\": [ { \"shortcut\": \"pos\", \"code\": \"SELECT 1\"" +
             positions + " } ] }");
 
-        Assert.True(library.TryGet("pos", out var snippet));
+        var snippet = Assert.Single(library.Snippets);
         Assert.Equal(expected, snippet.Positions);
     }
 
@@ -295,7 +277,7 @@ public sealed class SqlSnippetTests
 
         var round = ReadLibrary(SqlSnippetSerializer.Serialize(original));
 
-        Assert.True(round.TryGet("pos", out var snippet));
+        var snippet = Assert.Single(round.Snippets, item => item.Shortcut == "pos");
         Assert.Equal(positions, snippet.Positions);
     }
 

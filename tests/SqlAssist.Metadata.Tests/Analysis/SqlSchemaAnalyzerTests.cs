@@ -246,27 +246,6 @@ public sealed class SqlSchemaAnalyzerTests
     // ── 可插拔 ────────────────────────────────────────────────────────
 
     [Fact]
-    public void 只跑指定的規則()
-    {
-        var analyzer = SqlSchemaAnalyzer.ForRules(new[] { "SCHEMA-008" });
-
-        Assert.All(
-            analyzer.Analyze(LoanTableFixture.Create()),
-            f => Assert.Equal("SCHEMA-008", f.RuleId));
-    }
-
-    /// <remarks>
-    /// 空集合是「一條都不跑」，與 null 的「全開」是兩回事——混為一談的話，
-    /// 使用者關掉最後一條規則會得到全部打開。
-    /// </remarks>
-    [Fact]
-    public void 空的規則清單一條都不跑()
-    {
-        Assert.Empty(SqlSchemaAnalyzer.ForRules(Array.Empty<string>()).Analyze(LoanTableFixture.Create()));
-        Assert.NotEmpty(SqlSchemaAnalyzer.ForRules(null).Analyze(LoanTableFixture.Create()));
-    }
-
-    [Fact]
     public void 每一條內建規則的識別碼與標題都不重複()
     {
         var ids = SqlSchemaAnalyzer.BuiltInRules.Select(r => r.Id).ToList();

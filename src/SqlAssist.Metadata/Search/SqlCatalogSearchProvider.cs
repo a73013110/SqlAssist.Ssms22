@@ -75,9 +75,6 @@ public sealed class SqlCatalogSearchProvider : ISearchProvider
 
     public IReadOnlyList<SearchCategory> Categories { get; }
 
-    /// <summary>這個 provider 用的索引快取；重新整理時整批丟掉用得到。</summary>
-    public SqlCatalogSearchIndexCache IndexCache => _indexCache;
-
     public async Task SearchAsync(SearchQuery query, ISearchSink sink, CancellationToken cancellationToken)
     {
         if (query is null) throw new ArgumentNullException(nameof(query));

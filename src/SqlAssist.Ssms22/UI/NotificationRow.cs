@@ -124,8 +124,6 @@ internal sealed class NotificationRow : Grid
 
     internal Border Badge => _badge;
 
-    internal UIElement FailureWash => _failure;
-
     /// <summary>正在離場；畫面上還在，但已經不是清單的一員。</summary>
     internal bool IsExiting => _exited is not null;
 

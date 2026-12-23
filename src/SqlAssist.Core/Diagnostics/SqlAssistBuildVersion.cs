@@ -10,26 +10,21 @@ public sealed class SqlAssistBuildVersion
     private SqlAssistBuildVersion(
         string displayVersion,
         string fullVersion,
-        string fileVersion,
         string? commitId)
     {
         DisplayVersion = displayVersion;
         FullVersion = fullVersion;
-        FileVersion = fileVersion;
         CommitId = commitId;
     }
 
     public static SqlAssistBuildVersion Unknown { get; } =
-        new("未知", "未知", "未知", commitId: null);
+        new("未知", "未知", commitId: null);
 
     /// <summary>發布頁與使用者最需要看的版本，例如 <c>0.14.58</c>。</summary>
     public string DisplayVersion { get; }
 
     /// <summary>含原始碼識別碼的完整版本，例如 <c>0.14.58+bc1c42183c</c>。</summary>
     public string FullVersion { get; }
-
-    /// <summary>Windows 檔案版本；第四段只用於回推來源。</summary>
-    public string FileVersion { get; }
 
     public string? CommitId { get; }
 
@@ -66,7 +61,6 @@ public sealed class SqlAssistBuildVersion
         return new SqlAssistBuildVersion(
             display,
             full,
-            file ?? "未知",
             ExtractCommitId(informational));
     }
 

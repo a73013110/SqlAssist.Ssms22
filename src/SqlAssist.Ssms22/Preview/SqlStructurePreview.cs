@@ -1472,7 +1472,7 @@ internal sealed class SqlStructurePreview
             surface.Panel.ClearSearch();
             surface.SetPinned(_pinned);
 
-            var created = new SqlPreviewPopupAgent(_view, _manager, anchor, surface);
+            var created = new SqlPreviewPopupAgent(_view, anchor, surface);
             created.AnchorScrolledOut += OnAnchorScrolledOut;
             UpdateAgentPreferences(created);
             _agent = created;

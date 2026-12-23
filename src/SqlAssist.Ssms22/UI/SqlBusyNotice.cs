@@ -61,9 +61,6 @@ internal sealed class SqlBusyNotice : Border
         Unloaded += (_, _) => _rotation.BeginAnimation(RotateTransform.AngleProperty, null);
     }
 
-    /// <summary>目前這一行在說什麼；空字串表示整列收起。</summary>
-    public string Message => _text.Text;
-
     /// <summary>
     /// 換一行話。
     /// </summary>
@@ -80,9 +77,6 @@ internal sealed class SqlBusyNotice : Border
         AutomationProperties.SetName(this, message);
         UpdateAnimation();
     }
-
-    /// <summary>收起整列。</summary>
-    public void Clear() => Show("");
 
     private void UpdateAnimation()
     {

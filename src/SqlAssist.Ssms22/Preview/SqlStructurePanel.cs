@@ -576,9 +576,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// <summary>目前顯示的結構；分頁按需填內容時要回頭讀它。</summary>
     private SqlObjectStructure? _structure;
 
-    /// <summary>第四層還沒到齊；靠它的分頁與指令碼都還不能出現。</summary>
-    private bool _partial;
-
     /// <summary>指令碼只組一次；複製與顯示都用同一份。</summary>
     private string? _scriptText;
 
@@ -1001,7 +998,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     public void SetTarget(SqlObjectInfo objectInfo)
     {
         _structure = null;
-        _partial = false;
         _scriptText = null;
         ResetContent();
         LeaveDocument();
@@ -1118,7 +1114,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     private void ShowDocument(DocumentView document)
     {
         _structure = null;
-        _partial = false;
         _document = document;
         ResetContent();
         ClearTabs();
@@ -1220,7 +1215,6 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     public void ShowMessage(string title, string message)
     {
         _structure = null;
-        _partial = false;
         _scriptText = null;
         ResetContent();
         LeaveDocument();
@@ -1244,18 +1238,12 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// </remarks>
     public void PopulatePartial(SqlObjectDetail detail)
     {
-        Populate(new SqlObjectStructure(detail, structurePending: true), partial: true);
+        Populate(new SqlObjectStructure(detail, structurePending: true));
     }
 
     public void Populate(SqlObjectStructure structure)
     {
-        Populate(structure, partial: false);
-    }
-
-    private void Populate(SqlObjectStructure structure, bool partial)
-    {
         _structure = structure;
-        _partial = partial;
         _scriptText = null;
         ResetContent();
         LeaveDocument();
@@ -1268,11 +1256,11 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         foreach (var tab in _gridTabs)
         {
             var count = tab.Count(structure);
-            tab.Item.Visibility = Visible((!partial || !tab.RequiresStructure) && count > 0);
+            tab.Item.Visibility = Visible((!structure.IsStructurePending || !tab.RequiresStructure) && count > 0);
             tab.Header.ShowTotal(count);
         }
 
-        _scriptTab.Visibility = Visible(!partial);
+        _scriptTab.Visibility = Visible(!structure.IsStructurePending);
 
         if (_tabs.SelectedItem is not TabItem selected || selected.Visibility != Visibility.Visible)
         {
@@ -1281,13 +1269,13 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
         PopulateSelectedTab();
         UpdateSearchResults();
-        ShowStructurePills(structure, partial);
+        ShowStructurePills(structure);
         SetDescription(structure.Description);
     }
 
-    private void ShowStructurePills(SqlObjectStructure structure, bool partial)
+    private void ShowStructurePills(SqlObjectStructure structure)
     {
-        if (partial)
+        if (structure.IsStructurePending)
         {
             ShowPills(pending: PreviewText.IndexesLoading);
         }

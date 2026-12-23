@@ -35,8 +35,6 @@ internal sealed class NotificationTicker : Grid
 
     public string Text => _current.Text;
 
-    internal TextBlock Current => _current;
-
     internal bool IsRolling => _leaving.Visibility == Visibility.Visible;
 
     public void SetText(string text, bool motion)

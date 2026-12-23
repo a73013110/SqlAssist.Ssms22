@@ -65,9 +65,6 @@ public static class SqlKeywordCatalog
 
     private static readonly string[] AllKeywords = BuildAllKeywords();
 
-    /// <summary>產生這份目錄所用的 ScriptDom 版本。</summary>
-    public static string SourceVersion => SqlKeywordCatalogData.SourceVersion;
-
     /// <summary>全部關鍵字，已排序。</summary>
     public static IReadOnlyList<string> All => AllKeywords;
 

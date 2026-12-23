@@ -31,8 +31,6 @@ public sealed class SqlAgentJobSearchTarget : ISqlSearchTarget
 {
     /// <param name="serverName">伺服器自報的名字（<c>SERVERPROPERTY('ServerName')</c>）；給人看的。</param>
     /// <param name="stepId">步驟命中時的 <c>step_id</c>；作業本身命中時為 null。</param>
-    /// <param name="stepName">步驟命中時的步驟名稱；作業本身命中時為 null。</param>
-    /// <param name="subsystem">步驟的子系統（<c>TSQL</c>、<c>CmdExec</c>…）；作業命中時為空字串。</param>
     /// <param name="databaseName">
     /// 步驟執行時所在的資料庫；只有 <c>TSQL</c> 子系統說得出來，其餘為空字串。
     /// </param>
@@ -44,8 +42,6 @@ public sealed class SqlAgentJobSearchTarget : ISqlSearchTarget
         string jobName,
         bool isEnabled,
         int? stepId = null,
-        string? stepName = null,
-        string subsystem = "",
         string databaseName = "")
     {
         if (string.IsNullOrEmpty(serverName))
@@ -64,8 +60,6 @@ public sealed class SqlAgentJobSearchTarget : ISqlSearchTarget
         JobName = jobName;
         IsEnabled = isEnabled;
         StepId = stepId;
-        StepName = stepName;
-        Subsystem = subsystem ?? throw new ArgumentNullException(nameof(subsystem));
         DatabaseName = databaseName ?? throw new ArgumentNullException(nameof(databaseName));
     }
 
@@ -90,16 +84,6 @@ public sealed class SqlAgentJobSearchTarget : ISqlSearchTarget
     /// 使用者點步驟時把整個作業的二十個步驟一起開出來。
     /// </remarks>
     public int? StepId { get; }
-
-    /// <summary>步驟命中時的步驟名稱；作業本身命中時為 null。</summary>
-    public string? StepName { get; }
-
-    /// <summary>步驟的子系統；作業命中時是空字串。</summary>
-    /// <remarks>
-    /// 啟動路徑拿它決定「這段命令是不是 T-SQL」——不是的話整段要換成註解，
-    /// 否則使用者在新查詢視窗按 F5 執行的是一段 PowerShell。
-    /// </remarks>
-    public string Subsystem { get; }
 
     /// <summary>步驟執行時所在的資料庫；說不出來時是空字串。</summary>
     public string DatabaseName { get; }

@@ -30,7 +30,7 @@ public sealed class SqlSnippetValidationTests
         Assert.Contains("關鍵字", entry.ValidationError);
 
         // 只回報不修資料：整份 JSON 壞掉才切唯讀，這一筆連建議清單都還在。
-        Assert.True(merged.Library.TryGet("select", out var kept));
+        var kept = Assert.Single(merged.Library.Snippets, item => item.Shortcut == "select");
         Assert.Equal("user.keyword", kept.Id);
     }
 

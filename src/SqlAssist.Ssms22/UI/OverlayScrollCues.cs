@@ -45,9 +45,6 @@ internal sealed class OverlayScrollCues
         scroll.SizeChanged += (_, _) => cues.UpdateEdges();
     }
 
-    /// <summary>握把的不透明度；測試與截圖用來確認靜止時確實收起。</summary>
-    internal static double ThumbOpacity(ScrollViewer scroll) => Bar(scroll)?.Opacity ?? 1;
-
     private void Refresh()
     {
         // 只在第一次拿到這一個握把時收起；列增減也會進來，那時握把可能正顯示著。

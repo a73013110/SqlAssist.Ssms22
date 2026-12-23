@@ -124,9 +124,9 @@ public static class SqlMergeStatementText
 
         builder.Append(indent).Append("WHEN NOT MATCHED BY TARGET AND 1 = 0 THEN").Append(newLine);
         builder.Append(body).Append("INSERT").Append(newLine);
-        AppendList(builder, insertColumns, body, indent, newLine, qualify: false);
+        AppendList(builder, insertColumns, body, newLine, qualify: false);
         builder.Append(body).Append("VALUES").Append(newLine);
-        AppendList(builder, insertColumns, body, indent, newLine, qualify: true);
+        AppendList(builder, insertColumns, body, newLine, qualify: true);
 
         // 最後一行不換行：呼叫端替換的範圍結束在這裡，多一個換行會在編輯器裡
         // 留下一列空白，而使用者按復原時退回的是「只有名稱」，不是這一行。
@@ -155,7 +155,6 @@ public static class SqlMergeStatementText
         StringBuilder builder,
         IReadOnlyList<string> columns,
         string body,
-        string indent,
         string newLine,
         bool qualify)
     {

@@ -127,13 +127,6 @@ public sealed class BlockMatcher
         return result.AsReadOnly();
     }
 
-    /// <summary>直接沿父索引找第一個符合者；游標路徑不配置整份祖先清單。</summary>
-    public BlockPair? FindEnclosingBlock(int position, Func<BlockPair, bool> accepts)
-    {
-        if (accepts is null) throw new ArgumentNullException(nameof(accepts));
-        return FindEnclosingBlock(position, accepts, static (pair, filter) => filter(pair));
-    }
-
     /// <summary>將篩選狀態以值傳入，避免每次游標查詢都建立捕捉設定的閉包。</summary>
     public BlockPair? FindEnclosingBlock<TState>(int position, TState state, Func<BlockPair, TState, bool> accepts)
     {

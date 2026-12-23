@@ -33,8 +33,6 @@ public sealed class SearchRun
 
     public SearchQuery Query { get; }
 
-    public long Generation => Query.Generation;
-
     /// <summary>整輪的結果；取消與過期都不擲出，見 <see cref="SearchAggregator.Start"/>。</summary>
     public Task<SearchResults> Completion => _completion ?? throw new InvalidOperationException();
 
@@ -48,7 +46,7 @@ public sealed class SearchRun
         {
             var targets = new SearchTargetStatus[_targets.Count];
             for (var index = 0; index < targets.Length; index++) targets[index] = _targets[index].Snapshot();
-            return new SearchProgress(targets, _arrived.Count);
+            return new SearchProgress(targets);
         }
     }
 

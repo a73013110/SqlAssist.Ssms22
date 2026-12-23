@@ -246,9 +246,6 @@ internal sealed class SqlSearchBrowserModel
     /// <summary>這一輪要搜的範圍；呼叫端用它先問「索引建好了沒」，再決定要不要顯示載入表面。</summary>
     public SearchScope ToSearchScope() => BuildScope();
 
-    /// <summary>目前這一輪的世代；每一次新輸入加一。</summary>
-    public long Generation => _generation;
-
     /// <summary>去彈跳計時器還沒到期：已經有新輸入，但這一輪還沒送出去。</summary>
     public bool IsPending => _pending;
 

@@ -15,9 +15,6 @@ namespace SqlAssist.Metadata.Formatting;
 /// </remarks>
 public sealed class SqlScriptContext
 {
-    /// <summary>只帶選項的內容，其餘一律沒有——測試與預覽用得上。</summary>
-    public static SqlScriptContext ForOptions(SqlScriptOptions options) => new(options);
-
     public SqlScriptContext(
         SqlScriptOptions options,
         string? databaseCollation = null,

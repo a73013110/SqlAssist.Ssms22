@@ -60,8 +60,6 @@ public sealed class SqlColumnNameGroups
 
     public static SqlColumnNameGroups Empty { get; } = new(new Dictionary<string, SqlColumnNameGroup>(StringComparer.OrdinalIgnoreCase));
 
-    public int Count => _groups.Count;
-
     /// <summary>
     /// 照目前的說明（含還沒寫回的編輯）分組。
     /// </summary>

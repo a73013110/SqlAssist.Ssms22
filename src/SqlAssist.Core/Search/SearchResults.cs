@@ -69,8 +69,6 @@ public sealed class SearchResults
     /// <summary>每一個目標的結局，依 provider 順序、同一個 provider 內依宣告順序。</summary>
     public IReadOnlyList<SearchTargetStatus> Targets { get; }
 
-    public bool HasFailures => Failures.Count > 0;
-
     /// <summary>
     /// 每一個目標都比完而且沒有漏；「沒找到」只有在這裡是 true 時才說得出口。
     /// </summary>

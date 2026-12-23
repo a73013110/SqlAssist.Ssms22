@@ -196,23 +196,6 @@ public sealed class SqlForeignKeyInfo
         return builder.ToString();
     }
 
-    private string BuildColumnList(bool referenced)
-    {
-        var builder = new StringBuilder();
-
-        foreach (var column in Columns)
-        {
-            if (builder.Length > 0)
-            {
-                builder.Append(", ");
-            }
-
-            builder.Append(SqlIdentifier.Quote(referenced ? column.ReferencedName : column.Name));
-        }
-
-        return builder.ToString();
-    }
-
     private static bool IsNoAction(string action)
     {
         return string.IsNullOrEmpty(action) ||

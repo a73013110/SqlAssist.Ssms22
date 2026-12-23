@@ -472,14 +472,6 @@ public sealed class SqlAgentJobSearchSnapshotCache
 
     public int MaxEntries { get; }
 
-    public int Count
-    {
-        get
-        {
-            lock (_gate) return _entries.Count;
-        }
-    }
-
     /// <summary>向伺服器要過幾次快照。</summary>
     /// <remarks>
     /// 「有沒有重撈」靠這個數字，不靠結果筆數：命中快取與重新撈一次在結果上一模一樣。
@@ -498,23 +490,6 @@ public sealed class SqlAgentJobSearchSnapshotCache
         if (serverCacheKey is null) throw new ArgumentNullException(nameof(serverCacheKey));
 
         lock (_gate) return _entries.ContainsKey(serverCacheKey);
-    }
-
-    public bool TryGet(string serverCacheKey, out SqlAgentJobSearchSnapshot? snapshot)
-    {
-        if (serverCacheKey is null) throw new ArgumentNullException(nameof(serverCacheKey));
-
-        lock (_gate)
-        {
-            if (_entries.TryGetValue(serverCacheKey, out var cached))
-            {
-                snapshot = cached.Snapshot;
-                return true;
-            }
-
-            snapshot = null;
-            return false;
-        }
     }
 
     /// <summary>
@@ -568,11 +543,6 @@ public sealed class SqlAgentJobSearchSnapshotCache
                 connectionSource, includeCommands, cancellationToken, out unavailableKind));
         }
     }
-
-    /// <summary>不問原因的那一版；只有「有沒有拿到」重要時用。</summary>
-    public SqlAgentJobSearchSnapshot? GetOrLoad(
-        ISqlConnectionSource connectionSource, bool includeCommands, CancellationToken cancellationToken) =>
-        GetOrLoad(connectionSource, includeCommands, cancellationToken, out _);
 
     /// <summary>
     /// 整批丟掉；使用者按重新整理，或換了一條連線。

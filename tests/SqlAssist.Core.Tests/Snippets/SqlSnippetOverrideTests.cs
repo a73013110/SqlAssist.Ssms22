@@ -46,10 +46,9 @@ public sealed class SqlSnippetOverrideTests
                 : record)
             .ToArray();
 
-        Assert.True(SqlSnippetMerger
-            .Merge(SqlSnippetDefaults.Current, new SqlSnippetDocument(2, renamed))
-            .Library
-            .TryGet("ssf", out var restored));
+        var restored = Assert.Single(
+            SqlSnippetMerger.Merge(SqlSnippetDefaults.Current, new SqlSnippetDocument(2, renamed)).Library.Snippets,
+            item => item.Shortcut == "ssf");
         Assert.Equal("builtin.ssf", restored.Id);
     }
 
@@ -83,12 +82,12 @@ public sealed class SqlSnippetOverrideTests
 
         var merged = SqlSnippetMerger.Merge(SqlSnippetDefaults.Current, document);
 
-        Assert.True(merged.Library.TryGet("ssf", out var winner));
+        var winner = Assert.Single(merged.Library.Snippets, item => item.Shortcut == "ssf");
         Assert.Equal("user.ssf", winner.Id);
 
         var builtIn = merged.Entries.Single(item => item.Snippet.Id == "builtin.ssf");
         Assert.True(builtIn.IsShadowed);
-        Assert.False(builtIn.IsEffective);
+        Assert.False(builtIn.IsDisabled);
     }
 
     [Fact]
@@ -101,7 +100,7 @@ public sealed class SqlSnippetOverrideTests
         {
             var loaded = SqlSnippetMerger.Merge(SqlSnippetDefaults.Current, document);
 
-            Assert.True(loaded.Library.TryGet("ssf", out var effective));
+            var effective = Assert.Single(loaded.Library.Snippets, item => item.Shortcut == "ssf");
             Assert.Equal("我的查詢", effective.Title);
         }
     }

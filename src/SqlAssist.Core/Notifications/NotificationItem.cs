@@ -17,7 +17,7 @@ public sealed class NotificationItem
         Repeat = repeat; Key = key; Actions = actions ?? NoActions; _severity = severity; _liveMessage = liveMessage;
     }
 
-    private static readonly IReadOnlyList<NotificationAction> NoActions = Array.AsReadOnly(new NotificationAction[0]);
+    private static readonly IReadOnlyList<NotificationAction> NoActions = Array.Empty<NotificationAction>();
     private readonly NotificationSeverity? _severity;
     private readonly string _message;
     private readonly Func<string>? _liveMessage;

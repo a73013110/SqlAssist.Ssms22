@@ -21,9 +21,8 @@ public static class SqlSnippetValidation
     /// 捷徑的格式與關鍵字撞名。
     /// </summary>
     /// <remarks>
-    /// 「這個捷徑已經有人用了」需要一整份清單，留在
-    /// <see cref="SqlSnippetLibrary.ValidateShortcut"/>：載入路徑的撞名已經由
-    /// <see cref="SqlSnippetMerger"/> 算成「被遮住」，那是計算結果不是錯誤。
+    /// 不含「這個捷徑已經有人用了」：那需要一整份清單，由管理介面存檔時逐筆累加判斷；
+    /// 載入路徑的撞名則由 <see cref="SqlSnippetMerger"/> 算成「被遮住」，那是計算結果不是錯誤。
     /// </remarks>
     public static bool ValidateShortcut(string? shortcut, out string error)
     {

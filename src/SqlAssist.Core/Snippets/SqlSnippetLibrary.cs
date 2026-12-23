@@ -20,25 +20,15 @@ public sealed class SqlSnippetLibrary
 {
     /// <summary>檔案格式版本；欄位語意有不相容變動時才加。</summary>
     public const int CurrentVersion = 2;
-
-    private readonly Dictionary<string, SqlSnippet> _byShortcut;
     private readonly Dictionary<string, SqlSnippet> _byId;
 
     public SqlSnippetLibrary(IReadOnlyList<SqlSnippet> snippets)
     {
         Snippets = snippets ?? Array.Empty<SqlSnippet>();
-        _byShortcut = new Dictionary<string, SqlSnippet>(StringComparer.OrdinalIgnoreCase);
         _byId = new Dictionary<string, SqlSnippet>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var snippet in Snippets)
         {
-            // 重複的捷徑以第一筆為準。檔案是使用者可以手改的，
-            // 撞名時安靜地擇一遠比整份讀取失敗好。
-            if (!_byShortcut.ContainsKey(snippet.Shortcut))
-            {
-                _byShortcut[snippet.Shortcut] = snippet;
-            }
-
             if (!string.IsNullOrWhiteSpace(snippet.Id) && !_byId.ContainsKey(snippet.Id))
             {
                 _byId[snippet.Id] = snippet;
@@ -52,17 +42,6 @@ public sealed class SqlSnippetLibrary
 
     public int Count => Snippets.Count;
 
-    public bool TryGet(string shortcut, out SqlSnippet snippet)
-    {
-        if (string.IsNullOrEmpty(shortcut))
-        {
-            snippet = null!;
-            return false;
-        }
-
-        return _byShortcut.TryGetValue(shortcut, out snippet!);
-    }
-
     public bool TryGetById(string id, out SqlSnippet snippet)
     {
         if (string.IsNullOrEmpty(id))
@@ -72,34 +51,5 @@ public sealed class SqlSnippetLibrary
         }
 
         return _byId.TryGetValue(id, out snippet!);
-    }
-
-    /// <summary>
-    /// 檢查一個捷徑能不能用。
-    /// </summary>
-    /// <param name="shortcut">要檢查的捷徑。</param>
-    /// <param name="allowedExisting">
-    /// 編輯既有項目時傳入它原本的捷徑，否則「沒有改到捷徑」會被自己擋下來。
-    /// </param>
-    /// <param name="error">不能用時的原因。</param>
-    public bool ValidateShortcut(string? shortcut, string? allowedExisting, out string error)
-    {
-        // 只看一份樣板就能判斷的那幾條在 SqlSnippetValidation：載入時也要跑同一份，
-        // 而載入端沒有「編輯中的這一筆」可以讓開撞名那一條。
-        if (!SqlSnippetValidation.ValidateShortcut(shortcut, out error))
-        {
-            return false;
-        }
-
-        // 空白已經被上面那一份規則擋掉了。
-        if (!string.Equals(shortcut, allowedExisting, StringComparison.OrdinalIgnoreCase) &&
-            _byShortcut.ContainsKey(shortcut!))
-        {
-            error = SnippetText.ShortcutTaken(shortcut);
-            return false;
-        }
-
-        error = string.Empty;
-        return true;
     }
 }

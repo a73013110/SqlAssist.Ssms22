@@ -279,18 +279,6 @@ public sealed class SqlObjectPath
         };
     }
 
-    /// <summary>兩個路徑指的是不是同一台伺服器的同一個資料庫。</summary>
-    /// <remarks>
-    /// 只比位置、不比名稱：問這個問題的是「這兩筆要不要走同一份中繼資料」，
-    /// 而那與物件叫什麼無關。null 與 null 相等，代表兩者都是目前這條連線。
-    /// </remarks>
-    public bool HasSameSource(SqlObjectPath? other)
-    {
-        return other is not null &&
-               string.Equals(ServerName, other.ServerName, StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(DatabaseName, other.DatabaseName, StringComparison.OrdinalIgnoreCase);
-    }
-
     public override string ToString()
     {
         var builder = new StringBuilder();

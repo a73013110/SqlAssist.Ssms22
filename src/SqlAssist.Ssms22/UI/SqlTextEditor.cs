@@ -79,12 +79,6 @@ internal sealed class SqlTextEditor : UserControl
     public string Summary => ChromeText.TextSummary(
         _text.LineCount < 1 ? 1 : _text.LineCount, _state.Text.Length);
 
-    public void FocusText()
-    {
-        _text.Focus();
-        _text.CaretIndex = 0;
-    }
-
     /// <summary>著色資源換過之後重畫；文字本身與游標、捲動位置不動。</summary>
     public void RefreshColors() => Invalidate();
 

@@ -56,10 +56,6 @@ public sealed class BlockStringTests
     public void 祖先篩選不為深層查詢建立清單()
     {
         var matcher = new BlockMatcher("BEGIN " + new string('(', 500) + "1" + new string(')', 500) + " END");
-        Func<BlockPair, bool> accepts = p => p.Kind == BlockKind.Block;
-        Assert.InRange(
-            AllocationProbe.MeasureSteadyState(() => _ = matcher.FindEnclosingBlock(507, accepts), iterations: 1000),
-            0, 1024);
         var settings = new SqlAssistSettings { BlockMatchParentheses = false };
         Assert.InRange(
             AllocationProbe.MeasureSteadyState(() => _ = BlockDisplayRules.FindContext(matcher, 507, settings), iterations: 1000),
