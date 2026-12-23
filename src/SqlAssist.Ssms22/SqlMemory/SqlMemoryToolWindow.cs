@@ -1,6 +1,5 @@
-using System;
 using System.Runtime.InteropServices;
-using SqlAssist.Ssms22.Settings;
+using System.Windows;
 using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.SqlMemory;
@@ -11,40 +10,22 @@ internal enum SqlMemoryPage { History, Favorites, Usage }
 [Guid("0b670847-3f0c-4523-b5ce-e987833ade19")]
 public sealed class SqlMemoryToolWindow : SqlToolWindowPane
 {
-    public SqlMemoryToolWindow() { Caption = "SQL Memory"; }
+    protected override string Title => "SQL Memory";
 
-    public override void OnToolWindowCreated()
+    protected override FrameworkElement CreateContent(SqlAssistPackage package, object? state)
     {
-        base.OnToolWindowCreated();
-        SqlAssistPlatformGuard.Run("建立 SQL Memory 工具窗", () =>
-            Host.Content = new SqlMemoryBrowser((SqlAssistPackage)Package));
-        SqlLanguageSwitch.Changed += OnLanguageChanged;
+        var browser = new SqlMemoryBrowser(package);
+        if (state is State kept) browser.Restore(kept.Page, kept.SearchText);
+        return browser;
     }
 
-    /// <summary>換語言時整份內容重建，帶著分頁與搜尋字串；理由同 SQL Search 工具窗。</summary>
-    private void OnLanguageChanged(object? sender, EventArgs args)
-    {
-        if (Host.Content is not SqlMemoryBrowser old) return;
-        var page = old.Page;
-        var searchText = old.SearchText;
-        old.Dispose();
-        var browser = new SqlMemoryBrowser((SqlAssistPackage)Package);
-        browser.Restore(page, searchText);
-        Host.Content = browser;
-    }
+    protected override object? CaptureState() =>
+        Browser is SqlMemoryBrowser browser ? new State(browser.Page, browser.SearchText) : null;
 
     internal static void Show(SqlAssistPackage package, SqlMemoryPage page = SqlMemoryPage.History) =>
         Open<SqlMemoryToolWindow>(package, SqlMemoryUiText.ToolWindowMissing, SqlMemoryUiText.OpenFailedTitle,
-            window => (window.Host.Content as SqlMemoryBrowser)?.ShowPage(page));
+            window => (window.Browser as SqlMemoryBrowser)?.ShowPage(page));
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            SqlLanguageSwitch.Changed -= OnLanguageChanged;
-            if (Host.Content is SqlMemoryBrowser browser) browser.Dispose();
-        }
-
-        base.Dispose(disposing);
-    }
+    /// <summary>換語言時帶過去的分頁與搜尋字串。</summary>
+    private sealed record State(SqlMemoryPage Page, string SearchText);
 }

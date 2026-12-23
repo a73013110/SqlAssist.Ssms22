@@ -5,7 +5,7 @@
 
 | 這件事 | 唯一出處 |
 |---|---|
-| 停駐工具窗基底：開啟（輸入後才顯示、焦點進窗）、滑出後補排殼層根 | `Ssms22/UI/SqlToolWindowPane.cs` |
+| 停駐工具窗基底：內容的建立、換語言重建與收掉，開啟（輸入後才顯示、焦點進窗）、滑出後補排殼層根 | `Ssms22/UI/SqlToolWindowPane.cs` |
 | 停駐工具窗主從區（明細的名稱由 `MasterDetailLabels` 給，預設是預覽） | `Ssms22/UI/MasterDetailView.cs` |
 | 範圍工具列：上層幾群範圍、下層輸入列 | `Ssms22/UI/SqlScopeToolbar.cs` |
 | 伺服器／資料庫範圍列與套用查詢視窗連線（SQL Search、資料字典） | `Ssms22/Connections/SqlCatalogScopeBar.cs` |

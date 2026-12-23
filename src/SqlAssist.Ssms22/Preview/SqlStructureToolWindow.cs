@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Windows;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Settings;
@@ -21,88 +22,52 @@ namespace SqlAssist.Ssms22.Preview;
 [Guid("d4746618-0dcd-40bd-a5ad-8ec33078a641")]
 public sealed class SqlStructureToolWindow : SqlToolWindowPane
 {
-    private SqlStructurePanel? _panel;
     private SqlStructurePresenter? _presenter;
     private SqlPreviewSubject? _subject;
     private SqlMetadataService? _service;
 
-    public SqlStructureToolWindow()
+    protected override string Title => _subject is { } subject
+        ? PreviewText.ToolWindowCaptionFor(subject.Label)
+        : PreviewText.ToolWindowCaption;
+
+    /// <summary>主體記在這一扇，不必當狀態帶：換語言重建之後再畫一次同一個。</summary>
+    protected override FrameworkElement CreateContent(SqlAssistPackage package, object? state)
     {
-        Caption = PreviewText.ToolWindowCaption;
+        var panel = new SqlStructurePanel(textView: null) { StatusInset = 14 };
+        _presenter = new SqlStructurePresenter(panel, panel.Dispatcher, NotificationOrigin.User, () => PreviewText.ToolWindowCaption);
+        Render(panel);
+        return panel;
     }
 
-    public override void OnToolWindowCreated()
-    {
-        base.OnToolWindowCreated();
-        SqlAssistPlatformGuard.Run("建立結構工具窗", Build);
-        SqlLanguageSwitch.Changed += OnLanguageChanged;
-    }
+    protected override void FocusContent() => (Browser as SqlStructurePanel)?.FocusSearch();
 
     /// <summary>打開工具視窗並換上這一份，焦點落在搜尋框。</summary>
     internal static void Show(IServiceProvider serviceProvider, SqlPreviewSubject subject, SqlMetadataService? service) =>
         Open<SqlStructureToolWindow>(serviceProvider, PreviewText.ToolWindowMissing, PreviewText.ToolWindowOpenFailed,
             window =>
             {
-                window.Display(subject, service);
-                window._panel?.FocusSearch();
+                window._subject = subject;
+                window._service = service;
+                window.Caption = window.Title;
+                if (window.Browser is SqlStructurePanel panel) window.Render(panel);
+                window.FocusContent();
             });
 
-    private void Display(SqlPreviewSubject subject, SqlMetadataService? service)
+    private void Render(SqlStructurePanel panel)
     {
-        _subject = subject;
-        _service = service;
-        if (_panel is null || _presenter is null)
-        {
-            Build();
-        }
-
-        if (_panel is not { } panel || _presenter is not { } presenter)
+        if (_subject is not { } subject)
         {
             return;
         }
 
         panel.ApplyFontSize(SqlAssistSettingsStore.Current.PreviewFontSize);
-        presenter.Show(subject, service);
-        Caption = PreviewText.ToolWindowCaptionFor(subject.Label);
+        _presenter?.Show(subject, _service);
     }
 
-    private void Build()
-    {
-        _panel = new SqlStructurePanel(textView: null) { StatusInset = 14 };
-        _presenter = new SqlStructurePresenter(_panel, _panel.Dispatcher, NotificationOrigin.User, () => PreviewText.ToolWindowCaption);
-        Host.Content = _panel;
-    }
-
-    /// <summary>換語言時整份內容重建，再畫一次同一個主體；理由同 SQL Search 工具窗。</summary>
-    private void OnLanguageChanged(object? sender, EventArgs args) =>
-        SqlAssistPlatformGuard.Run("換語言重建結構工具窗", () =>
-        {
-            Release();
-            Build();
-            Caption = PreviewText.ToolWindowCaption;
-            if (_subject is { } subject)
-            {
-                Display(subject, _service);
-            }
-        });
-
-    private void Release()
+    protected override void ReleaseContent()
     {
         _presenter?.Dispose();
         _presenter = null;
-        _panel?.Dispose();
-        _panel = null;
-        Host.Content = null;
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            SqlLanguageSwitch.Changed -= OnLanguageChanged;
-            Release();
-        }
-
-        base.Dispose(disposing);
+        base.ReleaseContent();
     }
 }

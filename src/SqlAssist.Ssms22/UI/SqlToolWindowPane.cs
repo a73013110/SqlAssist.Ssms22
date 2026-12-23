@@ -7,14 +7,16 @@ using System.Windows.Threading;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
+using SqlAssist.Ssms22.Settings;
 
 namespace SqlAssist.Ssms22.UI;
 
 /// <summary>
-/// 本擴充停駐工具窗的共同基底：內容一律放進 <see cref="Host"/>，開啟一律走 <see cref="Open{TWindow}"/>。
+/// 本擴充停駐工具窗的共同基底：內容由 <see cref="CreateContent"/> 建立，開啟一律走 <see cref="Open{TWindow}"/>。
 /// </summary>
 /// <remarks>
-/// 下面兩件事都是殼層自動隱藏的行為造成的，與內容無關；新的工具窗繼承這裡就一併得到，不必各自記得。
+/// 內容的一生（建立、換語言重建、收掉）與殼層自動隱藏的兩個處置都在這裡；新的工具窗只說自己的內容
+/// 怎麼建、重建時要帶著什麼。
 /// </remarks>
 public abstract class SqlToolWindowPane : ToolWindowPane
 {
@@ -26,8 +28,58 @@ public abstract class SqlToolWindowPane : ToolWindowPane
         Host.IsVisibleChanged += OnHostIsVisibleChanged;
     }
 
-    /// <summary>工具窗內容的宿主；換內容就換它的 <see cref="ContentControl.Content"/>。</summary>
-    protected ContentControl Host { get; } = new();
+    private ContentControl Host { get; } = new();
+
+    /// <summary>目前的內容；還沒建立或建立失敗時是 null。</summary>
+    protected object? Browser => Host.Content;
+
+    /// <summary>標題；換語言時重問一次。</summary>
+    protected abstract string Title { get; }
+
+    /// <summary>建立內容。</summary>
+    /// <param name="state">換語言重建時 <see cref="CaptureState"/> 留下的那一份；第一次建立是 null。</param>
+    protected abstract FrameworkElement CreateContent(SqlAssistPackage package, object? state);
+
+    /// <summary>重建之前記下要帶過去的狀態；這時舊內容還活著。</summary>
+    protected virtual object? CaptureState() => null;
+
+    /// <summary>焦點交給內容：預設是第一個可聚焦的元素。</summary>
+    protected virtual void FocusContent() => Host.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+
+    public override void OnToolWindowCreated()
+    {
+        base.OnToolWindowCreated();
+        Caption = Title;
+        SqlAssistPlatformGuard.Run("建立工具窗內容 " + GetType().Name, () => EnsureContent());
+        SqlLanguageSwitch.Changed += OnLanguageChanged;
+    }
+
+    private void EnsureContent() => Host.Content ??= CreateContent((SqlAssistPackage)Package, null);
+
+    /// <summary>
+    /// 換語言時整份內容重建，只帶 <see cref="CaptureState"/> 留下的狀態過去。
+    /// </summary>
+    /// <remarks>
+    /// 逐一改字要每個元件各記得自己的文字從哪來，漏一個就是半新半舊；重建讓建構時取字的那些
+    /// （篩選面板、分段開關、選單、欄位標題、朗讀名稱）一起換。舊的先收掉再建新的，兩份不會同時訂閱同一個來源。
+    /// </remarks>
+    private void OnLanguageChanged(object? sender, EventArgs args) =>
+        SqlAssistPlatformGuard.Run("換語言重建工具窗 " + GetType().Name, () =>
+        {
+            var state = CaptureState();
+            var focused = Host.IsKeyboardFocusWithin;
+            ReleaseContent();
+            Caption = Title;
+            Host.Content = CreateContent((SqlAssistPackage)Package, state);
+            if (focused) FocusContent();
+        });
+
+    /// <summary>收掉目前的內容；內容之外還有要一起收的（載入流程）就覆寫，先收它再呼叫這裡。</summary>
+    protected virtual void ReleaseContent()
+    {
+        (Host.Content as IDisposable)?.Dispose();
+        Host.Content = null;
+    }
 
     /// <summary>
     /// 打開工具窗：等這一輪輸入收完才叫殼層顯示，擺好之後才交內容，最後焦點落在窗裡。
@@ -41,12 +93,12 @@ public abstract class SqlToolWindowPane : ToolWindowPane
     /// 使用者按下命令才走到這裡，失敗要看得見，所以不交給 Guard 吞掉。套件一律從服務提供者載入：
     /// 浮動預覽是編輯器那一端 MEF 建出來的，手上沒有套件執行個體。
     /// </remarks>
-    /// <param name="present">工具窗已顯示後換上內容；要指定焦點落點也在這裡做，沒指定就落在第一個可聚焦的元素。</param>
+    /// <param name="present">工具窗已顯示後換上內容；之後焦點還沒進到窗裡就交給 <see cref="FocusContent"/>。</param>
     protected static void Open<TWindow>(
         IServiceProvider serviceProvider,
         string missingMessage,
         string failureTitle,
-        Action<TWindow> present)
+        Action<TWindow>? present = null)
         where TWindow : SqlToolWindowPane
     {
         ThreadHelper.ThrowIfNotOnUIThread();
@@ -59,7 +111,7 @@ public abstract class SqlToolWindowPane : ToolWindowPane
         IServiceProvider serviceProvider,
         string missingMessage,
         string failureTitle,
-        Action<TWindow> present)
+        Action<TWindow>? present)
         where TWindow : SqlToolWindowPane
     {
         ThreadHelper.ThrowIfNotOnUIThread();
@@ -74,9 +126,10 @@ public abstract class SqlToolWindowPane : ToolWindowPane
                 window.Frame is not IVsWindowFrame frame)
                 throw new InvalidOperationException(missingMessage);
             ErrorHandler.ThrowOnFailure(frame.Show());
-            present(window);
-            if (!window.Host.IsKeyboardFocusWithin)
-                window.Host.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            // 建立工具窗時失敗的話內容是空的；使用者按了命令，在這裡重試，再失敗就看得見原因。
+            window.EnsureContent();
+            present?.Invoke(window);
+            if (!window.Host.IsKeyboardFocusWithin) window.FocusContent();
         }
         catch (Exception error)
         {
@@ -142,10 +195,16 @@ public abstract class SqlToolWindowPane : ToolWindowPane
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing && _relayoutPending)
+        if (disposing)
         {
-            CompositionTarget.Rendering -= OnFirstFrameAfterShown;
-            _relayoutPending = false;
+            SqlLanguageSwitch.Changed -= OnLanguageChanged;
+            ReleaseContent();
+
+            if (_relayoutPending)
+            {
+                CompositionTarget.Rendering -= OnFirstFrameAfterShown;
+                _relayoutPending = false;
+            }
         }
 
         base.Dispose(disposing);
