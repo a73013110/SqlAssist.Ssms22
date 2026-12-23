@@ -16,7 +16,8 @@ internal sealed class SqliteMaintenanceBatch
 {
     private const string UnprotectedRevision = SqliteContentRows.UnprotectedRevision;
 
-    private const int ExecutionDelete = 0, HistoryDelete = 1, RevisionDelete = 2, RecoveryDelete = 3, ContentDelete = 4;
+    /// <summary>一個候選的主鍵屬於哪張表；階段可以有好幾個走同一種刪除。</summary>
+    private enum Candidate { Execution, DraftHistory, Revision, Recovery, Content }
 
     private readonly SqliteConnection _connection;
     private readonly SqliteTransaction _transaction;
@@ -53,23 +54,23 @@ internal sealed class SqliteMaintenanceBatch
     public bool Advance(SqliteMaintenanceStage stage, SqliteMaintenanceCursor cursor, int remaining) => stage switch
     {
         SqliteMaintenanceStage.Executions =>
-            ByTime(SqliteMaintenanceStages.Executions, ExecutionCutoff, cursor, remaining, ExecutionDelete),
+            ByTime(SqliteMaintenanceStages.Executions, ExecutionCutoff, cursor, remaining, Candidate.Execution),
         SqliteMaintenanceStage.DraftHistory => _draft.HasValue || _policy.MaxAutoRevisionsPerSession.HasValue
             ? ByGroup(SqliteMaintenanceStages.DraftHistoryGroup, SqliteMaintenanceStages.DraftHistory,
-                session => Later(_draft, AutoRevisionCutoff(session)), cursor, remaining, HistoryDelete)
+                session => Later(_draft, AutoRevisionCutoff(session)), cursor, remaining, Candidate.DraftHistory)
             : false,
         SqliteMaintenanceStage.SelectionRevisions =>
-            ByTime(SqliteMaintenanceStages.SelectionRevisions, ExecutionCutoff, cursor, remaining, RevisionDelete),
+            ByTime(SqliteMaintenanceStages.SelectionRevisions, ExecutionCutoff, cursor, remaining, Candidate.Revision),
         // 收藏還在時只受每 Favorite 配額處理；移除收藏後才改依草稿期限，與刪除條件的 CASE 一致。
         SqliteMaintenanceStage.FavoriteRevisions => _draft.HasValue || _policy.MaxRevisionsPerFavorite.HasValue
             ? ByGroup(SqliteMaintenanceStages.FavoriteRevisionGroup, SqliteMaintenanceStages.FavoriteRevisions,
                 favorite => FavoriteExists(favorite) ? FavoriteRevisionCutoff(favorite) : _draft, cursor, remaining,
-                RevisionDelete)
+                Candidate.Revision)
             : false,
         SqliteMaintenanceStage.Recovery => ByTime(SqliteMaintenanceStages.Recovery,
-            _policy.RecoveryBefore.HasValue ? Ticks(_policy.RecoveryBefore.Value) : null, cursor, remaining, RecoveryDelete),
-        SqliteMaintenanceStage.Revisions => ByKey(stage, cursor, remaining, RevisionDelete),
-        SqliteMaintenanceStage.Contents => ByKey(stage, cursor, remaining, ContentDelete),
+            _policy.RecoveryBefore.HasValue ? Ticks(_policy.RecoveryBefore.Value) : null, cursor, remaining, Candidate.Recovery),
+        SqliteMaintenanceStage.Revisions => ByKey(stage, cursor, remaining, Candidate.Revision),
+        SqliteMaintenanceStage.Contents => ByKey(stage, cursor, remaining, Candidate.Content),
         _ => throw new ArgumentOutOfRangeException(nameof(stage)),
     };
 
@@ -83,7 +84,7 @@ internal sealed class SqliteMaintenanceBatch
         }
     }
 
-    private bool ByTime(string sql, long? cutoff, SqliteMaintenanceCursor cursor, int remaining, int kind)
+    private bool ByTime(string sql, long? cutoff, SqliteMaintenanceCursor cursor, int remaining, Candidate kind)
     {
         if (!cutoff.HasValue) return false;
         // 先限定候選再查引用；不能把 NOT EXISTS 放在 LIMIT 前而掃過全庫受保護列。
@@ -99,7 +100,7 @@ internal sealed class SqliteMaintenanceBatch
     }
 
     private bool ByGroup(string groupSql, string sql, Func<string, long?> groupCutoff, SqliteMaintenanceCursor cursor,
-        int remaining, int kind)
+        int remaining, Candidate kind)
     {
         while (remaining > 0)
         {
@@ -136,7 +137,7 @@ internal sealed class SqliteMaintenanceBatch
         return true;
     }
 
-    private bool ByKey(SqliteMaintenanceStage stage, SqliteMaintenanceCursor cursor, int remaining, int kind)
+    private bool ByKey(SqliteMaintenanceStage stage, SqliteMaintenanceCursor cursor, int remaining, Candidate kind)
     {
         var keys = new List<string>();
         using (var command = Command(_connection, _transaction, SqliteMaintenanceStages.ByKey(stage),
@@ -165,16 +166,16 @@ internal sealed class SqliteMaintenanceBatch
         return candidates;
     }
 
-    private void Visit(int kind, string key)
+    private void Visit(Candidate kind, string key)
     {
         _token.ThrowIfCancellationRequested();
         Deleted += kind switch
         {
-            ExecutionDelete => DeleteExecution(key),
-            HistoryDelete => DeleteDraftHistory(key),
-            RevisionDelete => DeleteRevision(key),
-            RecoveryDelete => DeleteRecovery(key),
-            ContentDelete => Delete("DELETE FROM Contents WHERE ContentId=$id" + SqliteContentRows.Unreferenced + ";", ("$id", key)),
+            Candidate.Execution => DeleteExecution(key),
+            Candidate.DraftHistory => DeleteDraftHistory(key),
+            Candidate.Revision => DeleteRevision(key),
+            Candidate.Recovery => DeleteRecovery(key),
+            Candidate.Content => Delete("DELETE FROM Contents WHERE ContentId=$id" + SqliteContentRows.Unreferenced + ";", ("$id", key)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
         Examined++;

@@ -106,7 +106,7 @@ public sealed class IsolatedSqlMemoryStore : ISqlMemoryStore
         CancellationToken cancellationToken) =>
         Invoke(operation => _worker.ReadExpiredLeases(operation, expiredBefore, limit, excludedLeaseId), cancellationToken);
     public Task<int> ReleaseLeasesAsync(IReadOnlyList<string> leaseIds, DateTimeOffset expiredBefore, CancellationToken cancellationToken) =>
-        Invoke(operation => _worker.ReleaseLeases(operation, leaseIds, expiredBefore), cancellationToken);
+        Invoke(operation => _worker.ReleaseLeases(operation, leaseIds.ToArray(), expiredBefore), cancellationToken);
     public Task<bool> TryAcquireMaintenanceLeaseAsync(SqlMemoryLeaseOwner owner, DateTimeOffset now, DateTimeOffset expiredBefore, CancellationToken cancellationToken) =>
         Invoke(operation => _worker.TryAcquireMaintenanceLease(operation, owner, now, expiredBefore), cancellationToken);
     public Task<bool> ReleaseMaintenanceLeaseAsync(SqlMemoryLeaseOwner owner, CancellationToken cancellationToken) =>

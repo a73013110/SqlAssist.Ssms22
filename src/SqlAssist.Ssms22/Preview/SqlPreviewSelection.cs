@@ -7,7 +7,6 @@ using Microsoft.VisualStudio.Language.Intellisense.AsyncCompletion;
 using Microsoft.VisualStudio.Language.Intellisense.AsyncCompletion.Data;
 using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Editor;
-using SqlAssist.Core.Completion;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Preview;
 using SqlAssist.Ssms22.Completion;
@@ -511,11 +510,8 @@ internal sealed class SqlPreviewSelection : IDisposable
                     // 先解除目前工作，再套用結果；套用途中放掉清單時不會反向取消自己。
                     _refresh = null;
 
-                    var selected = computed.SelectedItem;
-                    if (selected is not null &&
-                        selected.Properties.TryGetProperty<SqlSuggestion>(
-                            SqlAsyncCompletionSource.SuggestionKey,
-                            out var suggestion) &&
+                    if (computed.SelectedItem is { } selected &&
+                        SqlAsyncCompletionSource.SuggestionOf(selected) is { } suggestion &&
                         Service is { } metadataService)
                     {
                         // 只有此處同時驗證過 source 與 recent model，才可更新選取。
@@ -523,7 +519,7 @@ internal sealed class SqlPreviewSelection : IDisposable
                             session,
                             SqlSuggestionTarget.Describe(
                                 suggestion,
-                                SqlAsyncCompletionSource.StatementCandidatesOf(session)),
+                                SqlCompletionSessionState.Of(session)?.Statements),
                             metadataService);
                     }
                     else

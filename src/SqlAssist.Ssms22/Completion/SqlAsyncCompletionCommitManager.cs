@@ -101,9 +101,7 @@ internal sealed class SqlAsyncCompletionCommitManager : IAsyncCompletionCommitMa
         CompletionItem item,
         char typedChar)
     {
-        if (!item.Properties.TryGetProperty<SqlSuggestion>(
-                SqlAsyncCompletionSource.SuggestionKey,
-                out var suggestion))
+        if (SqlAsyncCompletionSource.SuggestionOf(item) is not { } suggestion)
         {
             return CommitResult.Unhandled;
         }
@@ -181,9 +179,7 @@ internal sealed class SqlAsyncCompletionCommitManager : IAsyncCompletionCommitMa
         // session 了；這裡照同一個方法挪回去，提交這一端讀到的才與清單同一份。
         // 不挪的症狀是 IsLocal 說謊：跨資料庫的名稱在這裡看起來像本地的，
         // 而不能跨資料庫的展開（ALTER）會照本地的規則展下去。
-        if (session.Properties.TryGetProperty<SqlQualifierSlot>(
-                SqlAsyncCompletionSource.QualifierSlotKey,
-                out var leftmostSlot) &&
+        if (SqlCompletionSessionState.Of(session)?.QualifierSlot is { } leftmostSlot &&
             context.QualifierPath is { } qualifier &&
             qualifier.TryRealign(leftmostSlot, out var realigned))
         {

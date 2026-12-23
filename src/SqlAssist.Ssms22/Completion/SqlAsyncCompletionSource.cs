@@ -14,7 +14,6 @@ using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Editor;
 using SqlAssist.Core.Completion;
 using SqlAssist.Core.Keywords;
-using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Settings;
 using SqlAssist.Core.Snippets;
 using SqlAssist.Metadata.Model;
@@ -37,59 +36,7 @@ namespace SqlAssist.Ssms22.Completion;
 internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
 {
     /// <summary>把建議項原始資料掛回 <see cref="CompletionItem"/> 的鍵。</summary>
-    internal const string SuggestionKey = "SqlAssist.Suggestion";
-
-    /// <summary>
-    /// 這一份清單的關鍵字候選要接在哪一段文字之後判斷是不是語句（<see cref="SqlStatementCandidates"/>）。
-    /// </summary>
-    /// <remarks>
-    /// 清單建立時才知道正在打的字從哪裡開始，之後換選取只拿得到 session；掛在 session 上，
-    /// 清單換掉時跟著一起丟。
-    /// </remarks>
-    private const string StatementCandidatesKey = "SqlAssist.StatementCandidates";
-
-    /// <summary>清單建立時記下的語句候選；還沒建過清單時是 null，關鍵字就不對到語句說明。</summary>
-    internal static SqlStatementCandidates? StatementCandidatesOf(IAsyncCompletionSession session) =>
-        session.Properties.TryGetProperty<SqlStatementCandidates>(StatementCandidatesKey, out var candidates)
-            ? candidates
-            : null;
-
-    /// <summary>這一次的適用範圍是原生 Snippet 欄位時，樣板為它填的預設值。</summary>
-    /// <remarks>
-    /// 排名器要用它把「整格還是樣板的字」判成空前綴。放在 session 上而不是欄位：
-    /// 排名器是所有編輯器共用的<b>一個</b>實例，存不了任何一個 session 的狀態。
-    /// </remarks>
-    internal const string FieldDefaultKey = "SqlAssist.SnippetFieldDefault";
-
-    /// <summary>中繼資料認出的限定字最左邊那一段落在哪一格。</summary>
-    /// <remarks>
-    /// 只看文字時 <c>dbo.</c>、<c>LibArchive.</c> 與 <c>LibMirror.</c> 是同一個形狀，
-    /// 認出來要問這條連線上的三份名單，而提交在按鍵路徑上，不能再問一次。
-    /// 因此把答案掛在 session 上帶到提交那一端，由
-    /// <see cref="SqlObjectPath.TryRealign"/> 照同一個方法挪回去。
-    ///
-    /// 記在 session 而不是每一個 <see cref="CompletionItem"/> 上：同一次清單裡
-    /// 每一項的限定字都是同一串，掛幾百份是同一個答案。
-    /// </remarks>
-    internal const string QualifierSlotKey = "SqlAssist.QualifierSlot";
-
-    /// <summary>這份清單的分類篩選列（<see cref="SqlCompletionFilterBar"/>）。</summary>
-    /// <remarks>
-    /// 與 <see cref="FieldDefaultKey"/> 同理放在 session 上：按鈕的數字照這份清單的畫面位置編，
-    /// 排名器要拿同一組實體才認得平台交回來的是哪一顆。
-    /// </remarks>
-    internal const string FilterBarKey = "SqlAssist.FilterBar";
-
-    /// <summary>這份清單那一格的分類（<see cref="SqlCompletionSlot"/>）。</summary>
-    /// <remarks>
-    /// 軟硬選要隨使用者打的字換：空前綴軟選、打了字硬選，可能是名字的那一格一直軟選
-    /// （<see cref="SqlCompletionPolicy.UsesSoftSelection(SqlCompletionSlot, string)"/>）。
-    /// 篩選在排名器裡，那裡只拿得到 session。
-    /// </remarks>
-    internal const string SlotKey = "SqlAssist.Slot";
-
-    /// <summary>目前交給平台的是不是軟選；只在它該換邊時才送選取提示。</summary>
-    internal const string SoftSelectionKey = "SqlAssist.SoftSelection";
+    private const string SuggestionKey = "SqlAssist.Suggestion";
 
     /// <summary>建立 <see cref="_builtIn"/> 時所用的那一份 Snippet 清單。</summary>
     private static SqlSnippetLibrary? _builtInSnippets;
@@ -132,6 +79,10 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
         _metadataService = metadataService;
         _serviceProvider = serviceProvider;
     }
+
+    /// <summary>平台項目背後的那一個建議項；不是 SqlAssist 建立的項目時為 null。</summary>
+    internal static SqlSuggestion? SuggestionOf(CompletionItem item) =>
+        item.Properties.TryGetProperty<SqlSuggestion>(SuggestionKey, out var suggestion) ? suggestion : null;
 
     public CompletionStartData InitializeCompletion(
         CompletionTrigger trigger,
@@ -259,9 +210,6 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
         var text = triggerLocation.Snapshot.GetText();
         var context = Analyze(text, triggerLocation, applicableToSpan);
 
-        // 關鍵字候選是不是一句的開頭，要把它接在正在打的那個字前面再問（語句說明）。
-        session.Properties[StatementCandidatesKey] = new SqlStatementCandidates(text, applicableToSpan.Start.Position);
-
         // 這一則正是「打開建議清單卻不知道背景在忙什麼」的答案：底下的限定名稱解析與
         // 每一條中繼資料查詢都併進這一列。三軸是 Completion／Typing／Info——每按一次鍵
         // 就走一次，因此不是 User；「建議清單」那一格預設關著，想看的人自己打開。
@@ -291,21 +239,6 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
                     .ResolveQualifierAsync(context, token)
                     .ConfigureAwait(false);
             }
-        }
-
-        // 提交那一端的上下文是從文字重新分析的，認不出「LibArchive. 其實是資料庫」
-        // ——那是中繼資料的答案，而提交在按鍵路徑上，不能再問一次。整條路上只認
-        // 這一次，答案帶著走。
-        if (context.QualifierPath is { } resolvedQualifier)
-        {
-            session.Properties[QualifierSlotKey] = resolvedQualifier.LeftmostSlot;
-        }
-
-        // 排名器讀這一份判斷「整格還不是使用者打的字」。它自己比對當下的文字，
-        // 因此使用者一打字就自動失效，不必在這裡跟著更新。
-        if (_fieldSpan == applicableToSpan.Span && _fieldDefault.Length > 0)
-        {
-            session.Properties[FieldDefaultKey] = _fieldDefault;
         }
 
         // 使用者輸入 a. 的那一刻才查欄位，等待就完全落在打字的節奏上。
@@ -350,19 +283,23 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
         // 其餘時候不送選取提示，使用者按 ↓ 轉成的硬選才留得住。不用建議項
         // （SuggestionItemOptions）表達：有建議項時 Enter 會選中它而不換行，那正是軟選要避免的。
         var soft = SqlCompletionPolicy.UsesSoftSelection(context);
-        session.Properties[SlotKey] = context.Slot;
-        session.Properties[SoftSelectionKey] = soft;
-        var selection = soft
-            ? InitialSelectionHint.SoftSelection
-            : InitialSelectionHint.RegularSelection;
 
-        if (filterBar is null)
+        new SqlCompletionSessionState(
+            context.Slot,
+            // 關鍵字候選是不是一句的開頭，要把它接在正在打的那個字前面再問（語句說明）。
+            new SqlStatementCandidates(text, applicableToSpan.Start.Position),
+            soft)
         {
-            return new CompletionContext(items, null, selection, ImmutableArray<CompletionFilterWithState>.Empty);
-        }
+            QualifierSlot = context.QualifierPath?.LeftmostSlot,
+            FieldDefault = _fieldSpan == applicableToSpan.Span && _fieldDefault.Length > 0 ? _fieldDefault : null,
+            FilterBar = filterBar,
+        }.Attach(session);
 
-        session.Properties[FilterBarKey] = filterBar;
-        return new CompletionContext(items, null, selection, filterBar.InitialStates);
+        return new CompletionContext(
+            items,
+            null,
+            soft ? InitialSelectionHint.SoftSelection : InitialSelectionHint.RegularSelection,
+            filterBar?.InitialStates ?? ImmutableArray<CompletionFilterWithState>.Empty);
     }
 
     /// <summary>
@@ -421,12 +358,12 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
         CompletionItem item,
         CancellationToken token)
     {
-        if (!item.Properties.TryGetProperty<SqlSuggestion>(SuggestionKey, out var suggestion))
+        if (SuggestionOf(item) is not { } suggestion)
         {
             return null;
         }
 
-        var statements = StatementCandidatesOf(session);
+        var statements = SqlCompletionSessionState.Of(session)?.Statements;
         var builtIn = SqlSuggestionTarget.FindBuiltIn(suggestion, statements);
         var objectInfo = builtIn is null ? suggestion.Tag as SqlObjectInfo : null;
 

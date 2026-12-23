@@ -125,7 +125,7 @@ public sealed class SqlMemoryIsolatedWorker : MarshalByRefObject
         Run(operation, token => Storage.Leases.RenewLease(leaseId, now, token));
     public IReadOnlyList<SqlMemoryLease> ReadExpiredLeases(long operation, DateTimeOffset before, int limit, string? excludedLeaseId) =>
         Run(operation, token => Storage.Leases.ReadExpiredLeases(before, limit, excludedLeaseId, token));
-    public int ReleaseLeases(long operation, IReadOnlyList<string> leaseIds, DateTimeOffset before) =>
+    public int ReleaseLeases(long operation, string[] leaseIds, DateTimeOffset before) =>
         Run(operation, token => Storage.Leases.ReleaseLeases(leaseIds, before, token));
     public bool TryAcquireMaintenanceLease(long operation, SqlMemoryLeaseOwner owner, DateTimeOffset now, DateTimeOffset before) =>
         Run(operation, token => Storage.Leases.TryAcquireMaintenanceLease(owner, now, before, token));

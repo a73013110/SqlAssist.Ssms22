@@ -28,10 +28,7 @@ internal sealed class SqlAsyncCompletionItemManager : IAsyncCompletionItemManage
 {
     private static readonly Func<CompletionItem, string> DisplayTextOf = static item => item.DisplayText;
 
-    private static readonly Func<CompletionItem, SqlSuggestion?> SuggestionOf = static item =>
-        item.Properties.TryGetProperty<SqlSuggestion>(SqlAsyncCompletionSource.SuggestionKey, out var suggestion)
-            ? suggestion
-            : null;
+    private static readonly Func<CompletionItem, SqlSuggestion?> SuggestionOf = SqlAsyncCompletionSource.SuggestionOf;
 
     /// <summary>還沒輸入任何字元時的顯示順序，見 <see cref="SuggestionList.Sort"/>；只在 session 開始時做一次。</summary>
     public Task<CompletionList<CompletionItem>> SortCompletionItemListAsync(
@@ -94,13 +91,9 @@ internal sealed class SqlAsyncCompletionItemManager : IAsyncCompletionItemManage
         AsyncCompletionSessionDataSnapshot data,
         CancellationToken token)
     {
-        var filterBar = session.Properties.TryGetProperty<SqlCompletionFilterBar>(
-            SqlAsyncCompletionSource.FilterBarKey,
-            out var bar)
-            ? bar
-            : null;
-
-        var typedText = GetTypedText(session, data);
+        var state = SqlCompletionSessionState.Of(session);
+        var filterBar = state?.FilterBar;
+        var typedText = GetTypedText(session, data, state?.FieldDefault);
         var view = SuggestionList.Update(
             data.InitialSortedItemList,
             DisplayTextOf,
@@ -135,7 +128,7 @@ internal sealed class SqlAsyncCompletionItemManager : IAsyncCompletionItemManage
             builder.MoveToImmutable(),
             0,
             filters,
-            SelectionHint(session, typedText),
+            SelectionHint(state, typedText),
             centerSelection: true,
             uniqueItem: null);
     }
@@ -149,22 +142,21 @@ internal sealed class SqlAsyncCompletionItemManager : IAsyncCompletionItemManage
     /// 每一輪都送的話，使用者按 ↓ 轉成的硬選下一個字就被蓋回軟選。
     /// 刪回空前綴時換回軟選，與開清單當下同一條。
     /// </remarks>
-    private static UpdateSelectionHint SelectionHint(IAsyncCompletionSession session, string typedText)
+    private static UpdateSelectionHint SelectionHint(SqlCompletionSessionState? state, string typedText)
     {
-        if (!session.Properties.TryGetProperty<SqlCompletionSlot>(SqlAsyncCompletionSource.SlotKey, out var slot) ||
-            !session.Properties.TryGetProperty<bool>(SqlAsyncCompletionSource.SoftSelectionKey, out var wasSoft))
+        if (state is null)
         {
             return UpdateSelectionHint.NoChange;
         }
 
-        var soft = SqlCompletionPolicy.UsesSoftSelection(slot, typedText);
+        var soft = SqlCompletionPolicy.UsesSoftSelection(state.Slot, typedText);
 
-        if (soft == wasSoft)
+        if (soft == state.SoftSelection)
         {
             return UpdateSelectionHint.NoChange;
         }
 
-        session.Properties[SqlAsyncCompletionSource.SoftSelectionKey] = soft;
+        state.SoftSelection = soft;
         return soft ? UpdateSelectionHint.SoftSelected : UpdateSelectionHint.Selected;
     }
 
@@ -184,23 +176,13 @@ internal sealed class SqlAsyncCompletionItemManager : IAsyncCompletionItemManage
     /// <summary>
     /// 使用者在建議範圍內已經輸入的文字；片段欄位的樣板預設值不算，見 <see cref="SuggestionList.TypedText"/>。
     /// </summary>
-    private static string GetTypedText(IAsyncCompletionSession session, AsyncCompletionSessionDataSnapshot data)
-    {
-        var span = session.ApplicableToSpan;
-
-        if (span is null)
-        {
-            return string.Empty;
-        }
-
-        var fieldDefault = session.Properties.TryGetProperty<string>(
-            SqlAsyncCompletionSource.FieldDefaultKey,
-            out var value)
-            ? value
-            : null;
-
-        return SuggestionList.TypedText(span.GetText(data.Snapshot), fieldDefault);
-    }
+    private static string GetTypedText(
+        IAsyncCompletionSession session,
+        AsyncCompletionSessionDataSnapshot data,
+        string? fieldDefault) =>
+        session.ApplicableToSpan is { } span
+            ? SuggestionList.TypedText(span.GetText(data.Snapshot), fieldDefault)
+            : string.Empty;
 
     private static ImmutableArray<Span> ToSpans(IReadOnlyList<MatchSpan> spans)
     {
