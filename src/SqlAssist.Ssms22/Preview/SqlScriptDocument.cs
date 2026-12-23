@@ -169,25 +169,26 @@ internal static class SqlScriptDocument
             return document;
         }
 
-        var position = 0;
+        // 相鄰同色的詞法單元併成一段，中間的空白跟著前一段走：每個 Run 都要付資源參考與排版，
+        // 一個詞一個 Run 時，識別字、點號與空白佔掉的份量比看得出顏色的還多。
+        var start = 0;
+        var brush = ScriptResource.Foreground;
 
         foreach (var token in SqlTokenizer.TokenizeWithComments(script))
         {
-            if (token.Start > position)
+            var next = Classify(token);
+
+            if (next == brush)
             {
-                writer.Append(
-                    paragraph, script.Substring(position, token.Start - position), ScriptResource.Foreground, position);
+                continue;
             }
 
-            writer.Append(paragraph, token.Text, Classify(token), token.Start);
-            position = token.End;
+            writer.Append(paragraph, script.Substring(start, token.Start - start), brush, start);
+            start = token.Start;
+            brush = next;
         }
 
-        if (position < script.Length)
-        {
-            writer.Append(paragraph, script.Substring(position), ScriptResource.Foreground, position);
-        }
-
+        writer.Append(paragraph, script.Substring(start), brush, start);
         document.Blocks.Add(paragraph);
         return document;
     }
@@ -347,7 +348,11 @@ internal static class SqlScriptDocument
             var run = new Run(text);
             SourceSpans.Add(run, new SourceSpan(sourceStart, text.Length));
             // Run 只記住分類，不保存 Brush；切換主題不改變文字、選取與捲動位置。
-            run.SetResourceReference(TextElement.ForegroundProperty, brush);
+            // 一般文字繼承文件自己那一份參考，不必每段再掛一次。
+            if (brush != ScriptResource.Foreground)
+            {
+                run.SetResourceReference(TextElement.ForegroundProperty, brush);
+            }
 
             if (match >= 0)
             {

@@ -52,8 +52,8 @@ public sealed class SqlScriptDocumentTests
             var editor = new RichTextBox { Document = document };
             var paragraph = Assert.IsType<Paragraph>(document.Blocks.FirstBlock);
             var runs = paragraph.Inlines.OfType<Run>().ToArray();
-            var keyword = Assert.Single(runs, run => run.Text == "SELECT");
-            var quoted = Assert.Single(runs, run => run.Text == "[Loan]");
+            var keyword = Assert.Single(runs, run => run.Text == "SELECT ");
+            var quoted = Assert.Single(runs, run => run.Text == ", [Loan]");
             editor.Selection.Select(keyword.ContentStart, keyword.ContentEnd);
             var original = new TextRange(document.ContentStart, document.ContentEnd).Text;
 
@@ -65,7 +65,7 @@ public sealed class SqlScriptDocumentTests
                 Assert.Same(document, editor.Document);
                 Assert.Equal(runs, paragraph.Inlines.OfType<Run>().ToArray());
                 Assert.Equal(original, new TextRange(document.ContentStart, document.ContentEnd).Text);
-                Assert.Equal("SELECT", editor.Selection.Text);
+                Assert.Equal("SELECT ", editor.Selection.Text);
             }
         });
     }
@@ -101,6 +101,26 @@ public sealed class SqlScriptDocumentTests
     }
 
     /// <summary>
+    /// 相鄰同色的詞併成一個 Run，空白跟著前一段走。
+    /// </summary>
+    /// <remarks>
+    /// 一個詞一個 Run 的那一版，六萬字元的指令碼有兩萬五千個，介面執行緒停將近兩秒。
+    /// </remarks>
+    [Fact]
+    public void 相鄰同色的詞併成一段()
+    {
+        WpfTest.Run(() =>
+        {
+            var document = SqlScriptDocument.Build("SELECT l.CopyNo, l.ReaderId FROM dbo.Loan AS l;", CreateResources());
+            var paragraph = Assert.IsType<Paragraph>(document.Blocks.FirstBlock);
+
+            Assert.Equal(
+                new[] { "SELECT ", "l.CopyNo, l.ReaderId ", "FROM ", "dbo.Loan ", "AS ", "l;" },
+                paragraph.Inlines.OfType<Run>().Select(run => run.Text));
+        });
+    }
+
+    /// <summary>
     /// 每一處命中交出自己那幾個 Run，而且一處可能跨好幾個。
     /// </summary>
     /// <remarks>
@@ -117,7 +137,6 @@ public sealed class SqlScriptDocumentTests
                 new[] { new MatchSpan(7, 6), new MatchSpan(19, 4) }, out var matches);
 
             Assert.Equal(2, matches.Count);
-            // [Loan] 橫跨方括號與識別字兩個詞法單元，所以那一處不只一個 Run。
             Assert.Equal("[Loan]", string.Concat(matches[0].Select(run => run.Text)));
             Assert.Equal("Loan", string.Concat(matches[1].Select(run => run.Text)));
             Assert.All(matches, runs => Assert.All(runs, run => Assert.Equal(FontWeights.SemiBold, run.FontWeight)));
