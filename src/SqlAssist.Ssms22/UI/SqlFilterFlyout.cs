@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -493,19 +494,8 @@ internal sealed class SqlFilterFlyout : Button
         if (!ReferenceEquals(_sorts, options))
         {
             _sorts = options;
-            SortMenu.Items.Clear();
-            foreach (var option in options)
-            {
-                var item = new MenuItem
-                {
-                    Header = option.Label,
-                    IsCheckable = true,
-                    Tag = option.Value,
-                    Icon = SqlAssistChrome.CreateIcon(option.Icon)
-                };
-                item.Click += (_, _) => SortRequested?.Invoke(option.Value);
-                SortMenu.Items.Add(item);
-            }
+            SqlAssistChrome.FillChoices(SortMenu, options.Select(option => (option.Value, option.Label, option.Icon)),
+                value => SortRequested?.Invoke(value));
         }
 
         var current = Find(selected);
@@ -564,9 +554,7 @@ internal sealed class SqlFilterFlyout : Button
 
     private void OpenSortMenu()
     {
-        foreach (MenuItem item in SortMenu.Items) item.IsChecked = Equals(item.Tag, _sort);
-        SortMenu.PlacementTarget = _sortButton;
-        SortMenu.IsOpen = true;
+        SqlAssistChrome.OpenChoices(SortMenu, _sortButton, _sort);
     }
 
     /// <summary>

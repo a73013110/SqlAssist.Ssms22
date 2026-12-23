@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -57,5 +58,26 @@ internal static partial class SqlAssistChrome
             narrow.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, name));
         actions.AppendChild(button);
         return button;
+    }
+
+    /// <summary>單選的選單（排序）：每一項帶著自己的值，打勾的是目前那一個。</summary>
+    /// <remarks>勾選在 <see cref="OpenChoices"/> 才寫：平台按下去就先切換勾選，選了目前那一項會變成一個都沒勾。</remarks>
+    public static void FillChoices<TValue>(ContextMenu menu, IEnumerable<(TValue Value, string Label, SqlIcon Icon)> choices, Action<TValue> pick)
+    {
+        menu.Items.Clear();
+        foreach (var (value, label, icon) in choices)
+        {
+            var item = new MenuItem { Header = label, IsCheckable = true, Tag = value, Icon = CreateIcon(icon) };
+            item.Click += (_, _) => pick(value);
+            menu.Items.Add(item);
+        }
+    }
+
+    /// <summary>在按鈕旁邊打開 <see cref="FillChoices"/> 建的選單，照 <paramref name="current"/> 打勾。</summary>
+    public static void OpenChoices(ContextMenu menu, UIElement anchor, object? current)
+    {
+        foreach (MenuItem item in menu.Items) item.IsChecked = Equals(item.Tag, current);
+        menu.PlacementTarget = anchor;
+        menu.IsOpen = true;
     }
 }

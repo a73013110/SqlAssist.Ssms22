@@ -87,7 +87,7 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
     private readonly Button _sort = SqlAssistChrome.CreateIconButton(SqlIcon.SortDescending, SqlSearchText.Sort);
     private readonly Button _refresh = SqlAssistChrome.CreateIconButton(
         SqlIcon.Refresh, SqlSearchText.Refresh);
-    private readonly ContextMenu _sortMenu = new();
+    private readonly ContextMenu _sortMenu = SqlAssistChrome.CreateMenu();
     private readonly DelayedAction _searchTimer;
     private readonly DelayedAction _settleTimer;
     private CancellationTokenSource _request = new();
@@ -346,34 +346,15 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
     /// </remarks>
     private void ConfigureSort()
     {
-        foreach (var option in SqlSearchSortOption.All)
-        {
-            var item = new MenuItem
+        SqlAssistChrome.FillChoices(_sortMenu, SqlSearchSortOption.All.Select(option => (option.Value, option.Label, SortIcon(option.Value))),
+            value => Run(() =>
             {
-                Header = option.Label,
-                IsCheckable = true,
-                Tag = option.Value,
-                Icon = SqlAssistChrome.CreateIcon(SortIcon(option.Value))
-            };
-            item.Click += (_, _) => Run(() =>
-            {
-                if (_model.Sort == option.Value) return;
-                _model.Sort = option.Value;
+                if (_model.Sort == value) return;
+                _model.Sort = value;
                 UpdateSortButton();
                 Reorder();
-            });
-            _sortMenu.Items.Add(item);
-        }
-
-        VsThemeBrushes.Apply(_sortMenu);
-
-        _sort.Click += (_, _) => Run(() =>
-        {
-            foreach (MenuItem item in _sortMenu.Items) item.IsChecked = Equals(item.Tag, _model.Sort);
-            _sortMenu.PlacementTarget = _sort;
-            _sortMenu.IsOpen = true;
-        });
-
+            }));
+        _sort.Click += (_, _) => Run(() => SqlAssistChrome.OpenChoices(_sortMenu, _sort, _model.Sort));
         UpdateSortButton();
     }
 
