@@ -419,11 +419,9 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
             }
 
             var id = option.Id;
-            options.Add(new SqlFilterOption(option.Label, "", _model.IsCategorySelected(id), selected => Run(() =>
+            options.Add(new SqlFilterOption(option.Label, "", () => _model.IsCategorySelected(id), selected => Run(() =>
             {
                 if (!_model.SetCategorySelected(id, selected)) return;
-                // 第一列那個「全部」跟著變，但不重建整份清單：使用者正在連勾好幾個。
-                _kinds.SyncEmptyOption(_model.CategoryIds.Count == 0);
                 FiltersChanged();
             })));
         }
@@ -438,12 +436,10 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         _kinds.SetEmptyOption(new SqlFilterOption(
             SqlSearchBrowserModel.AllCategoriesLabel,
             SqlSearchText.AllCategoriesDescription,
-            _model.CategoryIds.Count == 0,
+            () => _model.CategoryIds.Count == 0,
             selected => Run(() =>
             {
-                if (!selected || !_model.ClearCategories()) return;
-                FiltersChanged();
-                Defer(FillKinds);
+                if (selected && _model.ClearCategories()) FiltersChanged();
             })));
 
         _kinds.SetOptions(groups);
@@ -1081,16 +1077,4 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
     {
         if (!_disposed) Notify(NotificationCatalog.RunningSearchAction, NotificationStatus.Failed, message: message);
     }
-
-    /// <summary>等這一輪事件走完再做；失敗仍然送通知。</summary>
-    /// <remarks>
-    /// 用在「要換掉正在發事件的那個控制項」的場合：面板重建會回收核取方塊，而它的
-    /// <c>IsChecked</c> 回寫還在堆疊上。收掉的視窗不補做——那時候畫面已經沒有人在看。
-    /// </remarks>
-    private void Defer(Action action) =>
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-        {
-            if (_disposed) return;
-            Run(action);
-        }));
 }

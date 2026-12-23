@@ -234,7 +234,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
     /// <summary>條件下拉：只看哪幾種資料行、要不要連檢視一起列。</summary>
     private void FillConditions()
     {
-        SqlFilterOption Option(string label, string toolTip, bool selected, Action<bool> set) =>
+        SqlFilterOption Option(string label, string toolTip, Func<bool> selected, Action<bool> set) =>
             new(label, toolTip, selected, value => Run(() =>
             {
                 set(value);
@@ -246,12 +246,12 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         {
             new SqlFilterGroup(DictionaryText.ConditionsShowGroup, new[]
             {
-                Option(DictionaryText.OnlyMissing, DictionaryText.OnlyMissingToolTip, _onlyMissing, value => _onlyMissing = value),
-                Option(DictionaryText.OnlyInconsistent, DictionaryText.OnlyInconsistentToolTip, _onlyInconsistent, value => _onlyInconsistent = value),
+                Option(DictionaryText.OnlyMissing, DictionaryText.OnlyMissingToolTip, () => _onlyMissing, value => _onlyMissing = value),
+                Option(DictionaryText.OnlyInconsistent, DictionaryText.OnlyInconsistentToolTip, () => _onlyInconsistent, value => _onlyInconsistent = value),
             }),
             new SqlFilterGroup(DictionaryText.ConditionsObjectsGroup, new[]
             {
-                Option(DictionaryText.IncludeViews, DictionaryText.IncludeViewsToolTip, _includeViews, value => _includeViews = value),
+                Option(DictionaryText.IncludeViews, DictionaryText.IncludeViewsToolTip, () => _includeViews, value => _includeViews = value),
             }),
         });
     }

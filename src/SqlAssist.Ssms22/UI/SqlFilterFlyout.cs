@@ -107,6 +107,7 @@ internal sealed class SqlFilterFlyout : Button
     private IReadOnlyList<SqlFilterSortOption> _sorts = Array.Empty<SqlFilterSortOption>();
     private object? _sort;
     private SqlFilterRow? _empty;
+    private IReadOnlyList<SqlFilterRow> _rows = Array.Empty<SqlFilterRow>();
     private readonly Popup _popup;
     private readonly Path _chevron;
     private Path? _sortChevron;
@@ -403,9 +404,7 @@ internal sealed class SqlFilterFlyout : Button
     /// </remarks>
     public void SetEmptyOption(SqlFilterOption? option)
     {
-        _empty = option is null
-            ? null
-            : SqlFilterRow.Empty(option, Mode == SqlFilterMode.Single ? CloseAfterPick : null);
+        _empty = option is null ? null : SqlFilterRow.Option(option, Picked);
         _defaultRow.Content = _empty;
         var visibility = SqlAssistChrome.VisibleWhen(_empty is not null);
         _defaultRow.Visibility = visibility;
@@ -413,13 +412,18 @@ internal sealed class SqlFilterFlyout : Button
     }
 
     /// <summary>
-    /// 別的選項勾掉或取消之後，把預設那一列的勾改過來。
+    /// 每一列照模型重讀一次勾選狀態，含第一列那個預設。
     /// </summary>
     /// <remarks>
-    /// 只改那一列，不重建整份清單：使用者連勾三個資料庫時，重建會把捲動位置與鍵盤焦點
-    /// 一起丟掉，而他正在往下走。寫進去不回呼宿主——這是把模型的結果畫出來，不是一次選取。
+    /// 選一個、按整批命令之後面板自己會做；宿主在面板開著時從別的地方改了條件才要呼叫。
+    /// 只改狀態，不重建清單：使用者連勾三個資料庫時，重建會把捲動位置與鍵盤焦點一起丟掉，
+    /// 還會回收繫結正在回寫的那一顆。讀進來不回呼宿主——這是把模型的結果畫出來，不是一次選取。
     /// </remarks>
-    public void SyncEmptyOption(bool selected) => _empty?.Sync(selected);
+    public void SyncSelection()
+    {
+        _empty?.Sync();
+        foreach (var row in _rows) row.Sync();
+    }
 
     /// <summary>
     /// 面板上那一列整批命令；<see cref="SqlFilterBulkCommands.None"/>（預設）收起它。
@@ -586,16 +590,16 @@ internal sealed class SqlFilterFlyout : Button
     }));
 
     /// <summary>
-    /// 單選選完就關；宿主換完範圍之後才關，不搶在它前面。
+    /// 選了一列：宿主改完模型才輪到這裡，其餘各列照模型重讀；單選選上就關面板。
     /// </summary>
     /// <remarks>
-    /// 只有「選上」才關。選項已經是選上的那一個時再按一次，radio 不會發出取消，
-    /// 而宿主重填選項時走的是繫結而不是這條路；真的收到 false 時那是宿主寫回來的，
-    /// 關掉面板等於替使用者關掉他還在看的清單。
+    /// 互斥、「全部」跟著亮滅、取消不掉的預設彈回去都是同一件事——模型說的才算，
+    /// 所以不分辨是哪一種列。只有「選上」才關：真的收到取消時沒有換範圍。
     /// </remarks>
-    private void CloseAfterPick(bool selected)
+    private void Picked(bool selected)
     {
-        if (!selected) return;
+        SyncSelection();
+        if (Mode != SqlFilterMode.Single || !selected) return;
         _popup.IsOpen = false;
         Focus();
     }
@@ -613,9 +617,17 @@ internal sealed class SqlFilterFlyout : Button
     }
 
     /// <summary>全選：把目前的過濾字一起交出去，宿主才知道「列出來的那一份」是哪幾個。</summary>
-    private void RunSelectAll() => SelectAllRequested?.Invoke(_filter?.Text ?? "");
+    private void RunSelectAll()
+    {
+        SelectAllRequested?.Invoke(_filter?.Text ?? "");
+        SyncSelection();
+    }
 
-    private void RunClearAll() => ClearAllRequested?.Invoke(this, EventArgs.Empty);
+    private void RunClearAll()
+    {
+        ClearAllRequested?.Invoke(this, EventArgs.Empty);
+        SyncSelection();
+    }
 
     /// <summary>搜尋框的比對規則：名稱裡有這一段就算中，不分大小寫；空字串全中。</summary>
     /// <remarks>
@@ -645,13 +657,14 @@ internal sealed class SqlFilterFlyout : Button
             foreach (var item in group.Items)
             {
                 if (!Matches(item.Label, pattern)) continue;
-                rows.Add(SqlFilterRow.Option(item, Mode == SqlFilterMode.Single ? CloseAfterPick : null));
+                rows.Add(SqlFilterRow.Option(item, Picked));
             }
 
             if (rows.Count == start) continue;
             if (group.Title.Length != 0) rows.Insert(start, SqlFilterRow.Caption(group.Title, first: start == 0));
         }
 
+        _rows = rows;
         _options.ItemsSource = rows;
 
         // 選項還沒到齊時一個都沒有不是因為篩掉了，那時由宿主的 SetNotice 說話。
@@ -699,54 +712,31 @@ internal sealed class SqlFilterGroup
 /// 攤平後的一列：一段的標題，或一個勾選項。
 /// </summary>
 /// <remarks>
-/// 虛擬化要的是一份平的清單，所以標題與選項同型。狀態留在這裡而不是留在
-/// <see cref="SqlFilterOption"/>：後者是宿主每次重填時新建的一份契約，
-/// 這一列才是繫結寫得回去的那一端。
+/// 虛擬化要的是一份平的清單，所以標題與選項同型。勾選狀態讀自選項（<see cref="SqlFilterOption.IsSelected"/>），
+/// 這一列只留繫結要的那一份副本。
 /// </remarks>
 internal sealed class SqlFilterRow : INotifyPropertyChanged
 {
-    private readonly Action<bool>? _selected;
+    private readonly SqlFilterOption? _option;
     private readonly Action<bool>? _picked;
-    private readonly bool _sticky;
     private bool _isSelected;
 
-    private SqlFilterRow(
-        string label,
-        string toolTip,
-        Thickness margin,
-        bool isCaption,
-        bool isSelected,
-        Action<bool>? selected,
-        Action<bool>? picked,
-        bool sticky = false)
+    private SqlFilterRow(string label, Thickness margin, SqlFilterOption? option, Action<bool>? picked)
     {
         Label = label;
-        ToolTip = toolTip;
         Margin = margin;
-        IsCaption = isCaption;
-        _isSelected = isSelected;
-        _selected = selected;
+        _option = option;
         _picked = picked;
-        _sticky = sticky;
+        _isSelected = option?.IsSelected ?? false;
     }
 
     /// <param name="first">整份清單的第一列不留上緣間距，否則面板頂端會多出一條空白。</param>
     public static SqlFilterRow Caption(string title, bool first) =>
-        new(title, "", new Thickness(0, first ? 0 : 8, 0, 4), isCaption: true, isSelected: false, selected: null, picked: null);
+        new(title, new Thickness(0, first ? 0 : 8, 0, 4), option: null, picked: null);
 
-    /// <param name="picked">選完之後要做的事（單選是關面板）；複選傳 null。</param>
-    public static SqlFilterRow Option(SqlFilterOption option, Action<bool>? picked = null) =>
-        new(option.Label, option.ToolTip, new Thickness(0, 2, 0, 2), isCaption: false, option.IsSelected, option.Selected, picked);
-
-    /// <summary>面板第一列那個預設；選得上去，取消不掉，所以畫成 radio。</summary>
-    /// <remarks>
-    /// 取消它不是使用者做得到的狀態——「一個都不選」就是它自己。不擋的症狀與分段開關
-    /// 最後一段相同：控制項彈起來了，而條件其實一點都沒變。形狀的理由見
-    /// <see cref="SqlAssistChrome.CreateFilterDefaultRow"/>。
-    /// </remarks>
-    public static SqlFilterRow Empty(SqlFilterOption option, Action<bool>? picked = null) =>
-        new(option.Label, option.ToolTip, new Thickness(0, 2, 0, 2), isCaption: false, option.IsSelected,
-            option.Selected, picked, sticky: true);
+    /// <param name="picked">宿主改完模型之後要做的事：其餘各列重讀，單選關面板。</param>
+    public static SqlFilterRow Option(SqlFilterOption option, Action<bool> picked) =>
+        new(option.Label, new Thickness(0, 2, 0, 2), option, picked);
 
     /// <summary>
     /// 單選鈕的群組名；每一列各一個，等於不讓 WPF 自動互斥。
@@ -760,58 +750,53 @@ internal sealed class SqlFilterRow : INotifyPropertyChanged
 
     public string Label { get; }
 
-    public string ToolTip { get; }
+    public string ToolTip => _option?.ToolTip ?? "";
 
     public Thickness Margin { get; }
 
-    public bool IsCaption { get; }
+    public bool IsCaption => _option is null;
 
-    /// <summary>
-    /// 把模型的結果畫出來，不當成一次選取。
-    /// </summary>
-    /// <remarks>
-    /// 走這一支而不是 <see cref="IsSelected"/>：後者會回呼宿主，而宿主正是呼叫這一支的人——
-    /// 那條路繞回去會把使用者剛改的條件再改一次。
-    /// </remarks>
-    public void Sync(bool selected)
+    /// <summary>把模型的結果畫出來，不當成一次選取。</summary>
+    public void Sync()
     {
-        if (_isSelected == selected) return;
-        _isSelected = selected;
+        if (_option is null || _isSelected == _option.IsSelected) return;
+        _isSelected = _option.IsSelected;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
     }
 
-    /// <summary>勾或取消勾；寫進來的只會是使用者的動作，宿主換選項是換掉整份列清單。</summary>
+    /// <summary>勾或取消勾；寫進來的只會是使用者的動作，模型的結果走 <see cref="Sync"/>。</summary>
+    /// <remarks>
+    /// 模型沒收下的動作由 <see cref="Sync"/> 按回去：取消第一列那個預設不是使用者做得到的狀態，
+    /// 控制項卻已經彈起來了，不還原的話畫面上「全部」是沒勾的，而條件其實一點都沒變。
+    /// </remarks>
     public bool IsSelected
     {
         get => _isSelected;
         set
         {
-            if (_isSelected == value) return;
-
-            // 勾選框已經彈起來了，所以要把它按回去：不還原的話，畫面上「全部」是沒勾的，
-            // 而實際上這個維度仍然一個條件都沒有。
-            if (_sticky && !value)
-            {
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
-                return;
-            }
-
+            if (_option is null || _isSelected == value) return;
             _isSelected = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
-            _selected?.Invoke(value);
+            _option.Selected(value);
             _picked?.Invoke(value);
         }
     }
 }
 
 /// <summary>過濾面板裡的一個勾選項。</summary>
+/// <remarks>
+/// 勾沒勾每次都問模型，不記建立當下的那一份：面板會因為搜尋字重排各列，記下來的那一份在使用者
+/// 勾過之後就過時了——剛勾的名稱打幾個字再清掉就變回沒勾，再按一下也取消不掉。
+/// </remarks>
 internal sealed class SqlFilterOption
 {
-    internal SqlFilterOption(string label, string toolTip, bool isSelected, Action<bool> selected)
+    private readonly Func<bool> _isSelected;
+
+    internal SqlFilterOption(string label, string toolTip, Func<bool> isSelected, Action<bool> selected)
     {
         Label = label ?? throw new ArgumentNullException(nameof(label));
         ToolTip = toolTip ?? "";
-        IsSelected = isSelected;
+        _isSelected = isSelected ?? throw new ArgumentNullException(nameof(isSelected));
         Selected = selected ?? throw new ArgumentNullException(nameof(selected));
     }
 
@@ -819,7 +804,7 @@ internal sealed class SqlFilterOption
 
     public string ToolTip { get; }
 
-    public bool IsSelected { get; }
+    public bool IsSelected => _isSelected();
 
     /// <summary>勾或取消勾；宿主在這裡改模型並重跑一輪。</summary>
     public Action<bool> Selected { get; }

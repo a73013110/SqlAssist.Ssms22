@@ -4,7 +4,6 @@ using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using SqlAssist.Core.Connections;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Notifications;
@@ -58,7 +57,6 @@ internal sealed class SqlCatalogScopeBar : IDisposable
 
     private readonly IServiceProvider _services;
     private readonly SqlCatalogScopeOptions _options;
-    private readonly Dispatcher _dispatcher;
     private bool _disposed;
 
     public SqlCatalogScopeBar(IServiceProvider services, SqlConnectionScope scope, SqlCatalogScopeOptions options)
@@ -74,7 +72,6 @@ internal sealed class SqlCatalogScopeBar : IDisposable
         DatabaseFlyout = new SqlFilterFlyout(SqlKindText.Database, SqlIcon.Database,
             options.MultipleDatabases ? SqlFilterMode.SearchableMultiple : SqlFilterMode.Single);
         ConnectionButton = SqlAssistChrome.CreateEditorConnectionButton(ReadEditorConnection);
-        _dispatcher = ConnectionButton.Dispatcher;
 
         ConnectionButton.Click += (_, _) => Start(() => ApplyEditorConnectionAsync(automatic: false));
         ConfigureServer();
@@ -217,7 +214,7 @@ internal sealed class SqlCatalogScopeBar : IDisposable
         {
             listed.Add(serverName);
             // 單選：勾掉等於沒有範圍可用，所以只理會「選這一個」。
-            options.Add(new SqlFilterOption(label, hint, isSelected(),
+            options.Add(new SqlFilterOption(label, hint, isSelected,
                 value => Run(() => { if (value && !isSelected()) select(); })));
         }
 
@@ -235,7 +232,7 @@ internal sealed class SqlCatalogScopeBar : IDisposable
 
         if (Selection.ServerName is { } current && !listed.Exists(Selection.IsSelected))
         {
-            Add(current, current, () => true, ConnectionText.CurrentServerDescription, () => { });
+            Add(current, current, () => Selection.IsSelected(current), ConnectionText.CurrentServerDescription, () => { });
         }
 
         ServerFlyout.SetOptions(new[] { new SqlFilterGroup("", options) });
@@ -317,16 +314,16 @@ internal sealed class SqlCatalogScopeBar : IDisposable
     /// 目錄換了：先同步清單，再讓宿主重讀。
     /// </summary>
     /// <remarks>
-    /// 兩張面板的重建要等這一輪事件走完：面板的繫結可能還在回寫。伺服器面板只在開著時重畫——
-    /// 列伺服器會取用物件總管服務，沒有人在看的時候不去叫它。
+    /// 伺服器面板只重讀勾選、不重列：列伺服器會取用物件總管服務，留到使用者打開它的那一刻；
+    /// 選了一台時它自己的繫結還在回寫，也不能在這裡換掉整份列。
     /// </remarks>
     private void CatalogChanged()
     {
         if (_disposed) return;
 
         Observe();
-        Defer(() => FillDatabases(Databases.Items));
-        if (ServerFlyout.IsOpen) Defer(FillServer);
+        FillDatabases(Databases.Items);
+        ServerFlyout.SyncSelection();
         Raise(SqlCatalogScopeChange.Catalog);
     }
 
@@ -360,11 +357,7 @@ internal sealed class SqlCatalogScopeBar : IDisposable
     /// <summary>清掉整個資料庫維度；第一列那個預設與全不選共用這一份。</summary>
     private void ClearDatabases()
     {
-        if (!Scope.ClearDatabases()) return;
-        Raise(SqlCatalogScopeChange.Databases);
-        // 其餘幾列的勾要一起清掉，但重建整份清單得等這一次的繫結回寫結束：
-        // 在回寫途中換掉 ItemsSource 等於把正在發事件的那一顆核取方塊回收掉。
-        Defer(() => FillDatabases(Databases.Items));
+        if (Scope.ClearDatabases()) Raise(SqlCatalogScopeChange.Databases);
     }
 
     /// <summary>
@@ -408,11 +401,10 @@ internal sealed class SqlCatalogScopeBar : IDisposable
             var option = new SqlFilterOption(
                 database,
                 _options.DatabaseHint,
-                Scope.IsDatabaseSelected(database),
+                () => Scope.IsDatabaseSelected(database),
                 selected => Run(() =>
                 {
                     if (!Scope.SetDatabaseSelected(database, selected)) return;
-                    if (Scope.MultipleDatabases) DatabaseFlyout.SyncEmptyOption(Scope.Databases.Count == 0);
                     Raise(SqlCatalogScopeChange.Databases);
                 }));
             (isSystem ? system : user).Add(option);
@@ -427,8 +419,8 @@ internal sealed class SqlCatalogScopeBar : IDisposable
             ? new SqlFilterOption(
                 SqlCatalogScopeSummary.AllDatabasesLabel,
                 _options.AllDatabasesHint,
-                Scope.Databases.Count == 0,
-                // 取消勾它不是一個範圍；面板那一列自己會彈回去，這裡只忽略。
+                () => Scope.Databases.Count == 0,
+                // 取消勾它不是一個範圍；面板照模型把那一列按回去，這裡只忽略。
                 selected => Run(() => { if (selected) ClearDatabases(); }))
             : null);
 
@@ -461,11 +453,4 @@ internal sealed class SqlCatalogScopeBar : IDisposable
     private static void Run(Action action) => SqlAssistPlatformGuard.Run("操作範圍列", action);
 
     private static void Start(Func<Task> action) => _ = SqlAssistPlatformGuard.RunAsync("操作範圍列", action);
-
-    /// <summary>等這一輪事件走完再做；收掉的視窗不補做——那時候畫面已經沒有人在看。</summary>
-    private void Defer(Action action) =>
-        _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-        {
-            if (!_disposed) Run(action);
-        }));
 }

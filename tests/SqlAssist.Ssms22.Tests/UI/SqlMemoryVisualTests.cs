@@ -34,10 +34,10 @@ public sealed class SqlMemoryVisualTests
         panel.SetSortOptions(MemorySorts, SqlConnectionFacetSort.Recent);
         panel.SetBulkCommands(SqlFilterBulkCommands.SelectAndClear);
         panel.UpdateSummary("全部", "");
-        panel.SetEmptyOption(new SqlFilterOption("全部", "", true, _ => { }));
+        panel.SetEmptyOption(new SqlFilterOption("全部", "", () => true, _ => { }));
         panel.SetOptions(new[]
         {
-            new SqlFilterGroup("", names.Select(value => new SqlFilterOption(value, "", false, _ => { })).ToArray())
+            new SqlFilterGroup("", names.Select(value => new SqlFilterOption(value, "", () => false, _ => { })).ToArray())
         });
         return panel;
     }
@@ -243,12 +243,12 @@ public sealed class SqlMemoryVisualTests
             panel.SetBulkCommands(SqlFilterBulkCommands.SelectAndClear);
             // 未選是「全部」：SQL Memory 是對已存的列篩選，不是「這一輪搜哪裡」。
             panel.UpdateSummary("全部", "不限伺服器；每一台上的紀錄都列。");
-            panel.SetEmptyOption(new SqlFilterOption("全部", "不限伺服器；每一台上的紀錄都列。", true,
+            panel.SetEmptyOption(new SqlFilterOption("全部", "不限伺服器；每一台上的紀錄都列。", () => true,
                 selected => { if (selected) picked.Add(null); }));
             panel.SetOptions(new[]
             {
                 new SqlFilterGroup("", new[] { "LibraryServer", "ArchiveServer" }
-                    .Select(name => new SqlFilterOption(name, "伺服器：" + name, false,
+                    .Select(name => new SqlFilterOption(name, "伺服器：" + name, () => false,
                         selected => { if (selected) picked.Add(name); }))
                     .ToArray())
             });

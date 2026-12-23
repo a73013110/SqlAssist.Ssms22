@@ -563,7 +563,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         var selected = Selection(facet);
 
         SqlFilterOption Option(string name) => new(
-            name, SqlMemoryUiText.FacetOptionDescription(facet.Name, name), IsFacetSelected(facet, name),
+            name, SqlMemoryUiText.FacetOptionDescription(facet.Name, name), () => IsFacetSelected(facet, name),
             on => SqlMemoryActions.Run(() => ToggleFacet(facet, name, on), Report));
 
         // 已經勾起來的名稱可能不在手上這幾頁裡（換過排序，或還沒續到那一頁）：排在最前面且一律列出，
@@ -571,7 +571,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         foreach (var name in selected) if (!facet.Names.Contains(name)) options.Add(Option(name));
         foreach (var name in facet.Names) options.Add(Option(name));
 
-        facet.Panel.SetEmptyOption(new SqlFilterOption(CommonText.All, facet.EmptyHint, selected.Count == 0,
+        facet.Panel.SetEmptyOption(new SqlFilterOption(CommonText.All, facet.EmptyHint, () => Selection(facet).Count == 0,
             on => SqlMemoryActions.Run(() => { if (on) ClearFacet(facet); }, Report)));
         facet.Panel.SetOptions(new[] { new SqlFilterGroup("", options) });
         facet.Panel.SetMore(facet.HasMore ? facet.MoreLabel : null);
@@ -595,11 +595,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         var changed = facet.Databases
             ? _model.Scope.SetDatabaseSelected(name, selected)
             : _model.Scope.SetServerSelected(name, selected);
-        if (!changed) return;
-        // 只把第一列那個「全部」的勾改過來，不重建整份清單：使用者正在連勾好幾個，
-        // 重建會把捲動位置與鍵盤焦點一起丟掉，而他還在往下走。
-        facet.Panel.SyncEmptyOption(Selection(facet).Count == 0);
-        AfterFacetChanged(facet, refill: false);
+        if (changed) AfterFacetChanged(facet);
     }
 
     /// <summary>
@@ -622,16 +618,14 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
                 : _model.Scope.SetServerSelected(name, selected: true);
         }
 
-        // 第一列那個「全部」與其餘幾列的勾都要跟著改，所以這一支非重建不可。
-        if (changed) AfterFacetChanged(facet, refill: true);
+        if (changed) AfterFacetChanged(facet);
     }
 
     /// <summary>回到「全部」；面板第一列那個預設與全不選共用這一份。</summary>
     private void ClearFacet(ConnectionFacet facet)
     {
         var changed = facet.Databases ? _model.Scope.ClearDatabases() : _model.Scope.ClearServers();
-        // 其餘幾列的勾要一起清掉，所以這一支非重建不可。
-        if (changed) AfterFacetChanged(facet, refill: true);
+        if (changed) AfterFacetChanged(facet);
     }
 
     /// <summary>
@@ -640,20 +634,18 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
     /// <remarks>
     /// 動過伺服器就連資料庫那一顆一起重畫：資料庫名單是照選中的伺服器問回來的，
     /// 而模型已經把上一輪的資料庫清掉了（見 <see cref="SqlConnectionScope.SetServerSelected"/>）。
-    /// 重建等這一輪事件走完再做——面板的繫結還在回寫，就地換掉 <c>ItemsSource</c> 等於回收
-    /// 正在發事件的那一顆核取方塊。
+    /// 動過的那一顆自己的勾由面板照模型重讀，不重建清單。
     /// </remarks>
-    private void AfterFacetChanged(ConnectionFacet facet, bool refill)
+    private void AfterFacetChanged(ConnectionFacet facet)
     {
         UpdateFacetSummary(facet);
         if (!facet.Databases)
         {
             UpdateFacetSummary(_databaseFacet);
             _databaseFacet.Reset();
-            Defer(() => FillFacet(_databaseFacet));
+            FillFacet(_databaseFacet);
         }
 
-        if (refill) Defer(() => FillFacet(facet));
         Changed();
     }
 
@@ -679,13 +671,6 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         _facets.Cancel(); _facets.Dispose(); _facets = new CancellationTokenSource();
         foreach (var facet in _connectionFacets) { facet.Reset(); FillFacet(facet); }
     }
-
-    /// <summary>等這一輪事件走完再做；面板重建會回收正在回寫勾選狀態的那一顆選項。</summary>
-    private void Defer(Action action) =>
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-        {
-            if (!_disposed) SqlMemoryActions.Run(action, Report);
-        }));
 
     /// <summary>一顆連線篩選面板的狀態：累積到的名稱、下一頁位移與排序。</summary>
     /// <remarks>

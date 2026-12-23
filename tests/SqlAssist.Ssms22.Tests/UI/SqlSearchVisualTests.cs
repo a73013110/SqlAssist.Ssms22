@@ -1010,7 +1010,7 @@ public sealed class SqlSearchVisualTests
             databases.SetOptions(new[]
             {
                 new SqlFilterGroup("使用者資料庫", names
-                    .Select(name => new SqlFilterOption(name, "", name == "Lib_Reader7", on => selected.Add((name, on))))
+                    .Select(name => new SqlFilterOption(name, "", () => name == "Lib_Reader7" || selected.Contains((name, true)), on => selected.Add((name, on))))
                     .ToArray()),
                 // 一個都不相符的段落不畫標題；空標題掛在那裡會看起來像有內容卻少了幾列。
                 new SqlFilterGroup("系統資料庫", Array.Empty<SqlFilterOption>())
@@ -1045,12 +1045,71 @@ public sealed class SqlSearchVisualTests
             databases.SetOptions(new[]
             {
                 new SqlFilterGroup("使用者資料庫", names
-                    .Select(name => new SqlFilterOption(name, "", name is "Lib_Reader1" or "Lib_Reader7", _ => { }))
+                    .Select(name => new SqlFilterOption(name, "", () => name is "Lib_Reader1" or "Lib_Reader7", _ => { }))
                     .ToArray())
             });
             surface.UpdateLayout();
             Assert.Single(selected);
             Assert.True(Descendants<CheckBox>(surface).Single(box => Equals(box.Content, "Lib_Reader1")).IsChecked);
+        });
+    }
+
+    /// <summary>
+    /// 勾了之後打字篩選再清掉，勾還在；按全不選，看得到的每一列跟著取消。
+    /// </summary>
+    /// <remarks>
+    /// 篩選會重排各列。照建立當下的狀態重畫的話，剛勾的名稱變回沒勾，再按一次對模型是「勾上已經勾的」，
+    /// 使用者怎麼按都取消不掉。
+    /// </remarks>
+    [Fact]
+    public void 篩選重排各列後勾選狀態仍照模型()
+    {
+        WpfTest.Run(() =>
+        {
+            var palette = new ThemeResourceSet();
+            palette.Update(ThemePaletteTests.ColorsFor("dark"));
+
+            var databases = new SqlFilterFlyout("資料庫", SqlIcon.Database, SqlFilterMode.SearchableMultiple);
+            var selected = new HashSet<string>(StringComparer.Ordinal);
+            databases.SetOptions(new[]
+            {
+                new SqlFilterGroup("", new[] { "Library", "Archive" }
+                    .Select(name => new SqlFilterOption(name, "", () => selected.Contains(name),
+                        on => _ = on ? selected.Add(name) : selected.Remove(name)))
+                    .ToArray())
+            });
+            databases.SetBulkCommands(SqlFilterBulkCommands.SelectAndClear);
+            databases.ClearAllRequested += (_, _) => selected.Clear();
+
+            var surface = databases.PopupSurface;
+            surface.Resources.MergedDictionaries.Add(palette.Resources);
+
+            void Layout()
+            {
+                surface.Measure(new Size(320, double.PositiveInfinity));
+                surface.Arrange(new Rect(0, 0, 320, surface.DesiredSize.Height));
+                surface.UpdateLayout();
+            }
+
+            CheckBox Box(string name) => Descendants<CheckBox>(surface).Single(box => Equals(box.Content, name));
+
+            Layout();
+            Box("Library").IsChecked = true;
+
+            var search = Descendants<TextBox>(surface).Single();
+            search.Text = "Arch";
+            Layout();
+            Assert.Single(Descendants<CheckBox>(surface));
+            search.Text = "";
+            Layout();
+            Assert.True(Box("Library").IsChecked);
+            Assert.False(Box("Archive").IsChecked);
+
+            Descendants<Button>(surface)
+                .Single(button => Descendants<TextBlock>(button).Any(text => text.Text == "全不選"))
+                .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.Empty(selected);
+            Assert.False(Box("Library").IsChecked);
         });
     }
 
@@ -1069,7 +1128,7 @@ public sealed class SqlSearchVisualTests
             void Fill(string selected) => server.SetOptions(new[]
             {
                 new SqlFilterGroup("", names
-                    .Select(name => new SqlFilterOption(name, "", name == selected, on => picked.Add((name, on))))
+                    .Select(name => new SqlFilterOption(name, "", () => name == selected, on => picked.Add((name, on))))
                     .ToArray())
             });
 
@@ -1174,7 +1233,7 @@ public sealed class SqlSearchVisualTests
             kinds.SetOptions(new[]
             {
                 new SqlFilterGroup("", names
-                    .Select(name => new SqlFilterOption(name, "", selected.Contains(name), on =>
+                    .Select(name => new SqlFilterOption(name, "", () => selected.Contains(name), on =>
                     {
                         if (on) selected.Add(name);
                         else selected.Remove(name);
@@ -1231,7 +1290,8 @@ public sealed class SqlSearchVisualTests
 
             var kinds = new SqlFilterFlyout("種類", SqlIcon.Filter);
             var cleared = 0;
-            kinds.SetEmptyOption(new SqlFilterOption("全部", "不限物件種類。", true, on =>
+            var unrestricted = true;
+            kinds.SetEmptyOption(new SqlFilterOption("全部", "不限物件種類。", () => unrestricted, on =>
             {
                 if (on) cleared++;
             }));
@@ -1239,7 +1299,7 @@ public sealed class SqlSearchVisualTests
             {
                 new SqlFilterGroup("", new[]
                 {
-                    new SqlFilterOption("Table", "", false, _ => { })
+                    new SqlFilterOption("Table", "", () => !unrestricted, on => unrestricted = !on)
                 })
             });
 
@@ -1272,8 +1332,8 @@ public sealed class SqlSearchVisualTests
             Assert.True(all.IsChecked);
             Assert.Equal(0, cleared);
 
-            // 別的選項變動之後由宿主改這一列，不重建整份清單：使用者可能正在連勾好幾個。
-            kinds.SyncEmptyOption(false);
+            // 勾了別的選項，這一列照模型重讀，不重建整份清單：使用者可能正在連勾好幾個。
+            boxes[0].IsChecked = true;
             surface.UpdateLayout();
             Assert.False(all.IsChecked);
             Assert.Equal(0, cleared);
@@ -1342,7 +1402,7 @@ public sealed class SqlSearchVisualTests
             databases.SetNotice("");
             databases.SetOptions(new[]
             {
-                new SqlFilterGroup("", new[] { new SqlFilterOption("Library", "", isSelected: false, _ => { }) })
+                new SqlFilterGroup("", new[] { new SqlFilterOption("Library", "", () => false, _ => { }) })
             });
             Layout();
             Assert.Equal(Visibility.Collapsed, notice.Visibility);
@@ -1381,7 +1441,7 @@ public sealed class SqlSearchVisualTests
             void Fill(int count) => names.SetOptions(new[]
             {
                 new SqlFilterGroup("", Enumerable.Range(1, count)
-                    .Select(index => new SqlFilterOption("Node" + index, "", false, _ => { }))
+                    .Select(index => new SqlFilterOption("Node" + index, "", () => false, _ => { }))
                     .ToArray())
             });
 
