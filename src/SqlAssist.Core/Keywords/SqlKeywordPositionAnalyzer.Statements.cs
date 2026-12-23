@@ -228,8 +228,8 @@ public sealed partial class SqlKeywordPositionAnalyzer
     /// <item><b>明確的</b>：前一格的位置含語句開頭、區塊開頭或區塊的 END——分號、GO、BEGIN、
     /// ELSE、模組標頭的 AS、IF 的條件、SET 選項的值、寫完一整句的字（<c>BREAK</c>）之後。</item>
     /// <item><b>隱含的</b>：T-SQL 的分號是選用的。子句寫完又換了行
-    /// （<see cref="AddStatementStartOnNewLine"/>），或前一句沒有子句關鍵字、判不出位置，
-    /// 而它寫到一個運算元或寫完一整句的字（<see cref="MayEndStatement"/>）。</item>
+    /// （<see cref="AddStatementStartOnNewLine"/>）或接著保留字（<see cref="FollowsFinishedClause"/>），
+    /// 或前一句沒有子句關鍵字、判不出位置，而它寫到一個運算元或寫完一整句的字（<see cref="MayEndStatement"/>）。</item>
     /// </list>
     ///
     /// 隱含的界線只是猜測，剖析器不看換行：前一句寫到這裡比對到的子句片語接得上這個字時，
@@ -286,10 +286,11 @@ public sealed partial class SqlKeywordPositionAnalyzer
             head = before == SqlKeywordPosition.Any
                 ? MayEndStatement(index - 1)
                 : (AddStatementStartOnNewLine(before, index - 1, token.Start) & SqlKeywordPosition.StatementStart)
-                    != SqlKeywordPosition.None;
+                    != SqlKeywordPosition.None || FollowsFinishedClause(before, index);
 
             // 隱含的界線是猜的，剖析器不猜：前一句寫到這裡接得上這個字，它就還是那一句。
-            head = head && !SqlClausePhraseCatalog.Continues(tokens, index, before, this, token.Value);
+            head = head && !SuppliesInsertRows(index) &&
+                !SqlClausePhraseCatalog.Continues(tokens, index, before, this, token.Value);
         }
 
         if (head && token.IsKeyword("SET") && !IntroducesOptions(index))
@@ -299,6 +300,64 @@ public sealed partial class SqlKeywordPositionAnalyzer
 
         heads[index] = head;
         return head;
+    }
+
+    /// <summary><paramref name="colon"/> 是 GOTO 標籤的冒號（<c>Failure:</c>），後面與分號之後一樣是下一句。</summary>
+    /// <remarks>
+    /// 括號裡的冒號是 <c>JSON_OBJECT('CopyNo':1)</c> 的鍵值，換行才寫的是 sqlcmd 的 <c>:r</c>、<c>:setvar</c>；
+    /// <c>SCHEMA::dbo</c> 的兩個冒號是另一種詞元。
+    /// </remarks>
+    private bool EndsLabel(int colon) =>
+        colon >= 1 &&
+        tokens[colon].IsPunctuation(":") &&
+        tokens[colon - 1].Kind == SqlTokenKind.Identifier &&
+        !StartsOnNewLine(tokens[colon - 1].End, tokens[colon].Start, textBeforeToken) &&
+        FindUnclosedParenthesis(colon) < 0;
+
+    /// <summary>
+    /// 同一行上子句已經寫完一個運算元，接的又是保留字：<c>SET @Failed = 1 GOTO Failure</c>、<c>SELECT 1 RETURN</c>。
+    /// </summary>
+    /// <remarks>
+    /// 保留字當不成別名，運算元之後也接不了動詞，所以不必等換行。<c>END</c> 例外：它也收 CASE，由
+    /// <see cref="FindCaseStart"/> 分辨。
+    /// </remarks>
+    private bool FollowsFinishedClause(SqlKeywordPosition before, int index) =>
+        (before & StatementEndPositions) != SqlKeywordPosition.None &&
+        MayEndStatement(index - 1) &&
+        !tokens[index].IsKeyword("END") &&
+        SqlKeywordCatalog.IsReservedIdentifier(tokens[index].Value) &&
+        FindUnclosedParenthesis(index - 1) < 0;
+
+    /// <summary>
+    /// <paramref name="index"/> 的 SELECT、EXEC 是 INSERT 要寫入的資料列，不是下一句：
+    /// <c>INSERT INTO #Loan⏎SELECT</c>、<c>INSERT #Loan (CopyNo) EXEC dbo.usp_Loans</c>。
+    /// </summary>
+    /// <remarks>目標寫完還沒有來源時才是；<c>VALUES</c> 已經給了資料列，<c>BULK INSERT</c> 的來源是 FROM 的檔案。</remarks>
+    internal bool SuppliesInsertRows(int index)
+    {
+        var token = tokens[index];
+
+        if (!(token.IsKeyword("SELECT") || token.IsKeyword("EXEC") || token.IsKeyword("EXECUTE")) ||
+            FindVerb(index - 1) is not (var verb and >= 0) ||
+            !tokens[verb].IsKeyword("INSERT") ||
+            (verb >= 1 && tokens[verb - 1].IsKeyword("BULK")))
+        {
+            return false;
+        }
+
+        for (var part = verb + 1; part < index; part++)
+        {
+            if (tokens[part].IsPunctuation("("))
+            {
+                part = SqlTokenNavigator.SkipParenthesised(tokens, part, index) - 1;
+            }
+            else if (tokens[part].IsKeyword("VALUES"))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>這個關鍵字能開始一句。</summary>
@@ -322,8 +381,9 @@ public sealed partial class SqlKeywordPositionAnalyzer
     /// 沒有子句關鍵字的一句（<c>EXEC</c>、<c>PRINT</c>、<c>DECLARE</c>）可以在 <paramref name="index"/> 結束。
     /// </summary>
     /// <remarks>
-    /// 一個運算元寫完：名稱、變數、常值、右括號、<c>NULL</c> 這種自成一項的字；或這個字本身寫完一整句
-    /// （<c>COMMIT</c>、<c>RETURN</c>）。其餘的關鍵字、運算子與逗號之後那一句還沒寫完。
+    /// 一個運算元寫完：名稱、變數、常值、右括號、ODBC 函式的 <c>}</c>、<c>NULL</c> 這種自成一項的字；或這個字本身寫完一整句
+    /// （<c>COMMIT</c>、<c>RETURN</c>）；或參數的修飾（<c>EXEC p @Count = @n OUTPUT</c>），DML 的 OUTPUT 後面
+    /// 接的是選取清單，不會是能開始一句的字；或變數的型別（<c>DECLARE @Loans CURSOR</c>）。其餘的關鍵字、運算子與逗號之後那一句還沒寫完。
     /// </remarks>
     private bool MayEndStatement(int index)
     {
@@ -333,9 +393,11 @@ public sealed partial class SqlKeywordPositionAnalyzer
         {
             SqlTokenKind.Identifier => !IsBareKeyword(index) ||
                 SqlKeywordCatalog.EndsItem(token.Value) ||
-                SqlKeywordCatalog.EndsStatement(token.Value),
+                SqlKeywordCatalog.EndsStatement(token.Value) ||
+                token.IsKeyword("OUTPUT") ||
+                (token.IsKeyword("CURSOR") && index >= 1 && tokens[index - 1].Kind == SqlTokenKind.Variable),
             SqlTokenKind.Punctuation => token.IsPunctuation(")"),
-            SqlTokenKind.Operator => false,
+            SqlTokenKind.Operator => token.Value == "}",
             _ => true
         };
     }

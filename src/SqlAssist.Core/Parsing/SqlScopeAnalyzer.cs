@@ -340,13 +340,15 @@ public static class SqlScopeAnalyzer
     /// SELECT 另外算：每一個 SELECT 都開始自己的查詢規格，看不到前面那段的資料表——
     /// <c>INSERT INTO t (|) SELECT … FROM s</c> 的資料行清單只屬於 t，
     /// <c>… UNION SELECT</c> 的 FROM 只屬於後面那一個。這兩處都不是一句的開頭。
+    /// <c>INSERT t EXEC p |</c> 的 EXEC 同理：引數裡看不到 t 的資料行。
     /// </remarks>
     private static bool StartsScope(SqlStatementBoundaries boundaries, int index)
     {
         var tokens = boundaries.Tokens;
 
         return (tokens[index].IsKeyword("SELECT") && !(index >= 1 && tokens[index - 1].IsPunctuation("."))) ||
-            boundaries.IsStatementHead(index);
+            boundaries.IsStatementHead(index) ||
+            boundaries.SuppliesInsertRows(index);
     }
 
     /// <summary>

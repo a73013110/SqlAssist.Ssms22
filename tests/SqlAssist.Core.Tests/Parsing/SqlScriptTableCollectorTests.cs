@@ -82,6 +82,13 @@ public sealed class SqlScriptTableCollectorTests
         Assert.Equal("INT", identity.DataType);
     }
 
+    /// <remarks>沒寫 NOT NULL 的 IDENTITY 一樣不可為 NULL，與伺服器建出來的結構相同。</remarks>
+    [Fact]
+    public void IDENTITY沒寫NOTNULL也不可為NULL()
+    {
+        Assert.False(Collect("CREATE TABLE #Copy (Id INT IDENTITY, Title NVARCHAR(100))", "#Copy").Columns[0].IsNullable);
+    }
+
     /// <summary>資料表層級的 <c>PRIMARY KEY (…)</c> 寫在資料行後面，兩趟才對得起來。</summary>
     [Theory]
     [InlineData("CREATE TABLE #Copy (CopyNo NVARCHAR(20), Title NVARCHAR(100), PRIMARY KEY (CopyNo))")]

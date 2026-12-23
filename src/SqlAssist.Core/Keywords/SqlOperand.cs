@@ -13,7 +13,8 @@ namespace SqlAssist.Core.Keywords;
 public static class SqlOperand
 {
     /// <summary>
-    /// <paramref name="index"/> 這個詞元寫完一個運算元：名稱、變數、常值、右括號，或 <c>NULL</c> 這種自成一項的關鍵字。
+    /// <paramref name="index"/> 這個詞元寫完一個運算元：名稱、變數、常值、右括號、ODBC 函式的 <c>}</c>（<c>{fn NOW()}</c>），
+    /// 或 <c>NULL</c> 這種自成一項的關鍵字。
     /// </summary>
     public static bool Ends(IReadOnlyList<SqlToken> tokens, int index)
     {
@@ -31,7 +32,7 @@ public static class SqlOperand
                 !SqlKeywordCatalog.IsKeyword(token.Value) ||
                 SqlKeywordCatalog.EndsItem(token.Value),
             SqlTokenKind.Variable or SqlTokenKind.Number or SqlTokenKind.String => true,
-            _ => token.IsPunctuation(")")
+            _ => token.IsPunctuation(")") || token.Value == "}"
         };
     }
 

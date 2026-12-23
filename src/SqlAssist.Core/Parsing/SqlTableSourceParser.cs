@@ -216,6 +216,12 @@ internal static class SqlTableSourceParser
             return null;
         }
 
+        // 下一行的 GOTO 標籤（DELETE FROM dbo.Loan⏎Failure:）不是別名。
+        if (cursor + 1 < end && tokens[cursor + 1].IsPunctuation(":"))
+        {
+            return null;
+        }
+
         index = cursor + 1;
         return candidate.Value;
     }

@@ -462,7 +462,7 @@ public static class SqlScriptTableCollector
         columns.Add(new SqlScriptColumn(
             first.Value,
             Describe(tokens, typeStart, cursor),
-            isNullable && !isPrimaryKey,
+            isNullable && !isPrimaryKey && !isIdentity,
             hasDefault,
             isIdentity,
             isComputed: false,

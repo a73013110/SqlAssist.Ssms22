@@ -76,6 +76,16 @@ public sealed class SqlScopeAnalyzerTests
         Assert.Equal(names, string.Join(",", Analyze(sqlWithCaret).Tables.Select(table => table.EffectiveName)));
     }
 
+    /// <remarks>標籤不是別名；INSERT 的 EXEC 引數裡看不到目標的資料行。</remarks>
+    [Theory]
+    [InlineData("DELETE FROM dbo.Loan\nFailure:\nSELECT 1", 12, "Loan")]
+    [InlineData("INSERT INTO dbo.Loan (CopyNo) EXEC dbo.usp_Loan_List @a = 1", 57, "")]
+    [InlineData("INSERT INTO dbo.Loan (CopyNo) EXEC dbo.usp_Loan_List @a = 1", 23, "Loan")]
+    public void 標籤與INSERT的EXEC各是自己的範圍(string sql, int position, string names)
+    {
+        Assert.Equal(names, string.Join(",", SqlScopeAnalyzer.Analyze(sql, position).Tables.Select(table => table.EffectiveName)));
+    }
+
     [Fact]
     public void 變數的nodes方法讀得到別名與資料行()
     {

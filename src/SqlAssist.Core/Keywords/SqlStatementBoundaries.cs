@@ -58,6 +58,9 @@ internal sealed class SqlStatementBoundaries
     /// <summary><paramref name="index"/> 是一句的開頭，判準與位置分析相同。</summary>
     public bool IsStatementHead(int index) => analyzer.IsStatementHead(Map(index));
 
+    /// <summary><paramref name="index"/> 的 SELECT、EXEC 是 INSERT 要寫入的資料列。</summary>
+    public bool SuppliesInsertRows(int index) => analyzer.SuppliesInsertRows(Map(index));
+
     /// <summary><paramref name="keyword"/> 的 FROM 或 INTO 後面接資料來源，由它所屬的動詞決定。</summary>
     public bool IntroducesDataSource(int keyword) => analyzer.IntroducesDataSource(Map(keyword));
 

@@ -532,7 +532,7 @@ public sealed partial class SqlKeywordPositionAnalyzer
     {
         var token = tokens[last];
 
-        if (token.IsPunctuation(";"))
+        if (token.IsPunctuation(";") || EndsLabel(last))
         {
             return SqlKeywordPosition.StatementStart;
         }
@@ -589,6 +589,12 @@ public sealed partial class SqlKeywordPositionAnalyzer
         if (SqlWindowClause.NamesDefinition(tokens, last))
         {
             return SqlKeywordPosition.WindowName;
+        }
+
+        // {fn NOW()} 是一個算完的運算元，與一整組括號同一個道理。
+        if (token.Value == "}")
+        {
+            return FindClausePosition(last - 1);
         }
 
         if (token.Kind is SqlTokenKind.Punctuation or SqlTokenKind.Operator)

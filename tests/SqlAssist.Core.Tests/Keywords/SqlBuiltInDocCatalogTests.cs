@@ -885,8 +885,6 @@ public sealed class SqlBuiltInDocCatalogTests
 
     /// <summary>
     /// <c>INSERT 目標 EXEC</c> 這一句本身不是以 EXEC 開頭，但 EXEC 一樣算數。
-    /// 帶 <c>INTO</c> 與限定名稱的那一種單靠 <see cref="SqlStatementBoundaries.IsStatementHead"/>
-    /// 認不出來，拿掉「前一格是不是 INSERT 目標」那一關就是第二筆失敗。
     /// </summary>
     [Theory]
     [InlineData("INSERT #t EXEC sp_executesql N'SELECT 1'")]

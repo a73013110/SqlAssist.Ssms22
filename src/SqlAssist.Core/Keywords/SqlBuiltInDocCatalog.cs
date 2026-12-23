@@ -464,7 +464,8 @@ public static class SqlBuiltInDocCatalog
     /// 一定是同一個答案。以前清單只比名稱，<c>ALTER TABLE t </c> 之後選到 <c>MERGE</c>
     /// 也開出 MERGE 陳述式的說明。
     ///
-    /// 開頭由 <see cref="SqlStatementBoundaries.IsStatementHead"/> 判，往回找最多
+    /// 開頭由 <see cref="SqlStatementBoundaries.IsStatementHead"/> 判，<c>INSERT t EXEC p</c> 的 EXEC 不是一句的開頭
+    /// 但一樣是呼叫程序，由 <see cref="SqlStatementBoundaries.SuppliesInsertRows"/> 認。往回找最多
     /// 「最長的名稱有幾個字」那麼遠，中間每個字都要是語句名稱裡的字——<c>ALTER TABLE t MERGE</c>
     /// 在 <c>t</c> 就斷了。從開頭往後併字、由長到短試，對上的名稱要蓋到問的那個字：停在
     /// <c>CREATE INDEX</c> 的 <c>INDEX</c> 上一樣認得，<c>CREATE UNIQUE</c> 的 <c>UNIQUE</c> 則否。
@@ -486,7 +487,7 @@ public static class SqlBuiltInDocCatalog
 
         for (var index = word; index >= 0 && word - index < vocabulary.MaxWords && vocabulary.Contains(tokens[index]); index--)
         {
-            if (boundaries.IsStatementHead(index) || IsInsertExecTarget(tokens, index))
+            if (boundaries.IsStatementHead(index) || boundaries.SuppliesInsertRows(index))
             {
                 head = index;
                 break;
@@ -533,44 +534,6 @@ public static class SqlBuiltInDocCatalog
 
         var probe = new SqlScriptTokens(text.Substring(0, position) + candidate);
         return TryGetStatementAt(probe, probe.Text.Length, out doc, out _);
-    }
-
-    /// <summary>
-    /// <paramref name="index"/> 的 EXEC／EXECUTE 前面是 <c>INSERT [INTO] target</c>：
-    /// 目標名稱寫完之後直接呼叫程序，把結果集塞進那張表，這一句本身不是以 EXEC 開頭，
-    /// 但 EXEC 在這裡一樣要算數（<c>INSERT #t EXEC sp_x</c>）。
-    /// </summary>
-    /// <remarks>
-    /// 目標名稱那一格不能是關鍵字（<c>SELECT EXEC</c> 這種無效寫法擋在這裡），避免
-    /// 誤判成 INSERT 的目標。留著這支的原因是實測反例：<c>INSERT INTO dbo.Lib_Tag EXEC …</c>
-    /// 這種帶 <c>INTO</c> 與限定名稱的寫法，單靠 <see cref="SqlStatementBoundaries.IsStatementHead"/>
-    /// 認不出來（位置分析不知道「這裡其實是 INSERT 目標寫完」），拿掉這支會讓這種合法寫法
-    /// 查不到語句說明。
-    /// </remarks>
-    private static bool IsInsertExecTarget(IReadOnlyList<SqlToken> tokens, int index)
-    {
-        var before = index - 1;
-
-        if (before < 0)
-        {
-            return false;
-        }
-
-        var target = tokens[before];
-
-        if (target.Kind != SqlTokenKind.Identifier || (!target.IsQuoted && SqlKeywordCatalog.IsKeyword(target.Value)))
-        {
-            return false;
-        }
-
-        var previous = SqlTokenNavigator.SkipQualifiedNameBackward(tokens, before) - 1;
-
-        if (previous >= 0 && tokens[previous].IsKeyword("INTO"))
-        {
-            previous--;
-        }
-
-        return previous >= 0 && tokens[previous].IsKeyword("INSERT");
     }
 
     /// <summary>
