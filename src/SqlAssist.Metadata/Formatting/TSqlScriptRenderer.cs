@@ -261,7 +261,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         {
             foreach (var foreignKey in structure.ForeignKeys)
             {
-                statements.Add(new Statement(BuildForeignKey(foreignKey, name, context), batched: true));
+                AppendForeignKey(statements, foreignKey, name, context);
             }
         }
 
@@ -364,7 +364,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
                 return;
 
             case SqlConstraintForm.ForeignKey:
-                statements.Add(new Statement(BuildForeignKey(match.ForeignKey!, tableName, named), batched: true));
+                AppendForeignKey(statements, match.ForeignKey!, tableName, named);
                 return;
 
             default:
@@ -393,67 +393,73 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         AppendConstraintName(builder, column.Script.DefaultConstraintName, column.Script.DefaultIsSystemNamed, options);
         builder.Append("DEFAULT ").Append(column.DefaultDefinition)
             .Append(" FOR ").Append(Identifier(column.Name, options));
-
-        var statement = Terminate(builder, options).ToString();
-
-        return GuardsEnabled(options)
-            ? Guard(statement, ConstraintMissing(column.Script.DefaultConstraintName!, tableName, options), context)
-            : statement;
+        return Complete(
+            builder,
+            ConstraintMissing(column.Script.DefaultConstraintName, column.Script.DefaultIsSystemNamed, tableName, options),
+            context);
     }
 
-    /// <summary>
-    /// 一個 <c>CHECK</c> 條件約束，停用時多一個敘述把它停回去。
-    /// </summary>
-    /// <remarks>
-    /// 停用狀態非寫不可：省略的話重建出來的資料表會開始擋掉來源允許的資料，
-    /// 而那是在資料匯入到一半才發現的那種差異。
-    ///
-    /// 停用的條件約束連建立時都要 <c>WITH NOCHECK</c>：<c>ALTER TABLE</c> 預設
-    /// 會拿現有的資料驗一次，而那些資料正是當初讓它被停用的原因。
-    /// </remarks>
     private static void AppendCheckConstraint(
         List<Statement> statements,
         SqlCheckConstraint check,
         string tableName,
+        SqlScriptContext context) =>
+        AppendRuleConstraint(
+            statements,
+            check,
+            check.IsNotForReplication ? "CHECK NOT FOR REPLICATION " + check.Definition : "CHECK " + check.Definition,
+            withNoCheck: false,
+            tableName,
+            context);
+
+    private static void AppendForeignKey(
+        List<Statement> statements,
+        SqlForeignKeyInfo foreignKey,
+        string tableName,
+        SqlScriptContext context) =>
+        AppendRuleConstraint(
+            statements,
+            foreignKey,
+            ForeignKeyBody(foreignKey, context.Options),
+            context.Options.ForeignKeysWithNoCheck,
+            tableName,
+            context);
+
+    /// <summary>
+    /// 一個 <c>CHECK</c> 或外來鍵條件約束，停用時多一個敘述把它停回去。
+    /// </summary>
+    /// <remarks>
+    /// 停用的條件約束連建立時都要 <c>WITH NOCHECK</c>：<c>ALTER TABLE</c> 預設
+    /// 會拿現有的資料驗一次，而那些資料正是當初讓它被停用的原因。
+    /// </remarks>
+    /// <param name="body">條件約束名稱之後的那一段。</param>
+    /// <param name="withNoCheck">啟用中的也不驗既有資料。</param>
+    private static void AppendRuleConstraint(
+        List<Statement> statements,
+        SqlRuleConstraint constraint,
+        string body,
+        bool withNoCheck,
+        string tableName,
         SqlScriptContext context)
     {
-        var options = CheckOptions(check, context.Options);
+        var options = NamingOptions(constraint, context.Options);
         var builder = new StringBuilder();
-        builder.Append("ALTER TABLE ").Append(tableName).Append(' ');
-
-        if (check.IsDisabled)
-        {
-            builder.Append("WITH NOCHECK ");
-        }
-
-        builder.Append("ADD ");
-        AppendConstraintName(builder, check.Name, check.IsSystemNamed, options);
-        builder.Append("CHECK ");
-
-        if (check.IsNotForReplication)
-        {
-            builder.Append("NOT FOR REPLICATION ");
-        }
-
-        builder.Append(check.Definition);
-
-        var statement = Terminate(builder, options).ToString();
-
+        builder.Append("ALTER TABLE ").Append(tableName)
+            .Append(constraint.IsDisabled || withNoCheck ? " WITH NOCHECK ADD " : " ADD ");
+        AppendConstraintName(builder, constraint.Name, constraint.IsSystemNamed, options);
+        builder.Append(body);
         statements.Add(new Statement(
-            GuardsEnabled(options)
-                ? Guard(statement, RetainsConstraintName(check.Name, check.IsSystemNamed, options)
-                    ? ConstraintMissing(check.Name, tableName, options) : null, context)
-                : statement,
+            Complete(builder, ConstraintMissing(constraint.Name, constraint.IsSystemNamed, tableName, options), context),
             batched: true));
 
-        if (!check.IsDisabled)
+        if (!constraint.IsDisabled)
         {
             return;
         }
 
         var disable = new StringBuilder();
         disable.Append("ALTER TABLE ").Append(tableName)
-            .Append(" NOCHECK CONSTRAINT ").Append(Identifier(check.Name, options));
+            .Append(" NOCHECK CONSTRAINT ").Append(Identifier(constraint.Name, options));
         statements.Add(new Statement(Terminate(disable, options).ToString(), batched: true));
     }
 
@@ -514,7 +520,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         foreach (var index in structure.Indexes)
         {
             if ((!index.IsPrimaryKey && !options.IncludeIndexes) ||
-                ((index.IsPrimaryKey || index.IsUniqueConstraint) && !RetainsConstraintName(index.Name, false, options)))
+                ((index.IsPrimaryKey || index.IsUniqueConstraint) && !RetainsConstraintName(index.Name, index.IsSystemNamed, options)))
             {
                 continue;
             }
@@ -526,14 +532,14 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
         foreach (var check in structure.CheckConstraints)
         {
-            if (options.IncludeCheckConstraints && RetainsConstraintName(check.Name, check.IsSystemNamed, CheckOptions(check, options)))
+            if (options.IncludeCheckConstraints && RetainsConstraintName(check.Name, check.IsSystemNamed, NamingOptions(check, options)))
             {
                 constraints.Add(check.Name);
             }
         }
         foreach (var key in structure.ForeignKeys)
         {
-            if (options.IncludeForeignKeys && RetainsConstraintName(key.Name, false, options))
+            if (options.IncludeForeignKeys && RetainsConstraintName(key.Name, key.IsSystemNamed, NamingOptions(key, options)))
             {
                 constraints.Add(key.Name);
             }
@@ -612,12 +618,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         builder.Append(')');
         AppendDataSpace(builder, structure.Storage.DataSpace, options);
         AppendTextImageOn(builder, structure.Storage, options);
-
-        var statement = Terminate(builder, options).ToString();
-
-        return GuardsEnabled(options)
-            ? Guard(statement, ObjectMissing(name, "U"), context)
-            : statement;
+        return Complete(builder, TableMissing(name), context);
     }
 
     /// <summary>
@@ -677,7 +678,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     }
 
     /// <summary>
-    /// 在敘述前面包一層存在性判斷，讓整份指令碼可以重複執行。
+    /// 補上結尾字元；選項要求時在敘述前面包一層存在性判斷，讓整份指令碼可以重複執行。
     /// </summary>
     /// <remarks>
     /// 模組（程序、函式、觸發程序、檢視）<b>不</b>包：那幾種必須是批次裡的第一個
@@ -689,14 +690,17 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     /// 沒有名稱可以問的條件約束（選項省略了系統配的名稱）也不包：那時本來就
     /// 重複執行不了，包一層問不出答案的 <c>IF</c> 只是讓人以為包好了。
     /// </remarks>
-    private static string Guard(string statement, string? condition, SqlScriptContext context) =>
-        condition is null ? statement : "IF " + condition + context.NewLine + statement;
+    /// <param name="missing">東西還不在的條件；null 表示沒有名稱可以問。</param>
+    private static string Complete(StringBuilder builder, string? missing, SqlScriptContext context)
+    {
+        var statement = Terminate(builder, context.Options).ToString();
+        return missing is not null && context.Options.ExistenceCheck == SqlExistenceCheck.IfNotExists
+            ? "IF " + missing + context.NewLine + statement
+            : statement;
+    }
 
-    /// <summary>物件不存在的條件；<paramref name="type"/> 是 <c>sys.objects.type</c>。</summary>
-    private static string? ObjectMissing(string? quotedName, string type) =>
-        quotedName is null
-            ? null
-            : "OBJECT_ID(" + SqlValueLiteral.Text(quotedName) + ", '" + type + "') IS NULL";
+    private static string TableMissing(string quotedName) =>
+        "OBJECT_ID(" + SqlValueLiteral.Text(quotedName) + ", 'U') IS NULL";
 
     /// <remarks>
     /// 索引名稱只在它所屬的資料表裡唯一，不在結構描述裡，所以問不了
@@ -707,9 +711,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         "NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(" +
         SqlValueLiteral.Text(tableName) + ") AND name = " +
         SqlValueLiteral.Text(indexName) + ")";
-
-    private static bool GuardsEnabled(SqlScriptOptions options) =>
-        options.ExistenceCheck == SqlExistenceCheck.IfNotExists;
 
     /// <summary><c>WITH (…)</c>，只有與預設值不同的那幾個選項。</summary>
     /// <remarks>
@@ -734,19 +735,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             return;
         }
 
-        builder.Append(" WITH (");
-
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (i > 0)
-            {
-                builder.Append(", ");
-            }
-
-            builder.Append(items[i]);
-        }
-
-        builder.Append(')');
+        builder.Append(" WITH (").Append(string.Join(", ", items)).Append(')');
     }
 
     /// <remarks>
@@ -827,7 +816,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     private static string KeyConstraintBody(SqlIndexInfo index, SqlScriptOptions options)
     {
         var builder = new StringBuilder();
-        AppendConstraintName(builder, index.Name, systemNamed: false, options);
+        AppendConstraintName(builder, index.Name, index.IsSystemNamed, options);
         builder.Append(index.IsPrimaryKey ? "PRIMARY KEY " : "UNIQUE ")
             .Append(index.TypeDescription)
             .Append(" (").Append(KeyColumns(index, options)).Append(')');
@@ -1034,8 +1023,8 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         (options.ConstraintNaming != SqlConstraintNaming.OnlyUserNamed || !systemNamed);
 
     // 後續 NOCHECK 必須指到同一個約束；可執行性優先於省略系統名稱的風格。
-    private static SqlScriptOptions CheckOptions(SqlCheckConstraint check, SqlScriptOptions options) =>
-        check.IsDisabled && options.ConstraintNaming != SqlConstraintNaming.Always
+    private static SqlScriptOptions NamingOptions(SqlRuleConstraint constraint, SqlScriptOptions options) =>
+        constraint.IsDisabled && options.ConstraintNaming != SqlConstraintNaming.Always
             ? options with { ConstraintNaming = SqlConstraintNaming.Always } : options;
 
     private static string BuildConstraint(SqlIndexInfo index, string tableName, SqlScriptContext context)
@@ -1043,12 +1032,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         var options = context.Options;
         var builder = new StringBuilder();
         builder.Append("ALTER TABLE ").Append(tableName).Append(" ADD ").Append(KeyConstraintBody(index, options));
-
-        var statement = Terminate(builder, options).ToString();
-
-        return GuardsEnabled(options)
-            ? Guard(statement, ConstraintMissing(index.Name, tableName, options), context)
-            : statement;
+        return Complete(builder, ConstraintMissing(index.Name, index.IsSystemNamed, tableName, options), context);
     }
 
     /// <summary>
@@ -1058,16 +1042,16 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     /// 條件約束的名稱在結構描述裡唯一，所以問得了 <c>OBJECT_ID</c>；但選項省略了
     /// 名稱時（系統配的那些）就沒有東西可以問，那時回 null 讓呼叫端整個不包。
     /// </remarks>
-    private static string? ConstraintMissing(string name, string tableName, SqlScriptOptions options)
+    private static string? ConstraintMissing(string? name, bool systemNamed, string tableName, SqlScriptOptions options)
     {
-        if (options.ConstraintNaming == SqlConstraintNaming.Never)
+        if (!RetainsConstraintName(name, systemNamed, options))
         {
             return null;
         }
 
         // 不拆已跳脫的名稱：[dbo].[Loan.Detail] 裡的最後一個點不是結構描述分隔符。
         return "NOT EXISTS (SELECT 1 FROM sys.objects WHERE parent_object_id = OBJECT_ID(" +
-               SqlValueLiteral.Text(tableName) + ") AND name = " + SqlValueLiteral.Text(name) + ")";
+               SqlValueLiteral.Text(tableName) + ") AND name = " + SqlValueLiteral.Text(name!) + ")";
     }
 
     private static string BuildCreateIndex(SqlIndexInfo index, string tableName, SqlScriptContext context)
@@ -1099,12 +1083,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
 
         AppendIndexOptions(builder, index, options);
         AppendDataSpace(builder, index.DataSpace, options);
-
-        var statement = Terminate(builder, options).ToString();
-
-        return GuardsEnabled(options)
-            ? Guard(statement, IndexMissing(index.Name, tableName), context)
-            : statement;
+        return Complete(builder, IndexMissing(index.Name, tableName), context);
     }
 
     /// <summary>把索引停回去。</summary>
@@ -1121,22 +1100,9 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         return Terminate(builder, context.Options).ToString();
     }
 
-    private static string BuildForeignKey(
-        SqlForeignKeyInfo foreignKey,
-        string tableName,
-        SqlScriptContext context)
+    private static string ForeignKeyBody(SqlForeignKeyInfo foreignKey, SqlScriptOptions options)
     {
-        var options = context.Options;
         var builder = new StringBuilder();
-        builder.Append("ALTER TABLE ").Append(tableName).Append(' ');
-
-        if (options.ForeignKeysWithNoCheck)
-        {
-            builder.Append("WITH NOCHECK ");
-        }
-
-        builder.Append("ADD ");
-        AppendConstraintName(builder, foreignKey.Name, systemNamed: false, options);
         builder.Append("FOREIGN KEY (").Append(ForeignKeyColumns(foreignKey, options, referenced: false))
             .Append(") REFERENCES ").Append(ReferencedName(foreignKey, options))
             .Append(" (").Append(ForeignKeyColumns(foreignKey, options, referenced: true)).Append(')');
@@ -1151,11 +1117,12 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             builder.Append(" ON UPDATE ").Append(foreignKey.UpdateAction.Replace('_', ' '));
         }
 
-        var statement = Terminate(builder, options).ToString();
+        if (foreignKey.IsNotForReplication)
+        {
+            builder.Append(" NOT FOR REPLICATION");
+        }
 
-        return GuardsEnabled(options)
-            ? Guard(statement, ConstraintMissing(foreignKey.Name, tableName, options), context)
-            : statement;
+        return builder.ToString();
     }
 
     private static string KeyColumns(SqlIndexInfo index, SqlScriptOptions options)

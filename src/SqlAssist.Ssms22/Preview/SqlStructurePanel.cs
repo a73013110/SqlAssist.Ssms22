@@ -274,7 +274,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         var foreignKeys = _grids.Create(
             (PreviewText.HeaderForeignKey, nameof(ForeignKeyRow.Name)),
             new GridColumn(PreviewText.HeaderReferences, nameof(ForeignKeyRow.Columns), fill: true),
-            new GridColumn(PreviewText.HeaderActions, nameof(ForeignKeyRow.Actions), optional: true));
+            new GridColumn(PreviewText.HeaderActions, nameof(ForeignKeyRow.Actions), optional: true),
+            new GridColumn(CommonText.Status, nameof(ForeignKeyRow.State), optional: true));
 
         var checks = _grids.Create(
             (SqlKindText.Constraint, nameof(CheckRow.Name)),

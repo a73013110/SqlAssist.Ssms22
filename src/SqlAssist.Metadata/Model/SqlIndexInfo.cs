@@ -52,7 +52,8 @@ public sealed class SqlIndexRow
         bool isDescending,
         bool isIncluded,
         SqlIndexOptions? options = null,
-        SqlDataSpace? dataSpace = null)
+        SqlDataSpace? dataSpace = null,
+        bool isSystemNamed = false)
     {
         IndexId = indexId;
         Name = name;
@@ -66,6 +67,7 @@ public sealed class SqlIndexRow
         IsIncluded = isIncluded;
         Options = options ?? SqlIndexOptions.Default;
         DataSpace = dataSpace;
+        IsSystemNamed = isSystemNamed;
     }
 
     public int IndexId { get; }
@@ -91,6 +93,8 @@ public sealed class SqlIndexRow
     public SqlIndexOptions Options { get; }
 
     public SqlDataSpace? DataSpace { get; }
+
+    public bool IsSystemNamed { get; }
 }
 
 /// <summary>資料表或索引檢視的單一索引。</summary>
@@ -107,7 +111,8 @@ public sealed class SqlIndexInfo
         string typeDescription = "NONCLUSTERED",
         string? filterDefinition = null,
         SqlIndexOptions? options = null,
-        SqlDataSpace? dataSpace = null)
+        SqlDataSpace? dataSpace = null,
+        bool isSystemNamed = false)
     {
         if (string.IsNullOrEmpty(name))
         {
@@ -124,6 +129,7 @@ public sealed class SqlIndexInfo
         FilterDefinition = filterDefinition;
         Options = options ?? SqlIndexOptions.Default;
         DataSpace = dataSpace;
+        IsSystemNamed = isSystemNamed;
     }
 
     public int IndexId { get; }
@@ -151,6 +157,9 @@ public sealed class SqlIndexInfo
 
     /// <summary>索引存在哪一個檔案群組或分割配置；查不到時為 null。</summary>
     public SqlDataSpace? DataSpace { get; }
+
+    /// <summary>主索引鍵或唯一條件約束的名稱是引擎自己配的；一般索引永遠是 false。</summary>
+    public bool IsSystemNamed { get; }
 
     /// <summary>把查詢回傳的扁平結果合併成索引清單，順序沿用輸入順序。</summary>
     public static IReadOnlyList<SqlIndexInfo> FromRows(IEnumerable<SqlIndexRow> rows)
@@ -251,7 +260,8 @@ public sealed class SqlIndexInfo
             row.TypeDescription,
             row.FilterDefinition,
             row.Options,
-            row.DataSpace);
+            row.DataSpace,
+            row.IsSystemNamed);
     }
 
     public override string ToString() => $"{DescribeKind()} {Name} ({DescribeKeyColumns()})";

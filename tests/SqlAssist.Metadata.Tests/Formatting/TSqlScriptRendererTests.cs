@@ -402,7 +402,66 @@ public sealed class TSqlScriptRendererTests
             Context(SqlScriptOptions.Fidelity with { ForeignKeysWithNoCheck = true }));
 
         Assert.Contains("ALTER TABLE [dbo].[Loan] WITH NOCHECK ADD CONSTRAINT [FK_Loan_Copy]", script);
+        Assert.DoesNotContain("NOCHECK CONSTRAINT", script);
     }
+
+    /// <remarks>
+    /// 與停用的 <c>CHECK</c> 同一條規則：少寫的話重建出來的外來鍵是啟用的，
+    /// 開始擋掉來源允許的資料。名稱要留著，停用那一句才指得到同一個條件約束。
+    /// </remarks>
+    [Theory]
+    [InlineData(SqlConstraintNaming.Always)]
+    [InlineData(SqlConstraintNaming.OnlyUserNamed)]
+    public void 停用的外來鍵以WITH_NOCHECK建立並停回去(SqlConstraintNaming naming)
+    {
+        var script = RenderForeignKey(
+            new SqlForeignKeyInfo(
+                "FK__Loan__CopyId__2A4B", "dbo", "Copy",
+                new[] { new SqlForeignKeyColumn("CopyId", "Id") },
+                deleteAction: "CASCADE", isDisabled: true, isNotForReplication: true, isSystemNamed: true),
+            SqlScriptOptions.Fidelity with { ConstraintNaming = naming });
+
+        Assert.Contains(
+            "ALTER TABLE [dbo].[Loan] WITH NOCHECK ADD CONSTRAINT [FK__Loan__CopyId__2A4B] " +
+            "FOREIGN KEY ([CopyId]) REFERENCES [dbo].[Copy] ([Id]) ON DELETE CASCADE NOT FOR REPLICATION",
+            script);
+        Assert.Contains("ALTER TABLE [dbo].[Loan] NOCHECK CONSTRAINT [FK__Loan__CopyId__2A4B]", script);
+    }
+
+    [Fact]
+    public void 系統命名的鍵在僅限使用者命名時省略名稱()
+    {
+        var options = SqlScriptOptions.Fidelity with { ConstraintNaming = SqlConstraintNaming.OnlyUserNamed };
+        var foreignKey = RenderForeignKey(
+            new SqlForeignKeyInfo(
+                "FK__Loan__CopyId__2A4B", "dbo", "Copy",
+                new[] { new SqlForeignKeyColumn("CopyId", "Id") }, isSystemNamed: true),
+            options);
+        var primaryKey = TSqlScriptRenderer.Default.Render(
+            new SqlObjectStructure(
+                new SqlObjectDetail(
+                    new SqlObjectInfo(1, "dbo", "Loan", SqlObjectKind.Table),
+                    new[] { new SqlColumnInfo(1, "LoanId", "int", false) }),
+                indexes: new[]
+                {
+                    new SqlIndexInfo(
+                        1, "PK__Loan__6E1F6D1A", new[] { new SqlIndexColumn("LoanId") },
+                        isPrimaryKey: true, isUnique: true, typeDescription: "CLUSTERED", isSystemNamed: true)
+                }),
+            Context(options));
+
+        Assert.Contains("ALTER TABLE [dbo].[Loan] ADD FOREIGN KEY ([CopyId])", foreignKey);
+        Assert.Contains("ALTER TABLE [dbo].[Loan] ADD PRIMARY KEY CLUSTERED ([LoanId])", primaryKey);
+    }
+
+    private static string RenderForeignKey(SqlForeignKeyInfo foreignKey, SqlScriptOptions options) =>
+        TSqlScriptRenderer.Default.Render(
+            new SqlObjectStructure(
+                new SqlObjectDetail(
+                    new SqlObjectInfo(1, "dbo", "Loan", SqlObjectKind.Table),
+                    new[] { new SqlColumnInfo(1, "CopyId", "int", false) }),
+                foreignKeys: new[] { foreignKey }),
+            Context(options));
 
     // ── 檔頭與健檢註解 ────────────────────────────────────────────────
 

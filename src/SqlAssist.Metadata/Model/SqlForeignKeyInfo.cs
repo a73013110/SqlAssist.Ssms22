@@ -43,7 +43,10 @@ public sealed class SqlForeignKeyRow
         string columnName,
         string referencedColumnName,
         string deleteAction,
-        string updateAction)
+        string updateAction,
+        bool isDisabled = false,
+        bool isNotForReplication = false,
+        bool isSystemNamed = false)
     {
         Name = name;
         ReferencedSchemaName = referencedSchemaName;
@@ -52,6 +55,9 @@ public sealed class SqlForeignKeyRow
         ReferencedColumnName = referencedColumnName;
         DeleteAction = deleteAction ?? string.Empty;
         UpdateAction = updateAction ?? string.Empty;
+        IsDisabled = isDisabled;
+        IsNotForReplication = isNotForReplication;
+        IsSystemNamed = isSystemNamed;
     }
 
     public string Name { get; }
@@ -67,10 +73,16 @@ public sealed class SqlForeignKeyRow
     public string DeleteAction { get; }
 
     public string UpdateAction { get; }
+
+    public bool IsDisabled { get; }
+
+    public bool IsNotForReplication { get; }
+
+    public bool IsSystemNamed { get; }
 }
 
 /// <summary>資料表的單一外來鍵。</summary>
-public sealed class SqlForeignKeyInfo
+public sealed class SqlForeignKeyInfo : SqlRuleConstraint
 {
     [Localizable(false)]
     public SqlForeignKeyInfo(
@@ -79,22 +91,18 @@ public sealed class SqlForeignKeyInfo
         string referencedObjectName,
         IReadOnlyList<SqlForeignKeyColumn> columns,
         string deleteAction = "NO_ACTION",
-        string updateAction = "NO_ACTION")
+        string updateAction = "NO_ACTION",
+        bool isDisabled = false,
+        bool isNotForReplication = false,
+        bool isSystemNamed = false)
+        : base(name, isDisabled, isNotForReplication, isSystemNamed)
     {
-        if (string.IsNullOrEmpty(name))
-        {
-            throw new ArgumentException("外來鍵名稱不可為空。", nameof(name));
-        }
-
-        Name = name;
         ReferencedSchemaName = referencedSchemaName;
         ReferencedObjectName = referencedObjectName;
         Columns = columns ?? Array.Empty<SqlForeignKeyColumn>();
         DeleteAction = deleteAction ?? string.Empty;
         UpdateAction = updateAction ?? string.Empty;
     }
-
-    public string Name { get; }
 
     public string ReferencedSchemaName { get; }
 
@@ -210,7 +218,10 @@ public sealed class SqlForeignKeyInfo
             row.ReferencedObjectName,
             columns,
             row.DeleteAction,
-            row.UpdateAction);
+            row.UpdateAction,
+            row.IsDisabled,
+            row.IsNotForReplication,
+            row.IsSystemNamed);
     }
 
     public override string ToString() => $"{Name}: {DescribeColumns()}";

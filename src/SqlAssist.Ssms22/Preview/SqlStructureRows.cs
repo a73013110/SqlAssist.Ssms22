@@ -153,6 +153,7 @@ internal static class SqlStructureRows
             Name = foreignKey.Name;
             Columns = foreignKey.DescribeColumns();
             Actions = foreignKey.DescribeActions();
+            State = DescribeState(foreignKey);
         }
 
         public string Name { get; }
@@ -160,6 +161,8 @@ internal static class SqlStructureRows
         public string Columns { get; }
 
         public string Actions { get; }
+
+        public string State { get; }
     }
 
     internal sealed class ParameterRow
@@ -201,33 +204,6 @@ internal static class SqlStructureRows
 
         public string State { get; }
 
-        /// <remarks>
-        /// 停用一定要標。看的人多半正在問「為什麼這筆資料進得來」，
-        /// 而一個停用的 <c>CHECK</c> 在清單上與啟用的長得一模一樣。
-        /// 系統命名也一起標：那種名字每建一次就換一個，照著它寫指令碼會讓
-        /// 同一張表在兩個資料庫裡對不起來。
-        /// </remarks>
-        private static string DescribeState(SqlCheckConstraint constraint)
-        {
-            var parts = new List<string>(3);
-
-            if (constraint.IsDisabled)
-            {
-                parts.Add(DisabledText);
-            }
-
-            if (constraint.IsNotForReplication)
-            {
-                parts.Add("NOT FOR REPLICATION");
-            }
-
-            if (constraint.IsSystemNamed)
-            {
-                parts.Add(PreviewText.SystemNamed);
-            }
-
-            return string.Join(PreviewText.PartSeparator, parts);
-        }
     }
 
     internal sealed class TriggerRow
@@ -262,6 +238,35 @@ internal static class SqlStructureRows
 
             return string.Join(PreviewText.PartSeparator, parts);
         }
+    }
+
+    /// <summary><c>CHECK</c> 與外來鍵共用的狀態欄。</summary>
+    /// <remarks>
+    /// 停用一定要標。看的人多半正在問「為什麼這筆資料進得來」，
+    /// 而一個停用的條件約束在清單上與啟用的長得一模一樣。
+    /// 系統命名也一起標：那種名字每建一次就換一個，照著它寫指令碼會讓
+    /// 同一張表在兩個資料庫裡對不起來。
+    /// </remarks>
+    private static string DescribeState(SqlRuleConstraint constraint)
+    {
+        var parts = new List<string>(3);
+
+        if (constraint.IsDisabled)
+        {
+            parts.Add(DisabledText);
+        }
+
+        if (constraint.IsNotForReplication)
+        {
+            parts.Add("NOT FOR REPLICATION");
+        }
+
+        if (constraint.IsSystemNamed)
+        {
+            parts.Add(PreviewText.SystemNamed);
+        }
+
+        return string.Join(PreviewText.PartSeparator, parts);
     }
 
     /// <summary>索引、條件約束與觸發程序共用的停用字樣。</summary>

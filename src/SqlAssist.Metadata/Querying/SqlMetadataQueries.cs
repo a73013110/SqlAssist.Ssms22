@@ -399,8 +399,8 @@ WHERE ep.class = 1
     /// <c>sys.partitions</c>，只取第一個分割：其餘分割各自可以不同，
     /// 而那要寫成 <c>ON PARTITIONS (…)</c>，不是這一層能表達的。
     ///
-    /// 三個 JOIN 都限制成最多一列（<c>stats_id</c>、<c>partition_number = 1</c>、
-    /// <c>partition_ordinal = 1</c>），不會讓每個資料行多出幾列。
+    /// 四個 JOIN 都限制成最多一列（<c>stats_id</c>、<c>partition_number = 1</c>、
+    /// <c>partition_ordinal = 1</c>、<c>unique_index_id</c>），不會讓每個資料行多出幾列。
     /// </remarks>
     public const string Indexes = @"
 SELECT
@@ -424,7 +424,8 @@ SELECT
     p.data_compression_desc,
     ds.name AS data_space_name,
     ds.type AS data_space_type,
-    pc.name AS partition_column_name
+    pc.name AS partition_column_name,
+    kc.is_system_named
 FROM sys.indexes AS i
 INNER JOIN sys.index_columns AS ic
     ON ic.object_id = i.object_id AND ic.index_id = i.index_id
@@ -440,6 +441,8 @@ LEFT JOIN sys.index_columns AS pic
     ON pic.object_id = i.object_id AND pic.index_id = i.index_id AND pic.partition_ordinal = 1
 LEFT JOIN sys.columns AS pc
     ON pc.object_id = pic.object_id AND pc.column_id = pic.column_id
+LEFT JOIN sys.key_constraints AS kc
+    ON kc.parent_object_id = i.object_id AND kc.unique_index_id = i.index_id
 WHERE i.object_id = @objectId
   AND i.type <> 0
   AND i.name IS NOT NULL
@@ -496,6 +499,7 @@ LEFT JOIN sys.columns AS pc
 WHERE t.object_id = @objectId;";
 
     /// <summary>第四層：單一資料表向外參考的外來鍵；複合鍵會有多列。</summary>
+    /// <remarks><c>is_disabled</c> 一定要取，理由見 <see cref="CheckConstraints"/>。</remarks>
     public const string ForeignKeys = @"
 SELECT
     fk.name AS foreign_key_name,
@@ -504,7 +508,10 @@ SELECT
     pc.name AS column_name,
     rc.name AS referenced_column_name,
     fk.delete_referential_action_desc,
-    fk.update_referential_action_desc
+    fk.update_referential_action_desc,
+    fk.is_disabled,
+    fk.is_not_for_replication,
+    fk.is_system_named
 FROM sys.foreign_keys AS fk
 INNER JOIN sys.foreign_key_columns AS fkc
     ON fkc.constraint_object_id = fk.object_id

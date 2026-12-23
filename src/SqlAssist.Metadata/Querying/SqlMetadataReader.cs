@@ -152,7 +152,8 @@ public static class SqlMetadataReader
             record.GetBoolean(8),
             record.GetBoolean(9),
             ReadIndexOptions(record),
-            ReadDataSpace(record, 18, 19, 20));
+            ReadDataSpace(record, 18, 19, 20),
+            ReadOptionalBoolean(record, 21));
     }
 
     /// <remarks>
@@ -298,7 +299,10 @@ public static class SqlMetadataReader
             record.GetString(3),
             record.GetString(4),
             record.GetString(5),
-            record.GetString(6));
+            record.GetString(6),
+            ReadOptionalBoolean(record, 7),
+            ReadOptionalBoolean(record, 8),
+            ReadOptionalBoolean(record, 9));
     }
 
     /// <remarks>

@@ -248,6 +248,20 @@ public sealed class SqlMetadataReaderTests
         Assert.Equal("UserId", row.ColumnName);
         Assert.Equal("Id", row.ReferencedColumnName);
         Assert.Equal("CASCADE", row.DeleteAction);
+        Assert.False(row.IsDisabled);
+    }
+
+    [Fact]
+    public void 外來鍵的停用與系統命名一路帶到合併結果()
+    {
+        var record = new FakeDataRecord(
+            "FK_Loan_Reader", "dbo", "Lib_Reader", "UserId", "Id", "CASCADE", "NO_ACTION", true, false, true);
+
+        var key = Assert.Single(SqlForeignKeyInfo.FromRows(new[] { SqlMetadataReader.ReadForeignKeyRow(record) }));
+
+        Assert.True(key.IsDisabled);
+        Assert.False(key.IsNotForReplication);
+        Assert.True(key.IsSystemNamed);
     }
 
     [Fact]
