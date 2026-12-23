@@ -87,6 +87,7 @@ public sealed class SqlDictionaryObject
         Description = SqlDescriptionValue.Normalize(description);
         Columns = columns ?? throw new ArgumentNullException(nameof(columns));
         Target = new SqlDescriptionTarget(kind, schemaName, name);
+        DisplayName = schemaName + "." + name;
     }
 
     /// <summary>只在這個資料庫裡唯一；寫回之後讓中繼資料目錄清掉這一個物件時用。</summary>
@@ -108,7 +109,7 @@ public sealed class SqlDictionaryObject
     public SqlDescriptionTarget Target { get; }
 
     /// <summary><c>schema.name</c>，不加方括號；清單與複製用的顯示名稱。</summary>
-    public string DisplayName => SchemaName + "." + Name;
+    public string DisplayName { get; }
 
     /// <summary>某一個資料行那一筆說明的寫入目標。</summary>
     public SqlDescriptionTarget TargetOf(SqlDictionaryColumn column) =>
@@ -140,4 +141,19 @@ public sealed class SqlDataDictionary
     public IReadOnlyList<SqlDictionaryObject> Objects { get; }
 
     public int ColumnCount { get; }
+
+    /// <summary>
+    /// 這幾筆說明掛在哪幾個物件上，照字典的順序、各一次；資料行說明算它所屬的那一個。
+    /// </summary>
+    public IReadOnlyList<SqlDictionaryObject> OwnersOf(IEnumerable<SqlDescriptionTarget> targets)
+    {
+        if (targets is null) throw new ArgumentNullException(nameof(targets));
+
+        var owners = new HashSet<SqlDescriptionTarget>();
+        foreach (var target in targets) owners.Add(target.Owner);
+
+        var found = new List<SqlDictionaryObject>(owners.Count);
+        foreach (var item in Objects) if (owners.Contains(item.Target)) found.Add(item);
+        return found;
+    }
 }

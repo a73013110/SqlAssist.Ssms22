@@ -69,6 +69,9 @@ public sealed class SqlDescriptionTarget : IEquatable<SqlDescriptionTarget>
 
     public bool IsColumn => ColumnName is not null;
 
+    /// <summary>所屬物件本身那一筆；已經是物件說明時就是自己。</summary>
+    public SqlDescriptionTarget Owner => IsColumn ? new SqlDescriptionTarget(ObjectKind, SchemaName, ObjectName) : this;
+
     /// <summary><c>sp_addextendedproperty</c> 的 level1 型別。</summary>
     public string ParentType =>
         ObjectKind == SqlDictionaryObjectKind.View ? SqlExtendedPropertyScript.ViewParent : SqlExtendedPropertyScript.TableParent;

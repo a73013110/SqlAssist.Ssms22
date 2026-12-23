@@ -51,106 +51,89 @@ public sealed class SqlColumnNameGroup
     public string? Suggestion => Descriptions.Count == 1 && MissingDescriptions > 0 ? Descriptions[0] : null;
 }
 
-/// <summary>一份資料字典裡每一個資料行名稱的比較結果。</summary>
+/// <summary>
+/// 一份資料字典裡每一個資料行名稱的比較結果；問到哪一個名稱才算哪一個，算過的留著。
+/// </summary>
+/// <remarks>
+/// 說明改了只作廢那一個名稱（<see cref="Invalidate"/>）。每改一格就整份重算的那一版，六萬個資料行的
+/// 資料庫每按一次 Enter 都要在 UI 執行緒上花一百多毫秒，而畫面上看得到的同名格子不過幾十個。
+///
+/// 給 UI 執行緒用，不能同時在多個執行緒上問。
+/// </remarks>
 public sealed class SqlColumnNameGroups
 {
-    private readonly Dictionary<string, SqlColumnNameGroup> _groups;
+    private readonly Func<SqlDescriptionTarget, string, string> _currentDescription;
+    private readonly Dictionary<string, List<(SqlDictionaryObject Owner, SqlDictionaryColumn Column)>> _members =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SqlColumnNameGroup> _groups = new(StringComparer.OrdinalIgnoreCase);
 
-    private SqlColumnNameGroups(Dictionary<string, SqlColumnNameGroup> groups) => _groups = groups;
+    private SqlColumnNameGroups(Func<SqlDescriptionTarget, string, string> currentDescription) =>
+        _currentDescription = currentDescription;
 
-    public static SqlColumnNameGroups Empty { get; } = new(new Dictionary<string, SqlColumnNameGroup>(StringComparer.OrdinalIgnoreCase));
+    public static SqlColumnNameGroups Empty { get; } = new((_, original) => original);
 
     /// <summary>
-    /// 照目前的說明（含還沒寫回的編輯）分組。
+    /// 照名稱分組；比較用的說明在問的那一刻才取。
     /// </summary>
-    /// <remarks>
-    /// 說明由呼叫端給：使用者剛在一張表上補了說明，其他同名的那幾格就該立刻看得到建議，
-    /// 而那一句還沒寫回資料庫。整份重算是線性的，幾萬個資料行也只是一次走訪。
-    /// </remarks>
+    /// <param name="currentDescription">
+    /// 目前的說明（含還沒寫回的編輯）：使用者剛在一張表上補了說明，其他同名的那幾格就該立刻看得到
+    /// 建議，而那一句還沒寫回資料庫。
+    /// </param>
     public static SqlColumnNameGroups Build(SqlDataDictionary dictionary, Func<SqlDescriptionTarget, string, string> currentDescription)
     {
         if (dictionary is null) throw new ArgumentNullException(nameof(dictionary));
         if (currentDescription is null) throw new ArgumentNullException(nameof(currentDescription));
 
-        var tallies = new Dictionary<string, Tally>(StringComparer.OrdinalIgnoreCase);
+        var groups = new SqlColumnNameGroups(currentDescription);
 
         foreach (var item in dictionary.Objects)
         {
             foreach (var column in item.Columns)
             {
-                if (!tallies.TryGetValue(column.Name, out var tally))
+                if (!groups._members.TryGetValue(column.Name, out var members))
                 {
-                    tallies[column.Name] = tally = new Tally(column.Name);
+                    groups._members[column.Name] = members = new List<(SqlDictionaryObject, SqlDictionaryColumn)>(1);
                 }
 
-                tally.Count++;
-                tally.Types.Add(column.DataType);
-
-                var description = SqlDescriptionValue.Normalize(currentDescription(item.TargetOf(column), column.Description));
-                if (description.Length == 0) tally.Missing++;
-                else tally.Descriptions.Add(description);
+                members.Add((item, column));
             }
         }
 
-        var groups = new Dictionary<string, SqlColumnNameGroup>(tallies.Count, StringComparer.OrdinalIgnoreCase);
+        return groups;
+    }
 
-        foreach (var pair in tallies)
+    /// <summary>這個名稱的比較結果；字典裡沒有這個名稱時為 null。</summary>
+    public SqlColumnNameGroup? Find(string columnName)
+    {
+        if (columnName is null || !_members.TryGetValue(columnName, out var members)) return null;
+        if (!_groups.TryGetValue(columnName, out var group)) _groups[columnName] = group = Compare(members);
+        return group;
+    }
+
+    /// <summary>叫這個名稱的某一個資料行換了說明；下一次問的時候重算。</summary>
+    public void Invalidate(string columnName) => _groups.Remove(columnName ?? throw new ArgumentNullException(nameof(columnName)));
+
+    private SqlColumnNameGroup Compare(List<(SqlDictionaryObject Owner, SqlDictionaryColumn Column)> members)
+    {
+        var types = new List<string>(members.Count);
+        var descriptions = new List<string>();
+
+        foreach (var (owner, column) in members)
         {
-            var tally = pair.Value;
-            groups[pair.Key] = new SqlColumnNameGroup(
-                tally.Name, tally.Count, tally.Types.Ranked(StringComparer.OrdinalIgnoreCase), tally.Descriptions.Ranked(StringComparer.Ordinal), tally.Missing);
+            types.Add(column.DataType);
+            var description = SqlDescriptionValue.Normalize(_currentDescription(owner.TargetOf(column), column.Description));
+            if (description.Length > 0) descriptions.Add(description);
         }
 
-        return new SqlColumnNameGroups(groups);
+        return new SqlColumnNameGroup(
+            members[0].Column.Name,
+            members.Count,
+            Ranked(types, StringComparer.OrdinalIgnoreCase),
+            Ranked(descriptions, StringComparer.Ordinal),
+            members.Count - descriptions.Count);
     }
 
-    public SqlColumnNameGroup? Find(string columnName) =>
-        columnName is not null && _groups.TryGetValue(columnName, out var group) ? group : null;
-
-    private sealed class Tally
-    {
-        public Tally(string name) => Name = name;
-
-        public string Name { get; }
-
-        public int Count { get; set; }
-
-        public int Missing { get; set; }
-
-        public Bag Types { get; } = new();
-
-        public Bag Descriptions { get; } = new();
-    }
-
-    /// <summary>值與出現次數；同次數時照第一次出現的順序，畫面上的先後才不會每次重算都跳。</summary>
-    private sealed class Bag
-    {
-        private readonly List<string> _values = new();
-
-        public void Add(string value) => _values.Add(value);
-
-        public IReadOnlyList<string> Ranked(StringComparer comparer)
-        {
-            if (_values.Count == 0) return Array.Empty<string>();
-
-            var order = new List<string>();
-            var counts = new Dictionary<string, int>(comparer);
-
-            foreach (var value in _values)
-            {
-                if (counts.TryGetValue(value, out var count)) counts[value] = count + 1;
-                else
-                {
-                    counts[value] = 1;
-                    order.Add(value);
-                }
-            }
-
-            return order.Select((value, index) => (value, index))
-                .OrderByDescending(entry => counts[entry.value])
-                .ThenBy(entry => entry.index)
-                .Select(entry => entry.value)
-                .ToList();
-        }
-    }
+    /// <summary>不重複的值，出現次數多的在前；同次數時照第一次出現的順序，畫面上的先後才不會每次重算都跳。</summary>
+    private static IReadOnlyList<string> Ranked(List<string> values, StringComparer comparer) =>
+        values.Count < 2 ? values : values.GroupBy(value => value, comparer).OrderByDescending(same => same.Count()).Select(same => same.Key).ToList();
 }

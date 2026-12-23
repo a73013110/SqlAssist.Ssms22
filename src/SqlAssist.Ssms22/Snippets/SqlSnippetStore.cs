@@ -6,6 +6,7 @@ using System.Threading;
 using SqlAssist.Core.Json;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Snippets;
+using SqlAssist.Core.Storage;
 
 namespace SqlAssist.Ssms22.Snippets;
 
@@ -94,7 +95,7 @@ internal static class SqlSnippetStore
             }
             // 不走 SqlAssistPlatformGuard：這裡只接檔案系統的預期失敗，其餘
             // 商業邏輯錯誤必須浮出；而失敗原因要留給管理員視窗顯示。
-            catch (Exception exception) when (IsFileFailure(exception))
+            catch (Exception exception) when (AtomicFile.IsFailure(exception))
             {
                 LastError = exception.Message;
                 SqlAssistDiagnostics.WriteAlways($"寫入 Snippet 失敗：{exception}");
@@ -197,7 +198,7 @@ internal static class SqlSnippetStore
             SqlAssistDiagnostics.WriteAlways($"讀取 Snippet 失敗：{exception}");
             return SqlSnippetMerger.Merge(defaults, SqlSnippetDocument.Empty);
         }
-        catch (Exception exception) when (IsFileFailure(exception))
+        catch (Exception exception) when (AtomicFile.IsFailure(exception))
         {
             _readOnly = true;
             LastError = exception.Message;
@@ -208,52 +209,8 @@ internal static class SqlSnippetStore
 
     private static void WriteDocument(SqlSnippetDocument document)
     {
-        var directory = Path.GetDirectoryName(FilePath);
-
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        // SSMS 可以同時開多個行程；每次使用自己的暫存檔，避免互相覆寫尚未完成的內容。
-        var temporaryPath = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-
-        try
-        {
-            File.WriteAllText(
-                temporaryPath,
-                SqlSnippetSerializer.Serialize(document),
-                new UTF8Encoding(false));
-
-            if (File.Exists(FilePath))
-            {
-                // Delete + Move 中間當掉會整份消失；Replace 在同一個磁碟區是原子置換。
-                File.Replace(temporaryPath, FilePath, destinationBackupFileName: null);
-            }
-            else
-            {
-                File.Move(temporaryPath, FilePath);
-            }
-        }
-        finally
-        {
-            // 清暫存檔本身失敗不能蓋掉真正的原因：從 finally 丟出去的例外會取代
-            // 正在往上傳的那一個，於是使用者看到的是「刪不掉暫存檔」而不是
-            // 「磁碟已滿」。留一個孤兒暫存檔，下一次存檔會用新的名字。
-            try
-            {
-                if (File.Exists(temporaryPath))
-                {
-                    File.Delete(temporaryPath);
-                }
-            }
-            catch (Exception exception) when (IsFileFailure(exception))
-            {
-                SqlAssistDiagnostics.Write($"清除 Snippet 暫存檔失敗：{exception.Message}");
-            }
-        }
+        var content = new UTF8Encoding(false).GetBytes(SqlSnippetSerializer.Serialize(document));
+        AtomicFile.Write(FilePath, stream => stream.Write(content, 0, content.Length),
+            exception => SqlAssistDiagnostics.Write($"清除 Snippet 暫存檔失敗：{exception.Message}"));
     }
-
-    private static bool IsFileFailure(Exception exception) =>
-        exception is IOException or UnauthorizedAccessException or NotSupportedException;
 }

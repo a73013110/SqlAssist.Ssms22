@@ -35,7 +35,6 @@ internal sealed class SqlDictionaryBrowserModel
     private readonly Dictionary<SqlDescriptionTarget, SqlDictionaryObjectRow> _objectRows = new();
     private readonly Dictionary<SqlDescriptionTarget, SqlDictionaryColumnRow> _columnRows = new();
     private readonly Dictionary<string, List<SqlDictionaryColumnRow>> _rowsByName = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<SqlDescriptionTarget, SqlDictionaryObjectRow> _ownerRows = new();
 
     public SqlDictionaryBrowserModel()
     {
@@ -82,20 +81,17 @@ internal sealed class SqlDictionaryBrowserModel
         _objectRows.Clear();
         _columnRows.Clear();
         _rowsByName.Clear();
-        _ownerRows.Clear();
 
         if (dictionary is not null)
         {
             foreach (var item in dictionary.Objects)
             {
-                var owner = new SqlDictionaryObjectRow(this, item);
-                _objectRows[item.Target] = owner;
+                _objectRows[item.Target] = new SqlDictionaryObjectRow(this, item);
 
                 foreach (var column in item.Columns)
                 {
                     var row = new SqlDictionaryColumnRow(this, item, column);
                     _columnRows[row.Target] = row;
-                    _ownerRows[row.Target] = owner;
 
                     if (!_rowsByName.TryGetValue(column.Name, out var list)) _rowsByName[column.Name] = list = new List<SqlDictionaryColumnRow>();
                     list.Add(row);
@@ -104,7 +100,7 @@ internal sealed class SqlDictionaryBrowserModel
         }
 
         var settled = dictionary is not null && Edits.Settle(OriginalOf).Count > 0;
-        RebuildGroups();
+        Groups = dictionary is null ? SqlColumnNameGroups.Empty : SqlColumnNameGroups.Build(dictionary, Edits.Current);
         if (settled) EditsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -158,7 +154,7 @@ internal sealed class SqlDictionaryBrowserModel
     }
 
     /// <summary>
-    /// 一次寫好幾筆（貼上、套用建議）：同名比較只重算一次。
+    /// 一次寫好幾筆（貼上、套用建議）：每一列只通知一次。
     /// </summary>
     /// <returns>真的改變了幾筆。</returns>
     public int SetDescriptions(IEnumerable<KeyValuePair<SqlDescriptionTarget, string>> values)
@@ -239,6 +235,18 @@ internal sealed class SqlDictionaryBrowserModel
         if (targets.Count > 0) Changed(targets);
     }
 
+    /// <summary>
+    /// 畫面上的說明（含還沒寫回的編輯），照目標拍一份給背景工作用。
+    /// </summary>
+    /// <remarks>
+    /// 編輯只在 UI 執行緒上改：背景讀到一半被改掉的話，同一份檔案裡前後兩張表會是兩個時間點的說明。
+    /// </remarks>
+    public Func<SqlDescriptionTarget, string, string> SnapshotDescriptions()
+    {
+        var edited = Edits.Changes.ToDictionary(change => change.Target, change => change.Value);
+        return (target, original) => edited.TryGetValue(target, out var value) ? value : SqlDescriptionValue.Normalize(original);
+    }
+
     public bool HasColumnChanges(SqlDictionaryObject item) =>
         item.Columns.Any(column => Edits.IsChanged(item.TargetOf(column)));
 
@@ -258,11 +266,8 @@ internal sealed class SqlDictionaryBrowserModel
         return edits;
     }
 
-    private void RebuildGroups() =>
-        Groups = Dictionary is null ? SqlColumnNameGroups.Empty : SqlColumnNameGroups.Build(Dictionary, Edits.Current);
-
     /// <summary>
-    /// 編輯變了：重算同名比較，通知改到的列、它們的物件列與同名的每一列。
+    /// 編輯變了：作廢那幾個名稱的同名比較，通知改到的列、它們的物件列與同名的每一列。
     /// </summary>
     /// <remarks>
     /// 同名的每一列都要通知：補了一格說明，其他同名那幾格的建議與「說明不一」就跟著變。
@@ -270,24 +275,27 @@ internal sealed class SqlDictionaryBrowserModel
     /// </remarks>
     private void Changed(IReadOnlyCollection<SqlDescriptionTarget> targets)
     {
-        RebuildGroups();
-
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var changed = new List<SqlDictionaryColumnRow>();
         var owners = new HashSet<SqlDictionaryObjectRow>();
 
         foreach (var target in targets)
         {
             if (_columnRows.TryGetValue(target, out var row))
             {
-                row.Refresh();
+                Groups.Invalidate(row.Name);
+                changed.Add(row);
                 names.Add(row.Name);
-                if (_ownerRows.TryGetValue(target, out var owner)) owners.Add(owner);
+                owners.Add(_objectRows[row.Owner.Target]);
             }
             else if (_objectRows.TryGetValue(target, out var item))
             {
                 owners.Add(item);
             }
         }
+
+        // 比較結果全部作廢之後才通知：列在收到通知的那一刻就會回頭來問。
+        foreach (var row in changed) row.Refresh();
 
         foreach (var name in names)
         {

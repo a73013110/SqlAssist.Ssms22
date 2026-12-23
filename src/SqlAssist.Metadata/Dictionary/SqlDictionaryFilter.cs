@@ -104,30 +104,10 @@ public sealed class SqlDictionaryFilter
         IncludeViews || (item ?? throw new ArgumentNullException(nameof(item))).Kind != SqlDictionaryObjectKind.View;
 
     /// <summary>
-    /// 這個資料行留不留。
-    /// </summary>
-    /// <param name="objectNameMatched">
-    /// 這個物件的名稱是否命中，由呼叫端算一次傳進來：一張表幾十個資料行不必每一個都重比一次表名。
-    /// </param>
-    /// <param name="currentDescription">現在的說明（含還沒寫回的編輯）。</param>
-    /// <param name="group">同名比較；「只看不一致」要它。</param>
-    public bool Matches(
-        SqlDictionaryColumn column,
-        bool objectNameMatched,
-        string currentDescription,
-        SqlColumnNameGroup? group)
-    {
-        if (column is null) throw new ArgumentNullException(nameof(column));
-
-        if (_matchers.Count > 0 && !objectNameMatched && !MatchesColumnName(column)) return false;
-        if (OnlyMissingDescriptions && SqlDescriptionValue.Normalize(currentDescription).Length > 0) return false;
-        if (OnlyInconsistent && group is not { IsInconsistent: true }) return false;
-        return true;
-    }
-
-    /// <summary>
     /// 一個物件命中的資料行，照原本的順序；物件本身被濾掉或一個都沒命中時是空清單。
     /// </summary>
+    /// <param name="currentDescription">現在的說明（含還沒寫回的編輯）；「只看缺說明」才問。</param>
+    /// <param name="groups">同名比較；「只看不一致」才問。</param>
     public IReadOnlyList<SqlDictionaryColumn> MatchingColumns(
         SqlDictionaryObject item,
         Func<SqlDescriptionTarget, string, string> currentDescription,
@@ -145,8 +125,11 @@ public sealed class SqlDictionaryFilter
 
         foreach (var column in item.Columns)
         {
-            var description = currentDescription(item.TargetOf(column), column.Description);
-            if (!Matches(column, objectNameMatched, description, groups.Find(column.Name))) continue;
+            // 便宜的先問：絕大多數資料行在名稱這一關就出局，說明與同名比較不必先取好。
+            if (_matchers.Count > 0 && !objectNameMatched && !MatchesColumnName(column)) continue;
+            if (OnlyMissingDescriptions &&
+                SqlDescriptionValue.Normalize(currentDescription(item.TargetOf(column), column.Description)).Length > 0) continue;
+            if (OnlyInconsistent && groups.Find(column.Name) is not { IsInconsistent: true }) continue;
             (matched ??= new List<SqlDictionaryColumn>()).Add(column);
         }
 

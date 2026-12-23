@@ -1,8 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -12,13 +9,11 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using Microsoft.Win32;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Dictionary;
 using SqlAssist.Metadata.Formatting;
-using SqlAssist.Metadata.Querying;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.UI;
@@ -71,12 +66,11 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
     private readonly Button _revert = SqlAssistChrome.CreateButton(DictionaryText.Revert, SqlAssistChrome.DefaultMetrics);
     private readonly Button _apply = SqlAssistChrome.CreateButton(DictionaryText.Apply, SqlAssistChrome.DefaultMetrics, primary: true);
     private readonly DelayedAction _filterTimer;
+    private readonly SqlSchemaExporter _exporter;
     private IReadOnlyList<SqlDictionaryObjectRow> _objectRows = Array.Empty<SqlDictionaryObjectRow>();
     private IReadOnlyList<SqlDictionaryColumnRow> _detailRows = Array.Empty<SqlDictionaryColumnRow>();
     private IReadOnlyList<SqlDictionaryColumnRow> _columnRows = Array.Empty<SqlDictionaryColumnRow>();
     private CancellationTokenSource _load = new();
-    private CancellationTokenSource? _exporting;
-    private int _exportGeneration;
     private bool _onlyMissing;
     private bool _onlyInconsistent;
     private bool _includeViews;
@@ -102,6 +96,8 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
 
         SqlAssistSurface.ApplyToolWindow(this, "資料字典搜尋快捷鍵", () => _filter);
 
+        _exporter = new SqlSchemaExporter(Dispatcher, _progress);
+        _exporter.RunningChanged += (_, _) => UpdateFooter();
         _objects = CreateObjectGrid(out _kindColumn);
         _detail = CreateColumnGrid(showOwner: false, DictionaryText.ColumnsName);
         _columns = CreateColumnGrid(showOwner: true, DictionaryText.ColumnsName);
@@ -114,7 +110,6 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
 
         // 匯出的進度貼在清單上方：清單照樣可以看、可以改，停止一直看得見。
         _progress.Margin = new Thickness(0, 0, 0, SqlAssistChrome.Spacing.Group);
-        _progress.StopRequested += (_, _) => _exporting?.Cancel();
         DockPanel.SetDock(_progress, Dock.Top);
         root.Children.Add(_progress);
 
@@ -167,7 +162,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         _disposed = true;
         _model.EditsChanged -= OnEditsChanged;
         _filterTimer.Cancel();
-        _exporting?.Cancel();
+        _exporter.Dispose();
         _load.Cancel();
         _load.Dispose();
         _scope.Dispose();
@@ -313,7 +308,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         grid.ContextMenu.Opened += (_, _) =>
         {
             revert.IsEnabled = SelectedObjects().Any(row => row.HasChanges);
-            export.IsEnabled = _exporting is null;
+            export.IsEnabled = !_exporter.IsRunning;
         };
         grid.PreviewKeyDown += (_, e) => Run(() =>
         {
@@ -487,6 +482,13 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
             notification.Cancel();
             return;
         }
+        catch
+        {
+            // 說明由 RunAsync 送；這裡只讓畫面離開「載入中」，否則那一塊會一直轉下去。
+            notification.Fail();
+            if (!token.IsCancellationRequested) ShowLoaded(null);
+            throw;
+        }
 
         if (_disposed || token.IsCancellationRequested)
         {
@@ -494,11 +496,18 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
             return;
         }
 
-        _loading = false;
-        _failed = dictionary is null;
         if (dictionary is null) notification.Fail();
         else notification.Report(DictionaryText.Loaded(dictionary.Objects.Count, dictionary.ColumnCount));
 
+        ShowLoaded(dictionary);
+    }
+
+    /// <summary>這一輪載入有了結果；null 是讀不到。</summary>
+    private void ShowLoaded(SqlDataDictionary? dictionary)
+    {
+        if (_disposed) return;
+        _loading = false;
+        _failed = dictionary is null;
         _model.Load(dictionary);
         Render();
     }
@@ -579,7 +588,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         _summary.Text = dictionary is null ? "" : _model.FooterSummary(dictionary.Objects.Count, dictionary.ColumnCount);
 
         var edits = _model.Edits;
-        _export.IsEnabled = dictionary is not null && _exporting is null;
+        _export.IsEnabled = dictionary is not null && !_exporter.IsRunning;
         _revert.IsEnabled = edits.Count > 0 && !_applying;
         _apply.IsEnabled = edits.Count > 0 && !edits.HasTooLong && !_applying && dictionary is not null;
         _apply.ToolTip = edits.HasTooLong ? DictionaryText.ApplyTooLong(SqlDescriptionValue.MaxLength) : DictionaryText.ApplyToolTip;
@@ -684,7 +693,17 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         using var notification = NotificationCenter.Default.Begin(NotificationCatalog.ApplyingDescriptions,
             NotificationKind.Dictionary, NotificationOrigin.User, NotificationLevel.Info, dictionary.DatabaseName);
 
-        var result = await Task.Run(() => SqlDescriptionWriter.Write(source, changes, CancellationToken.None)).ConfigureAwait(true);
+        SqlDescriptionWriteResult result;
+        try
+        {
+            result = await Task.Run(() => SqlDescriptionWriter.Write(source, changes, CancellationToken.None)).ConfigureAwait(true);
+        }
+        catch
+        {
+            notification.Fail();
+            throw;
+        }
+
         if (_disposed) return;
 
         switch (result.Status)
@@ -692,7 +711,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
             case SqlDescriptionWriteStatus.Applied:
                 notification.Report(DictionaryText.Applied(changes.Count));
                 // 補全與預覽快取的是改之前的說明；只丟改到的那幾個物件。
-                foreach (var item in dictionary.Objects.Where(item => changes.Any(change => SameObject(change.Target, item))))
+                foreach (var item in dictionary.OwnersOf(changes.Select(change => change.Target)))
                     catalog.InvalidateObject(item.ObjectId);
                 Reload();
                 break;
@@ -710,11 +729,6 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
                 break;
         }
     }
-
-    private static bool SameObject(SqlDescriptionTarget target, SqlDictionaryObject item) =>
-        target.ObjectKind == item.Kind
-        && string.Equals(target.SchemaName, item.SchemaName, StringComparison.Ordinal)
-        && string.Equals(target.ObjectName, item.Name, StringComparison.Ordinal);
 
     /// <summary>
     /// 把指令碼寫進新的查詢視窗；字典那一台與查詢視窗不是同一台時開未連線的視窗，免得在別台上執行。
@@ -753,13 +767,13 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
     }
 
     /// <summary>
-    /// 匯出結構描述：問範圍與格式、選存檔位置，然後在背景讀細節、寫檔。
+    /// 匯出結構描述：問範圍與格式、選存檔位置，其餘交給 <see cref="SqlSchemaExporter"/>。
     /// </summary>
     /// <param name="preferSelected">從主清單右鍵「匯出所選資料表」進來：只選一張也預設匯出那一張。</param>
     private void Export(bool preferSelected)
     {
         var dictionary = _model.Dictionary;
-        if (dictionary is null || _exporting is not null) return;
+        if (dictionary is null || _exporter.IsRunning) return;
 
         var selected = SelectedForExport(dictionary);
         var matching = _model.MatchingObjects().Select(row => row.Object).ToList();
@@ -775,190 +789,20 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
             SqlSchemaExportScope.Matching => matching,
             _ => dictionary.Objects,
         };
-        if (objects.Count == 0 || AskExportPath(dictionary.DatabaseName, options.Format) is not { } path) return;
+        if (objects.Count == 0 || SqlSchemaExporter.AskPath(this, dictionary.DatabaseName, options.Format) is not { } path) return;
         if (_scope.ResolveDatabaseCatalog(_scope.Observe()) is not { } catalog)
         {
             Notify(NotificationCatalog.ExportingSchema, NotificationStatus.Failed, message: DictionaryText.LoadFailed);
             return;
         }
 
-        _ = RunAsync(() => ExportAsync(catalog.ConnectionSource, server, dictionary.DatabaseName, objects, options, path));
+        _ = RunAsync(() => _exporter.RunAsync(catalog.ConnectionSource, server, dictionary.DatabaseName,
+            objects, _model.SnapshotDescriptions(), options, path));
     }
 
     /// <summary>選定的那幾張，照字典的順序；資料字典檢視裡選的是資料行，算它們所屬的那幾張。</summary>
-    private IReadOnlyList<SqlDictionaryObject> SelectedForExport(SqlDataDictionary dictionary)
-    {
-        var chosen = new HashSet<SqlDictionaryObject>(_model.View == SqlDictionaryView.Tables
-            ? SelectedObjects().Select(row => row.Object)
-            : _columns.SelectedItems.OfType<SqlDictionaryColumnRow>().Select(row => row.Owner));
-        return dictionary.Objects.Where(chosen.Contains).ToList();
-    }
-
-    /// <summary>這一次 SSMS 執行期間上一次存到的資料夾；下一次從那裡開始。</summary>
-    private static string? _exportFolder;
-
-    /// <summary>存檔位置；同名檔案由原生對話框確認覆寫。</summary>
-    private string? AskExportPath(string database, SqlSchemaExportFormat format)
-    {
-        var extension = SqlSchemaDocument.ExtensionOf(format);
-        var name = new string(database.Select(c => Array.IndexOf(Path.GetInvalidFileNameChars(), c) >= 0 ? '_' : c).ToArray());
-        var dialog = new SaveFileDialog
-        {
-            Title = DictionaryText.ExportTitle,
-            FileName = name + "_Schema_" + DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + extension,
-            DefaultExt = extension,
-            Filter = format == SqlSchemaExportFormat.Markdown ? DictionaryText.ExportMarkdownFilter : DictionaryText.ExportExcelFilter,
-            OverwritePrompt = true,
-            AddExtension = true,
-            InitialDirectory = _exportFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-        };
-        if (dialog.ShowDialog(SsmsWindows.OwnerOf(this)) != true) return null;
-
-        _exportFolder = Path.GetDirectoryName(dialog.FileName);
-        return dialog.FileName;
-    }
-
-    /// <summary>
-    /// 背景讀細節、組文件、寫進暫存檔，寫完才換成使用者選的那個檔名。
-    /// </summary>
-    /// <remarks>
-    /// 說明在進背景之前照畫面上的那一份拍下來：編輯只在 UI 執行緒上改，背景讀到一半被改掉的話，
-    /// 同一份檔案裡前後兩張表會是兩個時間點的說明。
-    ///
-    /// 先寫暫存檔：停止、失敗或目的檔被 Excel 開著時，使用者原本的那一份不會被寫壞成半份。
-    /// 讀不到細節（沒有權限）時照樣匯出，那幾欄留空、通知降級說清楚，而不是整個不給。
-    /// </remarks>
-    private async Task ExportAsync(ISqlConnectionSource source, string server, string database,
-        IReadOnlyList<SqlDictionaryObject> objects, SqlSchemaExportOptions options, string path)
-    {
-        var descriptions = SnapshotDescriptions(objects);
-        using var export = new CancellationTokenSource();
-        var token = export.Token;
-        var generation = ++_exportGeneration;
-        _exporting = export;
-        UpdateFooter();
-
-        using var notification = NotificationCenter.Default.Begin(NotificationCatalog.ExportingSchema,
-            NotificationKind.Dictionary, NotificationOrigin.User, NotificationLevel.Info, database);
-        _progress.Show(DictionaryText.ExportReading, null);
-
-        IProgress<int> written = new Progress<int>(count =>
-        {
-            if (token.IsCancellationRequested || generation != _exportGeneration) return;
-            // count 是已經寫完幾張；字上寫的是正在寫的那一張。
-            var index = Math.Min(count, objects.Count - 1);
-            _progress.Show(DictionaryText.ExportWriting(index + 1, objects.Count, objects[index].DisplayName), (double)count / objects.Count);
-        });
-
-        var temporary = path + ".tmp";
-        var detailsMissing = false;
-        try
-        {
-            await Task.Run(() =>
-            {
-                var details = SqlSchemaDetails.TryLoad(source, options.IncludeRows, token);
-                detailsMissing = details is null;
-                var document = SqlSchemaDocument.Build(server, database, objects,
-                    (target, original) => descriptions.TryGetValue(target, out var value) ? value : original,
-                    details ?? SqlSchemaDetails.Empty, DateTime.Now);
-
-                written.Report(0);
-                using (var stream = File.Create(temporary))
-                {
-                    document.Write(options.Format, stream, written.Report, token);
-                }
-
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(temporary, path);
-            }, token).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            notification.Cancel();
-            EndExport(generation, temporary, hold: false);
-            return;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            notification.Fail();
-            Notify(NotificationCatalog.ExportingSchema, NotificationStatus.Failed, database, failure.Message);
-            EndExport(generation, temporary, hold: false);
-            return;
-        }
-        catch
-        {
-            EndExport(generation, temporary, hold: false);
-            throw;
-        }
-
-        var done = detailsMissing ? DictionaryText.ExportDetailsMissing(objects.Count) : DictionaryText.ExportDone(objects.Count);
-        if (detailsMissing) notification.Degrade();
-        notification.Report(done);
-        _progress.Show(done, 1);
-        EndExport(generation, temporary, hold: true);
-        if (options.OpenAfter) OpenExported(path, database);
-    }
-
-    /// <summary>畫面上的說明（含還沒套用的編輯），照目標拍一份。</summary>
-    private Dictionary<SqlDescriptionTarget, string> SnapshotDescriptions(IEnumerable<SqlDictionaryObject> objects)
-    {
-        var descriptions = new Dictionary<SqlDescriptionTarget, string>();
-        foreach (var item in objects)
-        {
-            descriptions[item.Target] = _model.Edits.Current(item.Target, item.Description);
-            foreach (var column in item.Columns)
-            {
-                var target = item.TargetOf(column);
-                descriptions[target] = _model.Edits.Current(target, column.Description);
-            }
-        }
-
-        return descriptions;
-    }
-
-    /// <summary>
-    /// 收尾：丟掉還在的暫存檔，放開匯出按鈕；成功時那一條停在「已匯出」一下再收起。
-    /// </summary>
-    /// <remarks>停留與選取工具列「動作完成」同一個長度；這中間又開始下一輪的話，收起的是下一輪的事，這裡不碰。</remarks>
-    private void EndExport(int generation, string temporary, bool hold)
-    {
-        try
-        {
-            if (File.Exists(temporary)) File.Delete(temporary);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            SqlAssistDiagnostics.WriteAlways("刪除匯出暫存檔失敗：" + failure.Message);
-        }
-
-        _exporting = null;
-        if (_disposed) return;
-        UpdateFooter();
-
-        if (!hold)
-        {
-            _progress.Hide();
-            return;
-        }
-
-        _ = RunAsync(async () =>
-        {
-            await Task.Delay(SqlAssistChrome.SelectionDoneHold).ConfigureAwait(true);
-            if (!_disposed && generation == _exportGeneration && _exporting is null) _progress.Hide();
-        });
-    }
-
-    /// <summary>用這種檔案的預設程式打開；沒有關聯的程式時送失敗通知，檔案已經存好了。</summary>
-    private void OpenExported(string path, string database)
-    {
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        }
-        catch (Exception failure) when (failure is Win32Exception or InvalidOperationException or FileNotFoundException)
-        {
-            Notify(NotificationCatalog.ExportingSchema, NotificationStatus.Failed, database, failure.Message);
-        }
-    }
-
+    private IReadOnlyList<SqlDictionaryObject> SelectedForExport(SqlDataDictionary dictionary) =>
+        dictionary.OwnersOf(_model.View == SqlDictionaryView.Tables
+            ? SelectedObjects().Select(row => row.Target)
+            : _columns.SelectedItems.OfType<SqlDictionaryColumnRow>().Select(row => row.Target));
 }

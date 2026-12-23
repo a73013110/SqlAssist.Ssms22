@@ -1,3 +1,4 @@
+using System.Linq;
 using SqlAssist.Metadata.Dictionary;
 using Xunit;
 
@@ -42,5 +43,37 @@ public sealed class SqlColumnNameGroupsTests
         var readerNo = groups.Find("ReaderNo")!;
         Assert.True(readerNo.HasMixedDescriptions);
         Assert.Null(readerNo.Suggestion);
+    }
+
+    /// <summary>算過的留著；說明改了要作廢那一個名稱才看得到新的比較。</summary>
+    [Fact]
+    public void 改了說明之後作廢那一個名稱就重算()
+    {
+        var edits = new SqlDescriptionEdits();
+        var groups = SqlColumnNameGroups.Build(LibraryDictionary.Create(), edits.Current);
+        var copyNo = groups.Find("CopyNo");
+        Assert.False(groups.Find("ReaderNo")!.HasMixedDescriptions);
+
+        edits.Set(new SqlDescriptionTarget(SqlDictionaryObjectKind.Table, "dbo", "Loan", "ReaderNo"), null, "借書證號");
+        groups.Invalidate("readerno");
+
+        Assert.True(groups.Find("ReaderNo")!.HasMixedDescriptions);
+        Assert.Same(copyNo, groups.Find("CopyNo"));
+        Assert.Null(groups.Find("NoSuchColumn"));
+    }
+
+    [Fact]
+    public void 說明的目標換算回所屬物件_照字典順序各一次()
+    {
+        var dictionary = LibraryDictionary.Create();
+        var loan = dictionary.Objects[1];
+        var owners = dictionary.OwnersOf(new[]
+        {
+            loan.TargetOf(loan.Columns[1]), loan.Target, dictionary.Objects[0].Target,
+            // 同名但種類不同的不算。
+            new SqlDescriptionTarget(SqlDictionaryObjectKind.View, "dbo", "LoanDetail", "CopyNo")
+        });
+
+        Assert.Equal(new[] { "dbo.Lib_Reader", "dbo.Loan" }, owners.Select(item => item.DisplayName));
     }
 }
