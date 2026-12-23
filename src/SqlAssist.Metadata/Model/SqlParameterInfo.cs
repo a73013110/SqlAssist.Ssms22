@@ -22,7 +22,10 @@ public sealed class SqlParameterInfo
 
     public int Ordinal { get; }
 
-    /// <summary>含 <c>@</c> 前綴的參數名稱；純量函式的傳回值其名稱為空字串。</summary>
+    /// <summary>純量函式的傳回值（<c>parameter_id</c> 是 0），不是呼叫時傳得進去的東西。</summary>
+    public bool IsReturnValue => Ordinal <= 0;
+
+    /// <summary>含 <c>@</c> 前綴的參數名稱；傳回值沒有名稱，這裡是給人看的說明字。</summary>
     public string Name { get; }
 
     public string DataType { get; }

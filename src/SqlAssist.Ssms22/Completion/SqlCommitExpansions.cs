@@ -11,6 +11,39 @@ using System.ComponentModel;
 
 namespace SqlAssist.Ssms22.Completion;
 
+/// <summary>整句展開的共同底：換掉的是關鍵字到名稱那一段，各種只決定換成什麼。</summary>
+internal abstract class SqlStatementExpansion : ISqlCommitExpansion
+{
+    /// <param name="leadingKeyword">這一句的動詞；等待期間原文不再以它開頭就放棄。</param>
+    /// <param name="knownDetail">提交當下就讀好的細節；資料庫物件傳 null，由中繼資料層去查。</param>
+    protected SqlStatementExpansion(SqlObjectInfo objectInfo, string leadingKeyword, SqlObjectDetail? knownDetail = null)
+    {
+        Object = objectInfo;
+        LeadingKeyword = leadingKeyword;
+        KnownDetail = knownDetail;
+    }
+
+    public SqlCommitExpansionScope Scope => SqlCommitExpansionScope.Statement;
+
+    public SqlObjectInfo Object { get; }
+
+    public SqlObjectDetail? KnownDetail { get; }
+
+    public string LeadingKeyword { get; }
+
+    [Localizable(false)]
+    public string OperationName => $"{LeadingKeyword} 語句";
+
+    public abstract TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName);
+
+    /// <summary>記下為什麼不展開；使用者看到的是名稱照樣插入。</summary>
+    protected TextReplacement? KeepNameOnly([Localizable(false)] string reason)
+    {
+        SqlAssistDiagnostics.WriteAlways($"{Object.QualifiedName} {reason}，維持只插入名稱");
+        return null;
+    }
+}
+
 /// <summary>
 /// 把已插入的模組名稱換成可直接執行的完整 ALTER 語句。
 /// </summary>
@@ -18,39 +51,23 @@ namespace SqlAssist.Ssms22.Completion;
 /// 使用者輸入 <c>ap</c> 展開成 <c>ALTER PROCEDURE</c> 之後選了某個程序，想要的是
 /// 可以立刻修改並執行的完整定義，而不是只把名稱補上去。
 /// </remarks>
-internal sealed class SqlAlterStatementExpansion : ISqlCommitExpansion
+internal sealed class SqlAlterStatementExpansion : SqlStatementExpansion
 {
     public SqlAlterStatementExpansion(SqlObjectInfo objectInfo)
+        : base(objectInfo, "ALTER")
     {
-        Object = objectInfo;
     }
 
-    public SqlCommitExpansionScope Scope => SqlCommitExpansionScope.Statement;
-
-    public SqlObjectInfo Object { get; }
-
-    /// <summary>定義只有中繼資料層拿得到，這裡永遠要查。</summary>
-    public SqlObjectDetail? KnownDetail => null;
-
-    [Localizable(false)]
-    public string OperationName => "ALTER 語句";
-
-    public string LeadingKeyword => "ALTER";
-
-    public TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName)
+    public override TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName)
     {
         if (detail.Definition is not { } definition)
         {
-            SqlAssistDiagnostics.WriteAlways(
-                $"無法取得 {Object.QualifiedName} 的定義，維持只插入名稱");
-            return null;
+            return KeepNameOnly("取不到定義");
         }
 
         if (!SqlModuleScript.TryConvertCreateToAlter(definition, out var script))
         {
-            SqlAssistDiagnostics.WriteAlways(
-                $"{Object.QualifiedName} 的定義不是 CREATE 開頭，維持只插入名稱");
-            return null;
+            return KeepNameOnly("的定義不是 CREATE 開頭");
         }
 
         return new TextReplacement(
@@ -76,7 +93,7 @@ internal sealed class SqlAlterStatementExpansion : ISqlCommitExpansion
 /// （建構函式的 <c>knownDetail</c>）：它們的資料行寫在指令碼裡而不在中繼資料裡，
 /// 但「哪些插得進去」與「排版長什麼樣」與資料庫物件一模一樣。
 /// </remarks>
-internal sealed class SqlInsertStatementExpansion : ISqlCommitExpansion
+internal sealed class SqlInsertStatementExpansion : SqlStatementExpansion
 {
     private readonly SqlAssistSettings _settings;
 
@@ -87,24 +104,12 @@ internal sealed class SqlInsertStatementExpansion : ISqlCommitExpansion
         SqlObjectInfo objectInfo,
         SqlAssistSettings settings,
         SqlObjectDetail? knownDetail = null)
+        : base(objectInfo, "INSERT", knownDetail)
     {
-        Object = objectInfo;
         _settings = settings;
-        KnownDetail = knownDetail;
     }
 
-    public SqlObjectInfo Object { get; }
-
-    public SqlCommitExpansionScope Scope => SqlCommitExpansionScope.Statement;
-
-    public SqlObjectDetail? KnownDetail { get; }
-
-    [Localizable(false)]
-    public string OperationName => "INSERT 語句";
-
-    public string LeadingKeyword => "INSERT";
-
-    public TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName)
+    public override TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName)
     {
         var columns = new List<SqlStatementColumn>(detail.Columns.Count);
 
@@ -124,9 +129,7 @@ internal sealed class SqlInsertStatementExpansion : ISqlCommitExpansion
 
         if (columns.Count == 0)
         {
-            SqlAssistDiagnostics.WriteAlways(
-                $"{Object.QualifiedName} 沒有插得進去的欄位，維持只插入名稱");
-            return null;
+            return KeepNameOnly("沒有插得進去的欄位");
         }
 
         var text = SqlInsertStatementText.Build(
@@ -156,7 +159,7 @@ internal sealed class SqlInsertStatementExpansion : ISqlCommitExpansion
 /// 進去，但它正是最該拿來比對的那一欄。排版與「沒有主索引鍵時留佔位字」的理由見
 /// <see cref="SqlMergeStatementText"/>。
 /// </remarks>
-internal sealed class SqlMergeStatementExpansion : ISqlCommitExpansion
+internal sealed class SqlMergeStatementExpansion : SqlStatementExpansion
 {
     private readonly SqlAssistSettings _settings;
 
@@ -168,24 +171,12 @@ internal sealed class SqlMergeStatementExpansion : ISqlCommitExpansion
         SqlObjectInfo objectInfo,
         SqlAssistSettings settings,
         SqlObjectDetail? knownDetail = null)
+        : base(objectInfo, "MERGE", knownDetail)
     {
-        Object = objectInfo;
         _settings = settings;
-        KnownDetail = knownDetail;
     }
 
-    public SqlObjectInfo Object { get; }
-
-    public SqlCommitExpansionScope Scope => SqlCommitExpansionScope.Statement;
-
-    public SqlObjectDetail? KnownDetail { get; }
-
-    [Localizable(false)]
-    public string OperationName => "MERGE 語句";
-
-    public string LeadingKeyword => "MERGE";
-
-    public TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName)
+    public override TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName)
     {
         var keys = new List<string>();
         var columns = new List<string>(detail.Columns.Count);
@@ -205,9 +196,7 @@ internal sealed class SqlMergeStatementExpansion : ISqlCommitExpansion
 
         if (columns.Count == 0)
         {
-            SqlAssistDiagnostics.WriteAlways(
-                $"{Object.QualifiedName} 沒有插得進去的欄位，維持只插入名稱");
-            return null;
+            return KeepNameOnly("沒有插得進去的欄位");
         }
 
         var text = SqlMergeStatementText.Build(
@@ -239,37 +228,24 @@ internal sealed class SqlMergeStatementExpansion : ISqlCommitExpansion
 /// <see cref="SqlModuleParameterDefaults"/>），而定義與參數在同一次
 /// <c>GetDetailAsync</c> 就一起回來了，因此不多付一次往返。
 /// </remarks>
-internal sealed class SqlProcedureCallExpansion : ISqlCommitExpansion
+internal sealed class SqlProcedureCallExpansion : SqlStatementExpansion
 {
     private readonly SqlAssistSettings _settings;
 
     public SqlProcedureCallExpansion(SqlObjectInfo objectInfo, SqlAssistSettings settings)
+        : base(objectInfo, "EXEC")
     {
-        Object = objectInfo;
         _settings = settings;
     }
 
-    public SqlObjectInfo Object { get; }
-
-    public SqlCommitExpansionScope Scope => SqlCommitExpansionScope.Statement;
-
-    /// <summary>參數與定義只有中繼資料層拿得到，這裡永遠要查。</summary>
-    public SqlObjectDetail? KnownDetail => null;
-
-    [Localizable(false)]
-    public string OperationName => "EXEC 語句";
-
-    public string LeadingKeyword => "EXEC";
-
-    public TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName)
+    public override TextReplacement? Build(SqlObjectDetail detail, SqlStatementSite site, string insertedName)
     {
         var optional = SqlModuleParameterDefaults.Find(detail.Definition);
         var parameters = new List<SqlStatementParameter>(detail.Parameters.Count);
 
         foreach (var parameter in detail.Parameters)
         {
-            // parameter_id 0 是純量函式的傳回值，不是呼叫時傳得進去的東西。
-            if (parameter.Ordinal <= 0)
+            if (parameter.IsReturnValue)
             {
                 continue;
             }
@@ -338,7 +314,6 @@ internal sealed class SqlProcedureCallExpansion : ISqlCommitExpansion
 
         return length == 0 ? "EXEC" : text.Substring(0, length);
     }
-
 }
 
 /// <summary>
@@ -425,8 +400,7 @@ internal sealed class SqlFunctionCallExpansion : ISqlCommitExpansion
 
         foreach (var parameter in detail.Parameters)
         {
-            // parameter_id 0 是函式的傳回值，不是呼叫時傳得進去的東西。
-            if (parameter.Ordinal <= 0)
+            if (parameter.IsReturnValue)
             {
                 continue;
             }

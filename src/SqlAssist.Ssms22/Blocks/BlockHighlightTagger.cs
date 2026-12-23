@@ -56,21 +56,14 @@ internal sealed class BlockHighlightTagger : ITagger<TextMarkerTag>, IDisposable
 
     public IEnumerable<ITagSpan<TextMarkerTag>> GetTags(NormalizedSnapshotSpanCollection spans)
     {
-        // 此路徑只讀一段背景，絕不取全文或啟動同步解析；端點分類由共用狀態另行提供。
         var tags = _tags;
-        if (spans.Count == 0) yield break;
-        if (!_reportedTags && tags.Length > 0)
+        if (!_reportedTags && tags.Length > 0 && spans.Count > 0)
         {
             _reportedTags = true;
             SqlAssistDiagnostics.Write($"區塊背景 GetTags 首次提供 {tags.Length} 段範圍；要求範圍 {spans.Count}");
         }
-        foreach (var tag in tags)
-        {
-            // 平台可能在 LayoutChanged 之前就以新 snapshot 取 Tag；就地平移才不會缺一格畫面。
-            var span = BlockProjection.Project(tag.Span, spans[0].Snapshot);
-            if (span.IsEmpty || !spans.IntersectsWith(span)) continue;
-            yield return span == tag.Span ? tag : new TagSpan<TextMarkerTag>(span, Range);
-        }
+
+        return BlockProjection.Visible(tags, spans);
     }
 
     private void OnUpdated(object? sender, BlockChangedEventArgs args) =>

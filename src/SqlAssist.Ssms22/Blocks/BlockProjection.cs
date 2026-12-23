@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Microsoft.VisualStudio.Text;
+using Microsoft.VisualStudio.Text.Tagging;
 using SqlAssist.Core.Parsing;
 
 namespace SqlAssist.Ssms22.Blocks;
@@ -19,6 +21,22 @@ internal static class BlockProjection
 
     public static SnapshotSpan Project(SnapshotSpan span, ITextSnapshot target) =>
         span.Snapshot.Version == target.Version ? span : span.TranslateTo(target, SpanTrackingMode.EdgeExclusive);
+
+    /// <summary>目前要畫的那些範圍裡的標記；平移過的就地換成新的一份。</summary>
+    /// <remarks>
+    /// 平台可能在 LayoutChanged 之前就以新 snapshot 取 Tag；就地平移才不會缺一格畫面。
+    /// 這是每次重繪都會走的路徑，只看手上那幾個標記，不解析也不取全文。
+    /// </remarks>
+    public static IEnumerable<ITagSpan<T>> Visible<T>(ITagSpan<T>[] tags, NormalizedSnapshotSpanCollection spans) where T : ITag
+    {
+        if (spans.Count == 0) yield break;
+        foreach (var tag in tags)
+        {
+            var span = Project(tag.Span, spans[0].Snapshot);
+            if (span.IsEmpty || !spans.IntersectsWith(span)) continue;
+            yield return span == tag.Span ? tag : new TagSpan<T>(span, tag.Tag);
+        }
+    }
 
     public static SnapshotPoint Project(ITextSnapshot source, int position, ITextSnapshot target) =>
         new SnapshotPoint(source, position).TranslateTo(target, PointTrackingMode.Negative);

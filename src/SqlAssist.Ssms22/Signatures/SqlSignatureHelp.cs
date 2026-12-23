@@ -277,8 +277,8 @@ internal sealed class SqlSignatureHelp
 
         foreach (var parameter in detail.Parameters)
         {
-            // parameter_id 0 是傳回值，不是呼叫時傳得進去的東西；它的型別就是 RETURNS。
-            if (parameter.Ordinal <= 0)
+            // 傳回值的型別就是 RETURNS。
+            if (parameter.IsReturnValue)
             {
                 returnType = parameter.DataType;
                 continue;
