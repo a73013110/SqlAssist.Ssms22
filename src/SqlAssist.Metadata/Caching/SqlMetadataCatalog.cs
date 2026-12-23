@@ -816,65 +816,29 @@ public sealed class SqlMetadataCatalog
 
     private SqlObjectStructure LoadStructure(SqlObjectDetail detail, CancellationToken cancellationToken)
     {
-        using var connection = _connectionSource.OpenConnection();
-        var objectId = detail.Object.ObjectId;
+        // 擴充屬性與索引、外來鍵同一層：那幾份資料一定是一起要的，所以同一趟問完。
+        var batch = new SqlMetadataBatch();
+        var indexRows = batch.Add(SqlMetadataQueries.Indexes, SqlMetadataReader.ReadIndexRow);
+        var extendedProperties = batch.Add(SqlMetadataQueries.ExtendedProperties, SqlMetadataReader.ReadExtendedProperty);
+        var foreignKeyRows = new List<SqlForeignKeyRow>();
+        var checkConstraints = new List<SqlCheckConstraint>();
+        var storage = new List<SqlTableStorage>();
+        var triggers = new List<SqlTriggerInfo>();
 
-        var indexRows = ReadList(
-            connection,
-            SqlMetadataQueries.Indexes,
-            SqlMetadataReader.ReadIndexRow,
-            cancellationToken,
-            objectId);
+        // 檢視與資料表型別沒有外來鍵、CHECK、檔案群組，也掛不住觸發程序；問了只會拿到空的。
+        // 觸發程序只有指令碼要它，結構面板不列。
+        if (detail.Object.Kind == SqlObjectKind.Table)
+        {
+            foreignKeyRows = batch.Add(SqlMetadataQueries.ForeignKeys, SqlMetadataReader.ReadForeignKeyRow);
+            checkConstraints = batch.Add(SqlMetadataQueries.CheckConstraints, SqlMetadataReader.ReadCheckConstraint);
+            storage = batch.Add(SqlMetadataQueries.TableStorage, SqlMetadataReader.ReadTableStorage);
+            triggers = batch.Add(SqlMetadataQueries.Triggers, SqlMetadataReader.ReadTrigger);
+        }
 
-        // 檢視沒有外來鍵，少一次來回。
-        var foreignKeyRows = detail.Object.Kind == SqlObjectKind.Table
-            ? ReadList(
-                connection,
-                SqlMetadataQueries.ForeignKeys,
-                SqlMetadataReader.ReadForeignKeyRow,
-                cancellationToken,
-                objectId)
-            : new List<SqlForeignKeyRow>();
-
-        // 擴充屬性與索引、外來鍵同一層，走同一條連線：分開載入等於在使用者
-        // 打開結構的那一刻多開一次連線，而那三份資料一定是一起要的。
-        var extendedProperties = ReadList(
-            connection,
-            SqlMetadataQueries.ExtendedProperties,
-            SqlMetadataReader.ReadExtendedProperty,
-            cancellationToken,
-            objectId);
-
-        // 檢視與資料表型別都沒有 CHECK 條件約束，少一次來回。
-        var checkConstraints = detail.Object.Kind == SqlObjectKind.Table
-            ? ReadList(
-                connection,
-                SqlMetadataQueries.CheckConstraints,
-                SqlMetadataReader.ReadCheckConstraint,
-                cancellationToken,
-                objectId)
-            : new List<SqlCheckConstraint>();
-
-        // 只有資料表有檔案群組。檢視、資料表型別與指令碼宣告的東西問不到那一列，
-        // 而查詢成功卻沒有列與查詢失敗在這裡是同一個結果：什麼都不寫。
-        var storage = detail.Object.Kind == SqlObjectKind.Table
-            ? ReadList(
-                connection,
-                SqlMetadataQueries.TableStorage,
-                SqlMetadataReader.ReadTableStorage,
-                cancellationToken,
-                objectId)
-            : new List<SqlTableStorage>();
-
-        // 只有資料表掛得住觸發程序，而且只有指令碼要它——結構面板不列。
-        var triggers = detail.Object.Kind == SqlObjectKind.Table
-            ? ReadList(
-                connection,
-                SqlMetadataQueries.Triggers,
-                SqlMetadataReader.ReadTrigger,
-                cancellationToken,
-                objectId)
-            : new List<SqlTriggerInfo>();
+        using (var connection = _connectionSource.OpenConnection())
+        {
+            Run(connection, batch, cancellationToken, detail.Object.ObjectId);
+        }
 
         return new SqlObjectStructure(
             detail,
@@ -1014,131 +978,83 @@ public sealed class SqlMetadataCatalog
 
     private SqlObjectDetail LoadDetail(SqlObjectInfo objectInfo, CancellationToken cancellationToken)
     {
-        using var connection = _connectionSource.OpenConnection();
-        var objectId = objectInfo.ObjectId;
+        var batch = new SqlMetadataBatch();
 
         // sys.columns 只收使用者物件：sys.triggers、INFORMATION_SCHEMA.TABLES 這些
         // 系統檢視的資料行一列都不在上面，拿它去問的結果是「查詢成功，但沒有欄位」，
         // 而那與權限不足看起來一模一樣。參數與定義同理，下面各走自己那條 *For。
         var columns = objectInfo.Kind.HasCatalogColumns()
-            ? ReadList(
-                connection,
-                SqlMetadataQueries.ColumnsFor(objectInfo.SchemaName),
-                SqlMetadataReader.ReadColumn,
-                cancellationToken,
-                objectId)
+            ? batch.Add(SqlMetadataQueries.ColumnsFor(objectInfo.SchemaName), SqlMetadataReader.ReadColumn)
             : new List<SqlColumnInfo>();
 
         // 說明與資料行同一層：滑鼠停留提示只讀快取、不等查詢，併進第四層的話
         // 提示上只有「剛好開過結構」的物件才有說明，而畫面上看不出那個差別。
-        // 資料行的說明沒有這一次來回，它跟著 sys.columns 的 LEFT JOIN 一起回來。
-        var description = ReadObjectDescription(connection, objectId, cancellationToken);
+        // 一列都沒有就是沒有掛說明；資料行的說明跟著 sys.columns 的 LEFT JOIN 一起回來。
+        var description = batch.Add(SqlMetadataQueries.ObjectDescription, ReadFirstText);
 
-        if (!objectInfo.Kind.IsModule())
+        var parameters = new List<SqlParameterInfo>();
+        var definition = AddDefinition(batch, objectInfo);
+
+        if (objectInfo.Kind.IsModule())
         {
-            return new SqlObjectDetail(
-                objectInfo,
-                columns,
-                new List<SqlParameterInfo>(),
-                LoadSynthesizedDefinition(connection, objectInfo, cancellationToken),
-                description);
+            parameters = batch.Add(SqlMetadataQueries.ParametersFor(objectInfo.SchemaName), SqlMetadataReader.ReadParameter);
         }
 
-        var parameters = ReadList(
-            connection,
-            SqlMetadataQueries.ParametersFor(objectInfo.SchemaName),
-            SqlMetadataReader.ReadParameter,
-            cancellationToken,
-            objectId);
+        using (var connection = _connectionSource.OpenConnection())
+        {
+            Run(connection, batch, cancellationToken, objectInfo.ObjectId);
+        }
 
-        // 一列都沒有（物件已卸除或這個登入完全看不到它）時照 T-SQL 模組解釋，
-        // 與查到那一列而本文是 NULL 的說法相同。
-        var module = ReadList(
-            connection,
-            SqlMetadataQueries.DefinitionFor(objectInfo.SchemaName),
-            SqlMetadataReader.ReadModuleDefinition,
-            cancellationToken,
-            objectId);
-        var (implementation, text) = module.Count > 0 ? module[0] : default;
-        var definition = string.IsNullOrWhiteSpace(text) ? null : text;
+        var (implementation, text) = definition();
 
-        return new SqlObjectDetail(objectInfo, columns, parameters, definition, description, implementation);
+        return new SqlObjectDetail(
+            objectInfo, columns, parameters, text, description.Count > 0 ? description[0] : null, implementation);
     }
 
+    /// <summary>把「這一種物件的定義從哪裡來」加進這一批；讀完之後再取結果。</summary>
     /// <remarks>
-    /// 一列都沒有就是沒有掛說明，與查詢失敗分得開——失敗在
-    /// <see cref="TryLoad{T}"/> 就整份第二層降級成「這一輪沒有資料」了，
-    /// 走不到這裡。
-    /// </remarks>
-    private string? ReadObjectDescription(
-        IDbConnection connection,
-        int objectId,
-        CancellationToken cancellationToken)
-    {
-        var rows = ReadList(
-            connection,
-            SqlMetadataQueries.ObjectDescription,
-            record => record.IsDBNull(0) ? null : record.GetString(0),
-            cancellationToken,
-            objectId);
-
-        return rows.Count > 0 ? rows[0] : null;
-    }
-
-    /// <summary>
-    /// 同義字與序列的定義：目錄檢視上的那幾個欄位，組成一段 <c>CREATE</c>。
-    /// </summary>
-    /// <remarks>
-    /// 與模組的定義放進同一個欄位（<see cref="SqlObjectDetail.Definition"/>），
-    /// 因為對所有下游而言它們就是同一件事：一段照著執行就會得到這個物件的 T-SQL。
-    /// 分成兩個欄位的話，滑鼠停留提示、預覽的指令碼分頁與 F12 每一條都要多問一次
+    /// 同義字與序列的定義是目錄檢視上的那幾個欄位組成的 <c>CREATE</c>，與模組的定義放進同一個欄位
+    /// （<see cref="SqlObjectDetail.Definition"/>）：對所有下游而言它們就是同一件事，一段照著執行就會
+    /// 得到這個物件的 T-SQL。分成兩個欄位的話，滑鼠停留提示、預覽的指令碼分頁與 F12 每一條都要多問一次
     /// 「這一種要看哪一個欄位」，而漏掉的那一條會安靜地退回「沒有定義」。
-    ///
-    /// 這兩支查詢只在<b>這一種物件</b>的細節被要求時才送出——多一次來回，
-    /// 但那一次不在按鍵路徑上，而且同一個物件只會付一次（細節有快取）。
     /// </remarks>
-    private string? LoadSynthesizedDefinition(
-        IDbConnection connection,
-        SqlObjectInfo objectInfo,
-        CancellationToken cancellationToken)
+    private static Func<(SqlObjectImplementation Implementation, string? Text)> AddDefinition(
+        SqlMetadataBatch batch,
+        SqlObjectInfo objectInfo)
     {
+        if (objectInfo.Kind.IsModule())
+        {
+            var module = batch.Add(SqlMetadataQueries.DefinitionFor(objectInfo.SchemaName), SqlMetadataReader.ReadModuleDefinition);
+
+            return () =>
+            {
+                // 一列都沒有（物件已卸除或這個登入完全看不到它）時照 T-SQL 模組解釋，
+                // 與查到那一列而本文是 NULL 的說法相同。
+                var (implementation, text) = module.Count > 0 ? module[0] : default;
+                return (implementation, string.IsNullOrWhiteSpace(text) ? null : text);
+            };
+        }
+
         switch (objectInfo.Kind)
         {
             case SqlObjectKind.Synonym:
-                using (var command = CreateCommand(
-                    connection,
-                    SqlMetadataQueries.SynonymBase,
-                    objectInfo.ObjectId))
-                {
-                    var value = command.ExecuteScalar();
-
-                    return SqlCatalogScript.ForSynonym(objectInfo, value as string);
-                }
+                var target = batch.Add(SqlMetadataQueries.SynonymBase, ReadFirstText);
+                return () => (default, SqlCatalogScript.ForSynonym(objectInfo, target.Count == 0 ? null : target[0]));
 
             case SqlObjectKind.Sequence:
-                var rows = ReadList(
-                    connection,
-                    SqlMetadataQueries.Sequence,
-                    SqlMetadataReader.ReadSequence,
-                    cancellationToken,
-                    objectInfo.ObjectId);
-
-                return SqlCatalogScript.ForSequence(objectInfo, rows.Count == 0 ? null : rows[0]);
+                var sequence = batch.Add(SqlMetadataQueries.Sequence, SqlMetadataReader.ReadSequence);
+                return () => (default, SqlCatalogScript.ForSequence(objectInfo, sequence.Count == 0 ? null : sequence[0]));
 
             default:
-                return null;
+                return () => (default, null);
         }
     }
+
+    private static string? ReadFirstText(IDataRecord record) => record.IsDBNull(0) ? null : record.GetString(0);
 
     /// <summary>
     /// 跑一次查詢，把每一列讀成 <typeparamref name="T"/>。
     /// </summary>
-    /// <remarks>
-    /// 每個查詢各自寫一次 command、parameter、reader 迴圈與取消檢查，漏掉哪一項
-    /// 都不會編譯失敗：漏 timeout 是連線掛住、漏取消檢查是使用者換了資料庫
-    /// 還在讀舊的、漏 dispose 是連線池被吃光。收成一個地方，新增查詢只剩一行。
-    /// </remarks>
-    /// <param name="objectId">要帶 @objectId 參數時的物件識別碼；查詢不吃參數時為 null。</param>
     private List<T> ReadList<T>(
         IDbConnection connection,
         string commandText,
@@ -1146,40 +1062,43 @@ public sealed class SqlMetadataCatalog
         CancellationToken cancellationToken,
         int? objectId = null)
     {
-        var items = new List<T>();
-        using var command = CreateCommand(connection, commandText, objectId);
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            items.Add(read(reader));
-        }
-
-        return items;
+        var batch = new SqlMetadataBatch();
+        var rows = batch.Add(commandText, read);
+        Run(connection, batch, cancellationToken, objectId);
+        return rows;
     }
 
-    /// <summary>
-    /// 建立命令，並把查詢改寫成打到這個目錄的目標。
-    /// </summary>
+    /// <summary>送出一批查詢並讀完；這個目錄的每一條查詢都從這裡出去。</summary>
     /// <remarks>
-    /// 限定字與參數的決定都收在這一處：跨伺服器時 <c>@objectId</c> 必須內嵌成常值
+    /// 每個查詢各自寫一次 command、parameter、reader 迴圈與取消檢查，漏掉哪一項
+    /// 都不會編譯失敗：漏 timeout 是連線掛住、漏取消檢查是使用者換了資料庫
+    /// 還在讀舊的、漏 dispose 是連線池被吃光。
+    ///
+    /// 限定字與參數的決定也在這裡：跨伺服器時 <c>@objectId</c> 必須內嵌成常值
     /// （<c>OPENQUERY</c> 的內層是字串常值，參數傳不進去），漏掉的那一條查詢
     /// 會變成執行期的「必須宣告純量變數」，而 <c>TryLoad</c> 會把它降級成
     /// 「這一輪沒有資料」——症狀是那一層安靜地空掉。
     /// </remarks>
-    private IDbCommand CreateCommand(IDbConnection connection, string commandText, int? objectId = null)
+    /// <param name="objectId">要帶 @objectId 參數時的物件識別碼；查詢不吃參數時為 null。</param>
+    private void Run(
+        IDbConnection connection,
+        SqlMetadataBatch batch,
+        CancellationToken cancellationToken,
+        int? objectId = null)
     {
-        var command = connection.CreateCommand();
-        command.CommandText = _qualifier.Compose(commandText, objectId);
-        command.CommandTimeout = _qualifier.IsRemote ? RemoteCommandTimeoutSeconds : _commandTimeoutSeconds;
+        using var command = connection.CreateCommand();
+        command.CommandText = batch.Compose(text => _qualifier.Compose(text, objectId));
+
+        // 逾時是每一條查詢的額度；整批只給一條的份，慢的連結伺服器上原本問得完的就變成逾時。
+        command.CommandTimeout = batch.Count * (_qualifier.IsRemote ? RemoteCommandTimeoutSeconds : _commandTimeoutSeconds);
 
         if (objectId is { } id && !_qualifier.IsRemote)
         {
             AddObjectIdParameter(command, id);
         }
 
-        return command;
+        using var reader = command.ExecuteReader();
+        batch.Read(reader, cancellationToken);
     }
 
     private static void AddObjectIdParameter(IDbCommand command, int objectId)
