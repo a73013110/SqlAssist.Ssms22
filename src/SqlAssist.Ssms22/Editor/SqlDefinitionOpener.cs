@@ -159,10 +159,10 @@ internal sealed class SqlDefinitionOpener
     {
         // 第一個 await 就把整條路徑推離 UI 執行緒，包含這一次字串複製本身。
         // 快照是不可變的，從哪一條執行緒讀都安全。
-        var text = await Task.Run(() => snapshot.GetText()).ConfigureAwait(false);
+        var tokens = await Task.Run(() => new SqlScriptTokens(snapshot.GetText())).ConfigureAwait(false);
 
         var location = await SqlObjectLocator
-            .LocateAsync(_metadataService, text, position, CancellationToken.None, NotificationOrigin.User)
+            .LocateAsync(_metadataService, tokens, position, CancellationToken.None, NotificationOrigin.User)
             .ConfigureAwait(false);
 
         if (location is null)

@@ -22,13 +22,13 @@ internal static class SqlObjectLocator
     /// </param>
     public static async Task<SqlObjectLocation?> LocateAsync(
         SqlMetadataService metadataService,
-        string text,
+        SqlScriptTokens script,
         int position,
         CancellationToken cancellationToken,
         NotificationOrigin origin)
     {
         // 大型貼上腳本的敘述分析也不佔用命令呼叫端的 UI 執行緒。
-        var lookup = await Task.Run(() => SqlObjectLookup.Create(text, position), cancellationToken)
+        var lookup = await Task.Run(() => SqlObjectLookup.Create(script, position), cancellationToken)
             .ConfigureAwait(false);
         if (lookup is null)
         {

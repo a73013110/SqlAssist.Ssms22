@@ -157,7 +157,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.Equal(found, SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _));
+        Assert.Equal(found, SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _));
 
         if (found)
         {
@@ -321,7 +321,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _));
         Assert.Equal(name, doc.Name);
         Assert.Equal(kind, doc.Kind);
     }
@@ -337,7 +337,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.False(SqlBuiltInDocCatalog.TryGetAt(text, reference, out _, out _));
+        Assert.False(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out _, out _));
     }
 
     /// <summary>
@@ -378,7 +378,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out var span));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out var span));
         Assert.Equal(name, doc.Name);
         Assert.Equal(SqlBuiltInKind.DatePart, doc.Kind);
         Assert.Equal(SqlArgumentCatalog.DateParts.Single(item => item.DisplayText == datePart).Description, doc.Summary);
@@ -400,7 +400,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.False(SqlBuiltInDocCatalog.TryGetAt(text, reference, out _, out _));
+        Assert.False(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out _, out _));
     }
 
     /// <summary>
@@ -461,7 +461,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, text.IndexOf(word, text.IndexOf('('), StringComparison.Ordinal));
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out var span));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out var span));
         Assert.Equal(name, doc.Name);
         Assert.Equal(SqlBuiltInKind.QueryHint, doc.Kind);
         Assert.Equal(name, text.Substring(span.Start, span.Length));
@@ -475,7 +475,7 @@ public sealed class SqlBuiltInDocCatalogTests
     {
         var reference = SqlIdentifierScanner.FindAt(text, text.IndexOf(word, StringComparison.Ordinal));
 
-        Assert.False(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _) &&
+        Assert.False(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _) &&
             doc.Kind == SqlBuiltInKind.QueryHint);
     }
 
@@ -604,7 +604,7 @@ public sealed class SqlBuiltInDocCatalogTests
             Assert.Equal("datepart names", part.References[0].Title);
 
             var text = "SELECT {fn EXTRACT(HOUR FROM d)}";
-            Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, SqlIdentifierScanner.FindAt(text, 20), out var field, out _));
+            Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), SqlIdentifierScanner.FindAt(text, 20), out var field, out _));
             Assert.Equal("extract_field names", Assert.Single(field.References).Title);
         }
 
@@ -733,7 +733,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.Equal(found, SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _));
+        Assert.Equal(found, SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _));
 
         if (found)
         {
@@ -758,7 +758,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _));
         Assert.Equal(SqlBuiltInKind.SystemProcedure, doc.Kind);
     }
 
@@ -774,7 +774,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, 0);
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _));
         Assert.Equal(SqlBuiltInKind.Statement, doc.Kind);
     }
 
@@ -801,7 +801,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, 0);
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _));
         Assert.Equal("BULK INSERT", doc.Name);
         Assert.Equal(SqlBuiltInKind.Statement, doc.Kind);
     }
@@ -826,7 +826,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, text.IndexOf(word, StringComparison.Ordinal));
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out var span));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out var span));
         Assert.Equal(expected, doc.Name);
         Assert.Equal(SqlBuiltInKind.Statement, doc.Kind);
         Assert.Equal(expected, text.Substring(span.Start, span.Length));
@@ -844,7 +844,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, text.IndexOf(word, StringComparison.Ordinal));
 
         Assert.NotNull(reference);
-        Assert.False(SqlBuiltInDocCatalog.TryGetAt(text, reference, out _, out _));
+        Assert.False(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out _, out _));
     }
 
     /// <summary>
@@ -901,7 +901,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _));
         Assert.Equal(SqlBuiltInKind.Statement, doc.Kind);
     }
 
@@ -917,7 +917,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.False(SqlBuiltInDocCatalog.TryGetAt(text, reference, out _, out _));
+        Assert.False(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out _, out _));
     }
 
     /// <summary>語句中間、不是語句開頭的位置不認：<c>AND EXEC</c> 的 EXEC 只是接在述詞後面。</summary>
@@ -931,7 +931,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, position);
 
         Assert.NotNull(reference);
-        Assert.False(SqlBuiltInDocCatalog.TryGetAt(text, reference, out _, out _));
+        Assert.False(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out _, out _));
     }
 
     /// <summary>
@@ -980,7 +980,7 @@ public sealed class SqlBuiltInDocCatalogTests
         var reference = SqlIdentifierScanner.FindAt(text, text.IndexOf(word, StringComparison.Ordinal));
 
         Assert.NotNull(reference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _));
         Assert.Equal(SqlBuiltInKind.Statement, doc.Kind);
         Assert.Equal(expected, doc.Name);
     }
@@ -1011,7 +1011,7 @@ public sealed class SqlBuiltInDocCatalogTests
 
         Assert.NotNull(reference);
         Assert.False(
-            SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out _) && doc.Kind == SqlBuiltInKind.Statement,
+            SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(text), reference, out var doc, out _) && doc.Kind == SqlBuiltInKind.Statement,
             word);
     }
 
@@ -1059,14 +1059,14 @@ public sealed class SqlBuiltInDocCatalogTests
         var functionPosition = functionText.IndexOf("CONVERT", StringComparison.Ordinal);
         var functionReference = SqlIdentifierScanner.FindAt(functionText, functionPosition);
         Assert.NotNull(functionReference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(functionText, functionReference, out var functionDoc, out _));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(functionText), functionReference, out var functionDoc, out _));
         Assert.False(functionDoc.Kind.PrecedesObjectResolution());
 
         const string procedureText = "EXEC sys.sp_executesql N'SELECT 1'";
         var procedurePosition = procedureText.IndexOf("sp_executesql", StringComparison.Ordinal);
         var procedureReference = SqlIdentifierScanner.FindAt(procedureText, procedurePosition);
         Assert.NotNull(procedureReference);
-        Assert.True(SqlBuiltInDocCatalog.TryGetAt(procedureText, procedureReference, out var procedureDoc, out _));
+        Assert.True(SqlBuiltInDocCatalog.TryGetAt(new SqlScriptTokens(procedureText), procedureReference, out var procedureDoc, out _));
         Assert.Equal(SqlBuiltInKind.SystemProcedure, procedureDoc.Kind);
         Assert.True(procedureDoc.Kind.PrecedesObjectResolution());
     }

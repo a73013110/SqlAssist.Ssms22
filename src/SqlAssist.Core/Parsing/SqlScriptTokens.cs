@@ -10,8 +10,10 @@ namespace SqlAssist.Core.Parsing;
 /// 補全每按一鍵都要兩份：位置分析只看游標前，範圍分析要看整份。各切各的話同一段前文掃兩次，
 /// 而且幾千行的詞元陣列會進大型物件堆積，一鍵多配置一份就早一點逼出完整回收。
 /// 整份延後到第一次要的時候才切：游標在字串或註解裡時根本用不到。
+///
+/// 停留提示也是：認識別字、查內建說明、判斷範圍與找物件各要一份，同一個快照共用這一個物件就只切一次。
 /// </remarks>
-internal sealed class SqlScriptTokens
+public sealed class SqlScriptTokens
 {
     private IReadOnlyList<SqlToken>? all;
 

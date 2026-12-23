@@ -68,13 +68,13 @@ internal static class SqlObjectNavigation
         {
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
 
-            var text = point.Snapshot.GetText();
+            var script = new SqlScriptTokens(point.Snapshot.GetText());
             var metadataService = SqlCompletionServices.GetMetadataService(view, serviceProvider);
             var reference = SqlIdentifierScanner.FindNameAt(
-                text,
+                script,
                 point.Position,
-                first => SqlScopeAnalyzer.NamesColumnOwner(text, first.Start, first.Name));
-            var hasBuiltIn = SqlBuiltInDocCatalog.TryGetAt(text, reference, out var builtIn, out var builtInSpan);
+                first => SqlScopeAnalyzer.NamesColumnOwner(script, first.Start, first.Name));
+            var hasBuiltIn = SqlBuiltInDocCatalog.TryGetAt(script, reference, out var builtIn, out var builtInSpan);
 
             // 只有裝得滿一個視窗的說明才能搶答（Ctrl+F12 開的是同一個視窗，見
             // SqlBuiltInDoc.DeservesWindow）；查得到條目但只有一行摘要時不算——那種名稱
@@ -85,7 +85,7 @@ internal static class SqlObjectNavigation
                 hasBuiltIn && builtIn.DeservesWindow ? builtIn : null,
                 () => SqlObjectLocator.LocateAsync(
                     metadataService,
-                    text,
+                    script,
                     point.Position,
                     CancellationToken.None,
                     NotificationOrigin.User)).ConfigureAwait(true);

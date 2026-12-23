@@ -626,7 +626,7 @@ public static class SqlCompletionContextAnalyzer
         // 使用者自訂模組的引數可能是資料表值參數（dbo.fn(@rows)），內建函式的不會。
         // 名稱不在內建目錄裡就當成自訂模組：包錯的 dbo.fn([@rows]) 會指到一個叫
         // @rows 的資料行，而使用者要限定欄位時自己補方括號只多兩個字。
-        var call = SqlCallSignature.Resolve(textBeforeToken, textBeforeToken.Length);
+        var call = SqlCallSignature.Resolve(tokens);
 
         return call is null ||
             (!call.IsQualified &&

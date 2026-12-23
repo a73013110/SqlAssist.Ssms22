@@ -85,13 +85,14 @@ public static class SqlCallSignature
         }
 
         // 字串與註解裡的括號是內容不是語法；那裡的逗號也不是引數分隔。
-        if (!SqlLexicalContext.IsCode(sql, caret))
-        {
-            return null;
-        }
+        return SqlLexicalContext.IsCode(sql, caret)
+            ? Resolve(SqlTokenizer.Tokenize(sql, 0, caret), includeKeywordFunctions)
+            : null;
+    }
 
-        var textBeforeCaret = sql.Substring(0, caret);
-        var tokens = SqlTokenizer.Tokenize(textBeforeCaret);
+    /// <summary>手上已經有游標前的詞元時，不再切一次。</summary>
+    internal static SqlCallSignatureContext? Resolve(IReadOnlyList<SqlToken> tokens, bool includeKeywordFunctions = false)
+    {
         var open = SqlTokenNavigator.FindUnclosedParenthesis(tokens, tokens.Count - 1);
 
         if (!IsCall(tokens, open, includeKeywordFunctions))

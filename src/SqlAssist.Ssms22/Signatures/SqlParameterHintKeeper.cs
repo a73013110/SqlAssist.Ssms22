@@ -259,17 +259,16 @@ internal sealed class SqlParameterHintKeeper
             return;
         }
 
-        var text = snapshot.GetText();
         var position = caret.Position;
 
-        // 分析要掃過游標之前的整份文字，放到背景；回來時文字或游標變了就把這一輪的
+        // 取整份文字與掃過游標之前那一段都放到背景；回來時文字或游標變了就把這一輪的
         // 編輯還回去，交給已經排上的下一輪——那一輪看到的才是使用者停手的位置。
         // 不開通知：每停一次手就跑一次，而多半的結論是不請。請了之後浮出來的那一份
         // 由它自己的來源回報。
         _ = SqlAssistPlatformGuard.RunAsync("分析參數提示所在的呼叫", async () =>
         {
             var site = await Task
-                .Run(() => SqlCallSignature.Resolve(text, position, includeKeywordFunctions: true))
+                .Run(() => SqlCallSignature.Resolve(snapshot.GetText(), position, includeKeywordFunctions: true))
                 .ConfigureAwait(false);
 
             TextViewDispatch.AfterCurrentCommand(_textView, "請回參數提示", _ =>

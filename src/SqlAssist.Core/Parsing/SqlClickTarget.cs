@@ -45,10 +45,11 @@ public static class SqlClickTarget
             throw new ArgumentNullException(nameof(documentText));
         }
 
+        var line = new SqlScriptTokens(lineText);
         var reference = SqlIdentifierScanner.FindNameAt(
-            lineText,
+            line,
             column,
-            first => SqlScopeAnalyzer.NamesColumnOwner(documentText(), lineStart + first.Start, first.Name));
+            first => SqlScopeAnalyzer.NamesColumnOwner(new SqlScriptTokens(documentText()), lineStart + first.Start, first.Name));
 
         if (reference is null)
         {
@@ -56,7 +57,7 @@ public static class SqlClickTarget
         }
 
         // 內建名稱先判：CONVERT、DATEADD 不是保留字，放到下一關會被當成物件名稱。
-        if (SqlBuiltInDocCatalog.TryGetAt(lineText, reference, out var doc, out var span))
+        if (SqlBuiltInDocCatalog.TryGetAt(line, reference, out var doc, out var span))
         {
             // 裝不滿一個視窗的內建名稱，Ctrl+F12 也不開（見 SqlBuiltInDoc.DeservesWindow）。
             return includeBuiltIns && doc.DeservesWindow ? span : null;

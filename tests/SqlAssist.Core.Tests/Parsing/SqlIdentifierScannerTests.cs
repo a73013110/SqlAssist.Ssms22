@@ -95,6 +95,33 @@ public sealed class SqlIdentifierScannerTests
         Assert.Equal("#TempLoans", reference!.Name);
     }
 
+    /// <summary>組動態 SQL 的常見寫法：括號與引號在字串裡，中間的運算式不是一個括起來的名稱。</summary>
+    [Theory]
+    [InlineData("SET @sql = '[' + @na|me + ']'", "@name")]
+    [InlineData("SET @sql = '\"' + Rea|der + '\"'", "Reader")]
+    [InlineData("SET @sql = '[' + DB_NA|ME() + '].dbo.Loan'", "DB_NAME")]
+    [InlineData("SELECT /* [ */ Rea|der /* ] */", "Reader")]
+    public void 字串與註解裡的括號不算識別字的邊界(string text, string expected)
+    {
+        Assert.Equal(expected, FindAtMarker(text)?.Name);
+    }
+
+    /// <summary>點號後面還沒寫欄位時，隔著空白的子句關鍵字不是這個名稱的一段。</summary>
+    [Theory]
+    [InlineData("SELECT Lo|an. FROM dbo.Loan", "Loan", null)]
+    [InlineData("SELECT x FROM .Lo|an", "Loan", null)]
+    [InlineData("SELECT dbo.|Loan", "Loan", "dbo")]
+    [InlineData("SELECT dbo|.\nLoan", "dbo", null)]
+    [InlineData("SELECT [dbo]|.Loan", "Loan", "dbo")]
+    public void 名稱只跨過同一行相連的段(string text, string name, string? qualifier)
+    {
+        var input = SqlWithCaret.Parse(text);
+        var reference = SqlIdentifierScanner.FindNameAt(new SqlScriptTokens(input.Text), input.Caret, _ => false);
+
+        Assert.Equal(name, reference?.Name);
+        Assert.Equal(qualifier, reference?.Qualifier);
+    }
+
     [Theory]
     [InlineData("SELECT 'Lib|_Reader'")]
     [InlineData("-- SELECT * FROM Lib|_Reader")]

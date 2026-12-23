@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Editor;
 using SqlAssist.Core.Completion;
 using SqlAssist.Core.Notifications;
+using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Statements;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Connections;
@@ -162,13 +163,12 @@ internal sealed class SqlSignatureHelp
             return;
         }
 
-        var text = snapshot.GetText();
         var position = caret.Position;
         var generation = Interlocked.Increment(ref _generation);
 
         _ = SqlAssistPlatformGuard.RunAsync(
             "準備函式參數提示",
-            () => RequestAsync(snapshot, text, position, generation));
+            () => RequestAsync(snapshot, position, generation));
     }
 
     /// <summary>
@@ -217,9 +217,14 @@ internal sealed class SqlSignatureHelp
         }
     }
 
-    private async Task RequestAsync(ITextSnapshot snapshot, string text, int caret, int generation)
+    private async Task RequestAsync(ITextSnapshot snapshot, int caret, int generation)
     {
-        var site = await Task.Run(() => SqlCallSignature.Resolve(text, caret)).ConfigureAwait(false);
+        // 取整份文字也是一次完整的字串複製，跟著分析一起離開 UI 執行緒。
+        var (text, site) = await Task.Run(() =>
+        {
+            var all = snapshot.GetText();
+            return (all, SqlCallSignature.Resolve(all, caret));
+        }).ConfigureAwait(false);
 
         if (site is null || !Covers(site))
         {
@@ -227,7 +232,7 @@ internal sealed class SqlSignatureHelp
         }
 
         var location = await SqlObjectLocator
-            .LocateAsync(_metadataService, text, site.NameStart, CancellationToken.None,
+            .LocateAsync(_metadataService, new SqlScriptTokens(text), site.NameStart, CancellationToken.None,
                 NotificationOrigin.Typing)
             .ConfigureAwait(false);
 

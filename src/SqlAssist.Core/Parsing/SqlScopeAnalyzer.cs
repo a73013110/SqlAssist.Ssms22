@@ -64,8 +64,15 @@ public static class SqlScopeAnalyzer
     /// 給 <see cref="SqlIdentifierScanner.FindNameAt"/> 回答它唯一要看範圍的那個問題；
     /// 資料來源自己的名稱不算（見 <see cref="SqlStatementScope.TryResolve(string, int, out SqlTableReference)"/>）。
     /// </remarks>
-    public static bool NamesColumnOwner(string sql, int start, string name) =>
-        Analyze(sql, start).TryResolve(name, start, out _);
+    public static bool NamesColumnOwner(SqlScriptTokens script, int start, string name)
+    {
+        if (script is null)
+        {
+            throw new ArgumentNullException(nameof(script));
+        }
+
+        return Analyze(script.Text, script.All, start).TryResolve(name, start, out _);
+    }
 
     /// <summary>
     /// 以既有的詞法串流分析範圍。

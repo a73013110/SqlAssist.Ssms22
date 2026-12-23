@@ -47,31 +47,25 @@ public sealed class SqlObjectLookup
 
     public SqlIdentifierReference Reference { get; }
 
-    public static SqlObjectLookup? Create(string text, int position)
+    /// <summary><see cref="Create(SqlScriptTokens, int)"/>，文字只問這一次時用。</summary>
+    public static SqlObjectLookup? Create(string text, int position) => Create(new SqlScriptTokens(text), position);
+
+    /// <summary><paramref name="position"/> 指著的名稱與它看得到的範圍；不在識別字上時回傳 null。</summary>
+    public static SqlObjectLookup? Create(SqlScriptTokens script, int position)
     {
-        if (text is null)
+        if (script is null)
         {
-            throw new ArgumentNullException(nameof(text));
+            throw new ArgumentNullException(nameof(script));
         }
 
-        // 先用一次只看附近文字的掃描擋掉不在識別字上的位置：停在空白與關鍵字之間的次數，
-        // 遠多於停在名稱上的次數，那些不必付一次整份文字的詞法分析。
-        if (SqlIdentifierScanner.FindAt(text, position) is null)
-        {
-            return null;
-        }
-
-        // 詞法串流讓範圍分析與指令碼名冊共用同一次掃描；各自來一次等於在滑鼠移動的
-        // 軌跡上把整份文字多掃一遍。
-        var tokens = SqlTokenizer.Tokenize(text);
-        var scope = SqlScopeAnalyzer.Analyze(text, tokens, position);
+        // 範圍只有停在識別字上才分析。
+        SqlStatementScope? analyzed = null;
+        SqlStatementScope Scope() => analyzed ??= SqlScopeAnalyzer.Analyze(script.Text, script.All, position);
 
         // 停在結構描述那一段上指的是整個物件，與 Ctrl＋點擊的底線同一條規則（FindNameAt）。
-        var reference = SqlIdentifierScanner.FindNameAt(
-            text,
-            position,
-            first => scope.TryResolve(first.Name, first.Start, out _))!;
-        return new SqlObjectLookup(text, tokens, reference, scope);
+        return SqlIdentifierScanner.FindNameAt(script, position, first => Scope().TryResolve(first.Name, first.Start, out _)) is { } reference
+            ? new SqlObjectLookup(script.Text, script.All, reference, Scope())
+            : null;
     }
 
     public sealed class Candidate

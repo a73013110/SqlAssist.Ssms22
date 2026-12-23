@@ -330,12 +330,21 @@ public static class SqlBuiltInDocCatalog
     /// 不是兩個各自加底線、點下去卻開同一份說明的字。
     /// </remarks>
     /// <param name="span">說明對到的那段原文，含限定字與多字名稱的每一個字。</param>
-    public static bool TryGetAt(string? text, SqlIdentifierReference? reference, out SqlBuiltInDoc doc, out SqlTextSpan span)
+    public static bool TryGetAt(
+        SqlScriptTokens script,
+        SqlIdentifierReference? reference,
+        out SqlBuiltInDoc doc,
+        out SqlTextSpan span)
     {
+        if (script is null)
+        {
+            throw new ArgumentNullException(nameof(script));
+        }
+
         doc = null!;
         span = default;
 
-        if (text is null || reference is null)
+        if (reference is null)
         {
             return false;
         }
@@ -362,22 +371,22 @@ public static class SqlBuiltInDocCatalog
         }
 
         // 提示與日期部分反過來，離開那幾個括號一律不算：NOLOCK 與 YEAR 在別處是欄位名。
-        if (TryGetArgumentAt(text, reference, out doc, out span))
+        if (TryGetArgumentAt(script, reference, out doc, out span))
         {
             return true;
         }
 
         // 語句（EXEC、MERGE、BULK INSERT…）要在左括號早退之前問：這些關鍵字絕大多數
         // 後面沒有左括號，晚一步問就被下面「沒有左括號的關鍵字一律不認」擋掉了。
-        if (Statements.Contains(reference.Name) && TryGetStatementAt(text, reference.End, out doc, out span))
+        if (Statements.Contains(reference.Name) && TryGetStatementAt(script, reference.End, out doc, out span))
         {
             return true;
         }
 
         span = reference.Span;
 
-        var next = SqlTrivia.Skip(text, reference.End, text.Length);
-        var call = next < text.Length && text[next] == '(';
+        var next = SqlTokenNavigator.CountStartingBefore(script.All, reference.End);
+        var call = next < script.All.Count && script.All[next].IsPunctuation("(");
 
         if (!call && SqlKeywordCatalog.IsKeyword(reference.Name))
         {
@@ -448,7 +457,7 @@ public static class SqlBuiltInDocCatalog
     /// 語句：名稱落在一句開頭那一串字裡，而那串字由長到短對得上一筆語句說明
     /// （<c>MERGE</c>、<c>BULK INSERT</c>、<c>CREATE UNIQUE INDEX</c>）。
     /// </summary>
-    /// <param name="wordEnd">要問的那個字在 <paramref name="text"/> 裡的結尾。</param>
+    /// <param name="wordEnd">要問的那個字在 <paramref name="script"/> 裡的結尾。</param>
     /// <remarks>
     /// 停留提示與建議清單是同一條規則：清單把候選字接在游標前的文字後面再問一次
     /// （<see cref="TryGetStatementFor"/>），所以「選到它按向右鍵」與「寫下去之後停上去」
@@ -464,15 +473,15 @@ public static class SqlBuiltInDocCatalog
     /// 開頭後面直接接 <c>AS</c> 的不是語句：<c>EXECUTE AS USER = '…'</c>、<c>WITH EXECUTE AS OWNER</c>
     /// 是切換執行身分的敘述，不是呼叫程序的 EXEC，分辨的線索只有這一個。
     /// </remarks>
-    private static bool TryGetStatementAt(string text, int wordEnd, out SqlBuiltInDoc doc, out SqlTextSpan span)
+    private static bool TryGetStatementAt(SqlScriptTokens script, int wordEnd, out SqlBuiltInDoc doc, out SqlTextSpan span)
     {
         doc = null!;
         span = default;
 
         var vocabulary = Statements;
-        var tokens = SqlTokenizer.Tokenize(text, 0, wordEnd);
+        var tokens = script.Before(wordEnd);
         var word = tokens.Count - 1;
-        var boundaries = new SqlStatementBoundaries(text, tokens);
+        var boundaries = new SqlStatementBoundaries(script.Text, tokens);
         var head = -1;
 
         for (var index = word; index >= 0 && word - index < vocabulary.MaxWords && vocabulary.Contains(tokens[index]); index--)
@@ -489,7 +498,7 @@ public static class SqlBuiltInDocCatalog
             return false;
         }
 
-        var names = CollectMultiWordNames(text, tokens[head].Value, tokens[head].End, vocabulary.MaxWords);
+        var names = CollectMultiWordNames(script.All, head, vocabulary.MaxWords);
 
         if (names.Count > 1 && names[1].Name.EndsWith(" AS", StringComparison.OrdinalIgnoreCase))
         {
@@ -522,8 +531,8 @@ public static class SqlBuiltInDocCatalog
             return false;
         }
 
-        var probe = text.Substring(0, position) + candidate;
-        return TryGetStatementAt(probe, probe.Length, out doc, out _);
+        var probe = new SqlScriptTokens(text.Substring(0, position) + candidate);
+        return TryGetStatementAt(probe, probe.Text.Length, out doc, out _);
     }
 
     /// <summary>
@@ -581,7 +590,7 @@ public static class SqlBuiltInDocCatalog
     /// <c>OPTIMIZE FOR</c> 接走，而那兩個提示說的是相反的事。
     /// </remarks>
     private static bool TryGetArgumentAt(
-        string text,
+        SqlScriptTokens script,
         SqlIdentifierReference reference,
         out SqlBuiltInDoc doc,
         out SqlTextSpan span)
@@ -594,7 +603,7 @@ public static class SqlBuiltInDocCatalog
             return false;
         }
 
-        var tokens = SqlTokenizer.Tokenize(text, 0, reference.Start);
+        var tokens = script.Before(reference.Start);
         var head = tokens.Count;
 
         while (tokens.Count - head < MaximumHintWords - 1 && head > 0 && IsBareWord(tokens[head - 1]))
@@ -603,7 +612,7 @@ public static class SqlBuiltInDocCatalog
         }
 
         var hovered = head == tokens.Count;
-        var before = hovered ? tokens : SqlTokenizer.Tokenize(text, 0, tokens[head].Start);
+        var before = hovered ? tokens : script.Before(tokens[head].Start);
 
         if (!SqlArgumentPosition.TryResolve(before, out var target))
         {
@@ -620,11 +629,8 @@ public static class SqlBuiltInDocCatalog
             return false;
         }
 
-        var names = hovered
-            ? CollectMultiWordNames(text, reference.Name, reference.End, MaximumHintWords)
-            : CollectMultiWordNames(text, tokens[head].Value, tokens[head].End, MaximumHintWords);
-        var start = hovered ? reference.Start : tokens[head].Start;
-        return TryGetLongest(names, tokens.Count - head, kind, start, out doc, out span);
+        var names = CollectMultiWordNames(script.All, head, MaximumHintWords);
+        return TryGetLongest(names, tokens.Count - head, kind, script.All[head].Start, out doc, out span);
     }
 
     /// <summary>
@@ -722,24 +728,13 @@ public static class SqlBuiltInDocCatalog
     /// （<c>OPTIMIZE FOR UNKNOWN</c>、<c>CREATE UNIQUE INDEX</c>）由長到短試。
     /// </summary>
     /// <returns>每一種長度的名稱，連同最後一個字在原文裡的結尾。</returns>
-    private static List<(string Name, int End)> CollectMultiWordNames(string text, string first, int firstEnd, int maxWords)
+    private static List<(string Name, int End)> CollectMultiWordNames(IReadOnlyList<SqlToken> tokens, int first, int maxWords)
     {
-        var names = new List<(string Name, int End)>(maxWords) { (first, firstEnd) };
-        var end = firstEnd;
+        var names = new List<(string Name, int End)>(maxWords) { (tokens[first].Value, tokens[first].End) };
 
-        while (names.Count < maxWords)
+        for (var index = first + 1; names.Count < maxWords && index < tokens.Count && IsBareWord(tokens[index]); index++)
         {
-            var start = SqlTrivia.Skip(text, end, text.Length);
-
-            if (SqlIdentifierScanner.FindAt(text, start) is not { } following ||
-                following.Start != start ||
-                following.Length != following.Name.Length)
-            {
-                break;
-            }
-
-            names.Add((names[names.Count - 1].Name + " " + following.Name, following.End));
-            end = following.End;
+            names.Add((names[names.Count - 1].Name + " " + tokens[index].Value, tokens[index].End));
         }
 
         return names;

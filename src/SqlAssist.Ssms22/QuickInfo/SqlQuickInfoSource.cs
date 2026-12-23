@@ -26,31 +26,30 @@ namespace SqlAssist.Ssms22.QuickInfo;
 /// </remarks>
 internal sealed class SqlQuickInfoSource : IAsyncQuickInfoSource
 {
-    /// <summary>整份文字與上一次的語法分析，依文字快照快取，不保存中繼資料結果。</summary>
+    /// <summary>一份文字快照的詞元與上一次的語法分析，不保存中繼資料結果。</summary>
     /// <remarks>
-    /// 一次滑鼠停留會產生數個 session，滑鼠在同一個字上輕微移動也會重來一次，
-    /// 而 <see cref="SqlAssist.Core.Parsing.SqlScopeAnalyzer"/> 每一次都要對整份文字
-    /// 做詞法分析。以單一不可變物件整份換掉，讀取端不必擔心欄位之間彼此不同步。
+    /// 一次滑鼠停留會產生數個 session，滑鼠在同一個字上輕微移動也會重來一次，而認識別字、查內建說明與
+    /// 判斷範圍各要一份整份文字的詞元；沒有打字時停在哪裡都是同一個快照，只切一次。
     /// </remarks>
-    private sealed class ParsedIdentifier
+    private sealed class ParsedSnapshot
     {
-        public ParsedIdentifier(ITextSnapshot snapshot, string text, SqlObjectLookup lookup)
+        public ParsedSnapshot(ITextSnapshot snapshot)
         {
             Snapshot = snapshot;
-            Text = text;
-            Lookup = lookup;
+            Script = new SqlScriptTokens(snapshot.GetText());
         }
 
         public ITextSnapshot Snapshot { get; }
 
-        public string Text { get; }
+        public SqlScriptTokens Script { get; }
 
-        public SqlObjectLookup Lookup { get; }
+        /// <summary>上一次停留的名稱；參考整個換掉，讀取端不必擔心欄位之間彼此不同步。</summary>
+        public SqlObjectLookup? Lookup { get; set; }
     }
 
     private readonly ITextBuffer _textBuffer;
     private readonly IServiceProvider _serviceProvider;
-    private ParsedIdentifier? _parsed;
+    private ParsedSnapshot? _parsed;
     private bool _disposed;
 
     public SqlQuickInfoSource(ITextBuffer textBuffer, IServiceProvider serviceProvider)
@@ -316,14 +315,18 @@ internal sealed class SqlQuickInfoSource : IAsyncQuickInfoSource
         bool builtInHelpEnabled)
     {
         var parsed = Volatile.Read(ref _parsed);
-        var text = parsed is not null && ReferenceEquals(parsed.Snapshot, snapshot)
-            ? parsed.Text
-            : snapshot.GetText();
 
+        if (parsed is null || !ReferenceEquals(parsed.Snapshot, snapshot))
+        {
+            parsed = new ParsedSnapshot(snapshot);
+            Volatile.Write(ref _parsed, parsed);
+        }
+
+        var script = parsed.Script;
         var reference = SqlIdentifierScanner.FindNameAt(
-            text,
+            script,
             position,
-            first => SqlScopeAnalyzer.NamesColumnOwner(text, first.Start, first.Name));
+            first => SqlScopeAnalyzer.NamesColumnOwner(script, first.Start, first.Name));
 
         if (reference is null)
         {
@@ -331,42 +334,33 @@ internal sealed class SqlQuickInfoSource : IAsyncQuickInfoSource
         }
 
         var builtInSpan = default(SqlTextSpan);
-        var builtIn = builtInHelpEnabled && SqlBuiltInDocCatalog.TryGetAt(text, reference, out var doc, out builtInSpan)
+        var builtIn = builtInHelpEnabled && SqlBuiltInDocCatalog.TryGetAt(script, reference, out var doc, out builtInSpan)
             ? doc
             : null;
 
         var resolved = SqlBuiltInObjectResolution.Resolve(
             builtIn,
-            () => LocateObject(metadataService, snapshot, text, position, reference, parsed));
+            () => LocateObject(metadataService, parsed, position, reference));
 
         return new Resolution(resolved.Location, resolved.BuiltIn, builtInSpan);
     }
 
     /// <summary>Hover 只查快取，不等查詢；沒命中也把這一次的語法分析留著供下一次重用。</summary>
-    private SqlObjectLocation? LocateObject(
+    private static SqlObjectLocation? LocateObject(
         SqlMetadataService metadataService,
-        ITextSnapshot snapshot,
-        string text,
+        ParsedSnapshot parsed,
         int position,
-        SqlIdentifierReference reference,
-        ParsedIdentifier? parsed)
+        SqlIdentifierReference reference)
     {
-        if (parsed is not null &&
-            ReferenceEquals(parsed.Snapshot, snapshot) &&
-            reference.Start == parsed.Lookup.Reference.Start &&
-            reference.End == parsed.Lookup.Reference.End)
+        var lookup = parsed.Lookup;
+
+        if (lookup is null || lookup.Reference.Start != reference.Start || lookup.Reference.End != reference.End)
         {
-            return SqlObjectLocator.LocateCached(metadataService, parsed.Lookup);
+            lookup = SqlObjectLookup.Create(parsed.Script, position);
+            parsed.Lookup = lookup;
         }
 
-        var lookup = SqlObjectLookup.Create(text, position);
-        if (lookup is null)
-        {
-            return null;
-        }
-
-        Volatile.Write(ref _parsed, new ParsedIdentifier(snapshot, text, lookup));
-        return SqlObjectLocator.LocateCached(metadataService, lookup);
+        return lookup is null ? null : SqlObjectLocator.LocateCached(metadataService, lookup);
     }
 
     public void Dispose()
