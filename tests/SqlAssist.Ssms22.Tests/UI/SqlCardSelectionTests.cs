@@ -27,8 +27,6 @@ namespace SqlAssist.Ssms22.Tests.UI;
 /// <summary>清單多選：模式進出、範圍、全選、續頁、容器重用、複製內容，以及 SQL Search 接上同一份。</summary>
 public sealed class SqlCardSelectionTests
 {
-    static SqlCardSelectionTests() => SqlIconImage.Factory = icon => new Border { Width = 16, Height = 16, Background = Brushes.Gray, Tag = icon };
-
     private static SqlMemoryRow Row(string name) => new(new SqlHistoryItem(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
         "content", new DateTimeOffset(2026, 9, 23, 8, 0, 0, TimeSpan.Zero), SqlHistoryFilter.Executions, name,
         "SELECT * FROM Loan;", new SqlConnectionLabel("LibraryServer", "Library")));

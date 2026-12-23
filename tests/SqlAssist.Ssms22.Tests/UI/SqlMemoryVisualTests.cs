@@ -22,11 +22,6 @@ namespace SqlAssist.Ssms22.Tests.UI;
 public sealed class SqlMemoryVisualTests
 {
     // 純 WPF 沒有 VS 影像服務；以與 CrispImage 同尺寸的實心方塊代替，對齊檢查才量得到圖示。
-    static SqlMemoryVisualTests() => SqlIconImage.Factory = HostImage;
-
-    private static FrameworkElement HostImage(SqlIcon icon) =>
-        new Border { Width = 16, Height = 16, Background = Brushes.Gray, Tag = icon };
-
     /// <summary>連線篩選的排序選項；與 <c>SqlMemoryBrowser</c> 同一份對照，圖示不另挑一次。</summary>
     private static readonly IReadOnlyList<SqlFilterSortOption> MemorySorts = Array.AsReadOnly(
         SqlMemoryBrowserModel.SortOptions.Select(option => new SqlFilterSortOption(
@@ -915,16 +910,11 @@ public sealed class SqlMemoryVisualTests
     {
         WpfTest.Run(() =>
         {
-            // 同一個類別的測試依序執行，暫時拿掉宿主影像不會影響其他測試。
-            SqlIconImage.Factory = null;
-            try
-            {
-                var slot = SqlAssistChrome.CreateIcon(SqlIcon.Search);
-                slot.Measure(new Size(100, 100)); slot.Arrange(new Rect(0, 0, 100, 100));
-                Assert.Null(slot.Child);
-                Assert.Equal(new Size(16, 16), slot.RenderSize);
-            }
-            finally { SqlIconImage.Factory = HostImage; }
+            // 分類影像在測試裡從來沒接上宿主；拿掉共用的那一支會影響正在平行跑的其他類別。
+            var slot = new SqlIconImage { CategoryId = "sql.table" };
+            slot.Measure(new Size(100, 100)); slot.Arrange(new Rect(0, 0, 100, 100));
+            Assert.Null(slot.Child);
+            Assert.Equal(new Size(16, 16), slot.RenderSize);
         });
     }
 

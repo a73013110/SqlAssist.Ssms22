@@ -18,8 +18,6 @@ public sealed class SqlMemoryUsageViewTests
     private const long Megabyte = 1024L * 1024;
     private static readonly DateTimeOffset Now = new(2026, 9, 17, 8, 0, 0, TimeSpan.Zero);
 
-    static SqlMemoryUsageViewTests() => SqlIconImage.Factory = icon => new Border { Width = 16, Height = 16, Tag = icon };
-
     private static SqlMemoryUsageSummary Summary(long contentBytes, long executionEvents = 4000, int serverCount = 3,
         params SqlMemoryActivity[] activities)
     {

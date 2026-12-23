@@ -9,10 +9,6 @@ namespace SqlAssist.Ssms22.Tests.UI;
 
 public sealed class SqlMemoryRecoveryViewTests
 {
-    static SqlMemoryRecoveryViewTests() => SqlIconImage.Factory = HostImage;
-
-    private static FrameworkElement HostImage(SqlIcon icon) => new Border { Width = 16, Height = 16, Tag = icon };
-
     private static SqlMemoryRecoveryView CreateView()
     {
         var view = new SqlMemoryRecoveryView();

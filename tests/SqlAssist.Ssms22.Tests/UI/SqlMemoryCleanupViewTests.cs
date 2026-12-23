@@ -17,8 +17,6 @@ public sealed class SqlMemoryCleanupViewTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 17, 8, 0, 0, TimeSpan.Zero);
 
-    static SqlMemoryCleanupViewTests() => SqlIconImage.Factory = icon => new Border { Width = 16, Height = 16, Tag = icon };
-
     private static (Border Host, SqlMemoryCleanupView View, TextBox Server, ThemeResourceSet Palette) Host()
     {
         var palette = new ThemeResourceSet();

@@ -3,13 +3,23 @@ using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.Tests;
 
 internal static class WpfTest
 {
+    /// <summary>宿主影像的替身：看得見的灰塊，<c>Tag</c> 是要求的圖示。</summary>
+    /// <remarks>
+    /// 工廠是行程共用的，測試類別平行跑：各類別各接一份的那一版，畫不出東西的替身偶爾蓋掉
+    /// 別人的，量圖示中心的測試就跟著偶發失敗。所有測試用同一份，而且不在中途換掉。
+    /// </remarks>
+    static WpfTest() => SqlIconImage.Factory =
+        icon => new Border { Width = 16, Height = 16, Background = Brushes.Gray, Tag = icon };
+
     public static void Run(Action action)
     {
         Exception? failure = null;

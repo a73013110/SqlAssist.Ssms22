@@ -16,8 +16,6 @@ namespace SqlAssist.Ssms22.Tests.UI;
 
 public sealed class SqlFavoriteRevisionVisualTests
 {
-    static SqlFavoriteRevisionVisualTests() => SqlIconImage.Factory = icon => new Border { Width = 16, Height = 16, Background = Brushes.Gray, Tag = icon };
-
     private static SqlFavoriteRevisionRow Row(int minute, bool current = false) => new(new SqlFavoriteRevisionItem(Guid.NewGuid(),
         "c" + minute, DateTimeOffset.Now.AddMinutes(-minute), current ? SqlRevisionReason.Favorite : SqlRevisionReason.BeforeExecute,
         current, "SELECT LoanId\nFROM LoanDetail;", 1234));
