@@ -193,7 +193,7 @@ internal sealed class SqlFilterBar : Panel
     /// <summary>只在真的要改的時候寫：相同的值寫回去仍會讓這一層重新量測一輪。</summary>
     private static void Show(FrameworkElement element, bool visible)
     {
-        var target = visible ? Visibility.Visible : Visibility.Collapsed;
+        var target = SqlAssistChrome.VisibleWhen(visible);
         if (element.Visibility != target) element.Visibility = target;
     }
 

@@ -61,7 +61,7 @@ internal sealed class SqlTabHeader : StackPanel
     public bool ShowsLabel
     {
         get => _label.Visibility == Visibility.Visible;
-        set => _label.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        set => _label.Visibility = SqlAssistChrome.VisibleWhen(value);
     }
 
     /// <summary>目前那一格數字；沒有時 null。</summary>
@@ -88,7 +88,7 @@ internal sealed class SqlTabHeader : StackPanel
         }
 
         var (chip, text) = EnsureChip();
-        chip.Visibility = count is null ? Visibility.Collapsed : Visibility.Visible;
+        chip.Visibility = SqlAssistChrome.VisibleWhen(count is not null);
         text.Text = count is { } value ? SqlText.Number(value) : string.Empty;
 
         if (hits && count > 0)

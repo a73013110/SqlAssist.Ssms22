@@ -179,7 +179,7 @@ internal sealed class SqlSearchRow : INotifyPropertyChanged, ISqlCheckableRow
     /// 每一列都掛一顆 <c>×1</c> 的那一版等於在整份清單上加一欄沒有資訊的字。
     /// 中性膠囊而不是狀態色：它是一個數量，不是一種狀態，與通知那邊的 <c>×N</c> 同一個語言。
     /// </remarks>
-    public string MatchCountLabel => MatchCount > 1 ? "×" + MatchCount : "";
+    public string MatchCountLabel => SqlText.Times(MatchCount);
 
     /// <summary>
     /// 這一列對上的幾種部位，依分組先後；同一種只出現一次。

@@ -52,6 +52,9 @@ public static class SqlText
     /// </remarks>
     public static string Number(long value) => value.ToString("N0", Current.Culture);
 
+    /// <summary>重複次數的徽章（×3）；只有一次就沒有徽章，是空字串。</summary>
+    public static string Times(long count) => count > 1 ? "×" + Number(count) : "";
+
     /// <summary>產生的程式碼專用：沒有佔位符的一句。</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static string Pick(string[] values) => values[Current.Index];

@@ -251,7 +251,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         _onlyMissing = filter.OnlyMissingDescriptions;
         _onlyInconsistent = filter.OnlyInconsistent;
         _includeViews = filter.IncludeViews;
-        _kindColumn.Visibility = _includeViews ? Visibility.Visible : Visibility.Collapsed;
+        _kindColumn.Visibility = SqlAssistChrome.VisibleWhen(_includeViews);
         _matchToggles.Options = filter.Options;
         _filter.Text = filter.Text;
         _filterTimer.Stop();
@@ -556,15 +556,15 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
     {
         _model.Filter = new SqlDictionaryFilter(_filter.Text, _matchToggles.Options, _targets.Value,
             _onlyMissing, _onlyInconsistent, includeViews: _includeViews);
-        _kindColumn.Visibility = _includeViews ? Visibility.Visible : Visibility.Collapsed;
+        _kindColumn.Visibility = SqlAssistChrome.VisibleWhen(_includeViews);
         Render();
     }
 
     private void ShowView()
     {
         var columns = _model.View == SqlDictionaryView.Columns;
-        _tablesView.Visibility = columns ? Visibility.Collapsed : Visibility.Visible;
-        _columns.Visibility = columns ? Visibility.Visible : Visibility.Collapsed;
+        _tablesView.Visibility = SqlAssistChrome.VisibleWhen(!columns);
+        _columns.Visibility = SqlAssistChrome.VisibleWhen(columns);
     }
 
     /// <summary>照目前的過濾與檢視重排清單；主清單選的那一張照目標留著。</summary>

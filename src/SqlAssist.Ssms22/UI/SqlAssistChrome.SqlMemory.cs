@@ -94,7 +94,7 @@ internal static partial class SqlAssistChrome
         void UpdateLabels()
         {
             var width = toolbar.ActualWidth;
-            label.Visibility = width >= MemoryActionLabelWidth ? Visibility.Visible : Visibility.Collapsed;
+            label.Visibility = VisibleWhen(width >= MemoryActionLabelWidth);
             SetTabLabels(tabs, true);
             tabs.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             actions.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

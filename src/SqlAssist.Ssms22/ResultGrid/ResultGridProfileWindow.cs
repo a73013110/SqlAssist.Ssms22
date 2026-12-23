@@ -104,7 +104,7 @@ internal sealed class ResultGridProfileWindow : DialogWindow
         void RefreshCount()
         {
             count.Text = ResultGridWindowText.ColumnCount(grid.Items.Count, table.Columns.Count);
-            empty.Visibility = grid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            empty.Visibility = SqlAssistChrome.VisibleWhen(grid.Items.Count == 0);
             copy.IsEnabled = grid.Items.Count > 0;
         }
 

@@ -189,7 +189,7 @@ internal sealed class MasterDetailView : Grid
         if (expanded == IsDetailExpanded) return;
         if (!expanded) RememberProportions();
         IsDetailExpanded = expanded;
-        _detail.Visibility = _splitter.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        _detail.Visibility = _splitter.Visibility = SqlAssistChrome.VisibleWhen(expanded);
         ApplyLayout();
         DetailExpandedChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -308,7 +308,7 @@ internal sealed class MasterDetailView : Grid
     private void UpdateHeading()
     {
         if (_summaryHost is not null)
-            _summaryHost.Visibility = IsDetailExpanded ? Visibility.Visible : Visibility.Collapsed;
+            _summaryHost.Visibility = SqlAssistChrome.VisibleWhen(IsDetailExpanded);
 
         var iconOnly = !IsDetailExpanded && IsSideBySide;
         var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };

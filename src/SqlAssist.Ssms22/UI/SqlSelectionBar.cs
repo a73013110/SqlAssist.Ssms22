@@ -157,9 +157,9 @@ internal sealed class SqlSelectionBar
 
         var busy = progress is not null;
         if (!busy && _cancel.IsKeyboardFocusWithin) ReturnFocus?.Invoke();
-        _cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        _selectAll.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        _actions.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        _cancel.Visibility = SqlAssistChrome.VisibleWhen(busy);
+        _selectAll.Visibility = SqlAssistChrome.VisibleWhen(!busy);
+        _actions.Visibility = SqlAssistChrome.VisibleWhen(!busy);
         _selectAll.IsEnabled = active && !_selection.IsAllMatching;
         foreach (var (action, button, _) in _buttons)
             button.IsEnabled = active && !_selection.IsBusy && action.CanExecute();

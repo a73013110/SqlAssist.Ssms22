@@ -79,19 +79,19 @@ internal sealed class SqlMemoryPreview : UserControl, IDisposable
         _matcher = row is null ? null : matcher;
         _actions.IsEnabled = _wrap.IsEnabled = _viewer.IsEnabled = false;
         _detail.Content = row;
-        _detail.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
+        _detail.Visibility = SqlAssistChrome.VisibleWhen(row is not null);
         _detail.ToolTip = row is null ? SqlMemoryUiText.SelectFromListHint : row.Name + " · " + row.Detail;
         _matches.Clear();
         foreach (var (button, command) in _rowActions)
         {
-            button.Visibility = row is not null && command.AppliesTo(row.IsFavorite) ? Visibility.Visible : Visibility.Collapsed;
+            button.Visibility = SqlAssistChrome.VisibleWhen(row is not null && command.AppliesTo(row.IsFavorite));
             var label = command.Action == SqlMemoryRowAction.Delete ? row?.DeleteLabel ?? command.Label : command.Label;
             button.ToolTip = label; AutomationProperties.SetName(button, label);
         }
         Report("");
         // 「還沒選」與「讀不到」是同一塊表面上的兩種狀態；寫在狀態列的話，刪一列之後
         // 那一句會被列操作的結果蓋掉，而畫面上仍是一塊空白。
-        _viewer.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
+        _viewer.Visibility = SqlAssistChrome.VisibleWhen(row is not null);
         _surface.State = row is null
             ? SqlSurfaceState.Empty(CommonText.NothingSelected, SqlMemoryUiText.NoSelectionDetail)
             : previewEnabled ? SqlSurfaceState.Loading : SqlSurfaceState.None;

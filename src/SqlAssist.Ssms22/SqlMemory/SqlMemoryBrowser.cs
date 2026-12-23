@@ -323,7 +323,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
     /// <summary>狀態與期間只屬於 History；收起來之後列首那一條分隔線由篩選列跟著收。</summary>
     private void UpdateHistoryFilters()
     {
-        var visible = _model.IsFavorites ? Visibility.Collapsed : Visibility.Visible;
+        var visible = SqlAssistChrome.VisibleWhen(!_model.IsFavorites);
         _kind.Visibility = _period.Visibility = visible;
     }
 
@@ -366,7 +366,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
             var row = _list.SelectedItem as SqlMemoryRow;
             foreach (var (item, command) in entries)
             {
-                item.Visibility = row is not null && command.AppliesTo(row.IsFavorite) ? Visibility.Visible : Visibility.Collapsed;
+                item.Visibility = SqlAssistChrome.VisibleWhen(row is not null && command.AppliesTo(row.IsFavorite));
                 item.IsEnabled = SqlMemoryItemCommands.CanRun(command.Action, row);
                 if (command.Action == SqlMemoryRowAction.Delete) item.Header = row?.DeleteLabel ?? command.Label;
             }
@@ -442,7 +442,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         if (recovery is not { } text)
         {
             _recoveryView.Visibility = Visibility.Collapsed;
-            _splitView.Visibility = IsUsageSelected ? Visibility.Collapsed : Visibility.Visible;
+            _splitView.Visibility = SqlAssistChrome.VisibleWhen(!IsUsageSelected);
             SqlAssistChrome.SetOptionalText(_hostStatus, status.Message);
             return;
         }

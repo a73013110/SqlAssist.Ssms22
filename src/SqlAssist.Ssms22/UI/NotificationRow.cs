@@ -157,7 +157,7 @@ internal sealed class NotificationRow : Grid
         _sourceLine.Visibility = source;
         _message.Text = item.Message; _message.ToolTip = item.Message;
         _message.Visibility = SqlAssistChrome.VisibleWhen(item.Message.Length > 0);
-        _badgeText.Text = "×" + SqlText.Number(item.Repeat);
+        _badgeText.Text = SqlText.Times(item.Repeat);
         _badge.ToolTip = NotificationCatalog.RepeatBadge(item.Repeat);
         _badge.Visibility = SqlAssistChrome.VisibleWhen(item.Repeat > 1);
         AutomationProperties.SetName(_badge, (string)_badge.ToolTip);

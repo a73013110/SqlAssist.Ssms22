@@ -304,7 +304,7 @@ internal sealed class PreviewSurface : UserControl, IDisposable
         }
 
         _grips = (onTop, pinned);
-        _resizeLeft.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+        _resizeLeft.Visibility = SqlAssistChrome.VisibleWhen(pinned);
         _resizeLeft.Tag = PreviewDragHandle.BottomLeft;
         _resizeLeft.VerticalAlignment = VerticalAlignment.Bottom;
         _resizeLeft.Cursor = Cursors.SizeNESW;

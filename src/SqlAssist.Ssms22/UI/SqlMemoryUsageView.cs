@@ -174,10 +174,10 @@ internal sealed class SqlMemoryUsageView : DockPanel
         _capacityValue.Text = summary.Capacity.Value;
         _capacityDetail.Text = summary.Capacity.Detail; _capacityDetail.ToolTip = summary.Capacity.Detail;
         _capacity.SetValue(summary.Capacity.Ratio, summary.Capacity.Severity, motion);
-        _capacity.Visibility = summary.Capacity.Ratio is null ? Visibility.Collapsed : Visibility.Visible;
+        _capacity.Visibility = SqlAssistChrome.VisibleWhen(summary.Capacity.Ratio is not null);
         _disk.Text = summary.Disk;
         _maintenance.Text = summary.Maintenance;
-        _compactHint.Visibility = summary.CompactRecommended ? Visibility.Visible : Visibility.Collapsed;
+        _compactHint.Visibility = SqlAssistChrome.VisibleWhen(summary.CompactRecommended);
         AutomationProperties.SetHelpText(_hero, CommonText.TitleAndDetail(summary.HealthTitle, summary.HealthDetail));
 
         _quotas.Children.Clear();
@@ -307,7 +307,7 @@ internal sealed class SqlMemoryUsageView : DockPanel
         (meter.Parent as Panel)?.Children.Remove(meter);
         meter.Margin = new Thickness(0, 4, 0, 0);
         meter.SetValue(quota.Ratio, quota.Severity, motion);
-        meter.Visibility = quota.Ratio is null ? Visibility.Collapsed : Visibility.Visible;
+        meter.Visibility = SqlAssistChrome.VisibleWhen(quota.Ratio is not null);
         row.Children.Add(meter);
         AutomationProperties.SetName(row, quota.Label + " " + quota.Value);
         return row;

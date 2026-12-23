@@ -67,7 +67,7 @@ internal sealed class SqlMemoryRow : INotifyPropertyChanged, ISqlCheckableRow
     public string Timestamp => Time.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss zzz");
 
     /// <summary>連續相同執行併成一列的次數膠囊；只有一次時是空字串，卡片與 Preview 收起膠囊。</summary>
-    public string ExecutionCountText => History is { ExecutionCount: > 1 } item ? "×" + SqlText.Number(item.ExecutionCount) : "";
+    public string ExecutionCountText => SqlText.Times(History?.ExecutionCount ?? 0);
 
     public string ExecutionCountToolTip => History is { ExecutionCount: > 1 } item
         ? SqlMemoryUiText.RepeatedExecutionsTooltip(SqlText.Number(item.ExecutionCount)) : "";

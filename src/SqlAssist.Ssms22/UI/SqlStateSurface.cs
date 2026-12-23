@@ -113,18 +113,18 @@ internal sealed class SqlStateSurface : Grid
     private void Apply(bool motion)
     {
         var loading = _state.Kind == SqlSurfaceKind.Loading;
-        _indicator.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+        _indicator.Visibility = SqlAssistChrome.VisibleWhen(loading);
 
         var hasMessage = _state.Title.Length != 0;
-        _message.Visibility = hasMessage ? Visibility.Visible : Visibility.Collapsed;
+        _message.Visibility = SqlAssistChrome.VisibleWhen(hasMessage);
         _title.Text = _state.Title;
         SqlAssistChrome.SetOptionalText(_detail, _state.Detail);
         // 讀不到、無權限與不完整共用同一顆警示圖示；空狀態不掛圖示，那一句本來就不是警告。
         _icon.Icon = _state.IsWarning ? SqlIcon.Warning : null;
-        _icon.Visibility = _state.IsWarning ? Visibility.Visible : Visibility.Collapsed;
+        _icon.Visibility = SqlAssistChrome.VisibleWhen(_state.IsWarning);
 
         _action.Content = _state.ActionLabel;
-        _action.Visibility = _state.HasAction ? Visibility.Visible : Visibility.Collapsed;
+        _action.Visibility = SqlAssistChrome.VisibleWhen(_state.HasAction);
         AutomationProperties.SetName(_action, _state.ActionLabel);
         // 只有帶動作的狀態才接點擊：整塊永遠可命中的話，沒有話要說的時候它仍然壓在清單上。
         _message.IsHitTestVisible = _state.HasAction;

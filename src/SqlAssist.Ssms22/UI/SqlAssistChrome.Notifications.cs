@@ -49,7 +49,7 @@ internal static partial class SqlAssistChrome
     /// </remarks>
     internal static void ApplyNotificationMaterial(Border surface, UIElement? sheen, bool glass)
     {
-        if (sheen is not null) sheen.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
+        if (sheen is not null) sheen.Visibility = VisibleWhen(glass);
         if (glass)
         {
             surface.SetResourceReference(Border.BackgroundProperty, ThemeResourceSet.NotificationGlassKey);

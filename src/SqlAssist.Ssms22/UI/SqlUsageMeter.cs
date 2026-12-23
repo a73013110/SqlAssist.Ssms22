@@ -89,8 +89,8 @@ internal sealed class SqlUsageMeter : Grid
         {
             if (_indeterminate == value) return;
             _indeterminate = value;
-            _fill.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
-            _sweep.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            _fill.Visibility = SqlAssistChrome.VisibleWhen(!value);
+            _sweep.Visibility = SqlAssistChrome.VisibleWhen(value);
             UpdateSweep();
         }
     }

@@ -87,7 +87,7 @@ internal sealed class BlockOverviewMargin : IWpfTextViewMargin
     {
         if (_disposed || _view.IsClosed) return;
         if (_view.InLayout) return; // 下一次 LayoutChanged 再排程，避免版面未完成時忙碌重排。
-        _canvas.Visibility = Enabled ? Visibility.Visible : Visibility.Collapsed;
+        _canvas.Visibility = SqlAssistChrome.VisibleWhen(Enabled);
         var pair = _state.RangePair ?? _state.ContextPair;
         var source = _state.Snapshot;
         var visible = Enabled && pair is not null && source is not null;

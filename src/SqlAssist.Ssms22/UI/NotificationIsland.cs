@@ -312,7 +312,7 @@ internal sealed class NotificationIsland : Grid
         var radius = Shape is NotificationIslandShape.Compact or NotificationIslandShape.Done ? SurfaceCapsule.Radius : PanelRadius;
         var layers = Shape == NotificationIslandShape.PromptStack ? Math.Min(_layers.Length, content.Prompts.Count - 1) : 0;
         for (var index = 0; index < _layers.Length; index++)
-            _layers[index].Visibility = index < layers ? Visibility.Visible : Visibility.Collapsed;
+            _layers[index].Visibility = SqlAssistChrome.VisibleWhen(index < layers);
 
         if (appearing)
         {
@@ -512,7 +512,7 @@ internal sealed class NotificationIsland : Grid
         var failure = NotificationCatalog.FailureSummary(content.Failed);
         _failureText.Text = failure; _failureChip.ToolTip = failure;
         AutomationProperties.SetName(_failureChip, failure);
-        _failureChip.Visibility = content.Failed > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _failureChip.Visibility = SqlAssistChrome.VisibleWhen(content.Failed > 0);
         var document = NotificationRow.CommonDocument(items);
         SqlAssistChrome.SetOptionalText(_listDocument, document, toolTip: true);
         UpdateProgress(items.Count == 0 ? 0 : (double)content.Completed / items.Count, motion);

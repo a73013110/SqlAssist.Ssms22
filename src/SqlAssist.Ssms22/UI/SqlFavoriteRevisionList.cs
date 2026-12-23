@@ -46,6 +46,8 @@ internal sealed class SqlFavoriteRevisionCommand
     /// <summary>目前版本不能回溯成自己；收起而不是停用佔位。</summary>
     public bool HiddenOnCurrent { get; }
 
+    public bool AppliesTo(bool current) => !(HiddenOnCurrent && current);
+
     /// <summary>存在時，列上的說明繫結到依狀態變化的文字（例如為什麼不能回溯）。</summary>
     public string? LabelProperty { get; }
 

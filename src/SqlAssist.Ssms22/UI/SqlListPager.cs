@@ -111,13 +111,13 @@ internal sealed class SqlListPager : StackPanel
         if (footer == null) throw new ArgumentNullException(nameof(footer));
         var previous = _kind;
         _kind = footer.Kind;
-        Visibility = footer.Kind == SqlListFooterKind.Hidden ? Visibility.Collapsed : Visibility.Visible;
+        Visibility = SqlAssistChrome.VisibleWhen(footer.Kind != SqlListFooterKind.Hidden);
         _summary.Text = footer.Summary;
         _capsule.ToolTip = footer.Summary;
         ShowHint(footer.Hint, footer.Tone);
 
         var loading = footer.Kind == SqlListFooterKind.Loading;
-        Button.Visibility = footer.ActionLabel == null ? Visibility.Collapsed : Visibility.Visible;
+        Button.Visibility = SqlAssistChrome.VisibleWhen(footer.ActionLabel != null);
         Button.IsEnabled = footer.CanAct;
         _label.Text = footer.ActionLabel ?? "";
         AutomationProperties.SetName(Button, footer.ActionLabel ?? "");
@@ -144,7 +144,7 @@ internal sealed class SqlListPager : StackPanel
     private void ShowHint(string? hint, SqlListFooterTone tone)
     {
         _hint.Inlines.Clear();
-        _hint.Visibility = hint == null ? Visibility.Collapsed : Visibility.Visible;
+        _hint.Visibility = SqlAssistChrome.VisibleWhen(hint != null);
         if (hint == null) return;
 
         if (tone != SqlListFooterTone.Neutral)

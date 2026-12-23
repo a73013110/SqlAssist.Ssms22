@@ -333,7 +333,7 @@ internal sealed class SqlFilterFlyout : Button
         {
             if (_compact == value) return;
             _compact = value;
-            var visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            var visibility = SqlAssistChrome.VisibleWhen(!value);
             _label.Visibility = visibility;
             _summary.Visibility = visibility;
 
@@ -399,7 +399,7 @@ internal sealed class SqlFilterFlyout : Button
             ? null
             : SqlFilterRow.Empty(option, Mode == SqlFilterMode.Single ? CloseAfterPick : null);
         _defaultRow.Content = _empty;
-        var visibility = _empty is null ? Visibility.Collapsed : Visibility.Visible;
+        var visibility = SqlAssistChrome.VisibleWhen(_empty is not null);
         _defaultRow.Visibility = visibility;
         _defaultDivider.Visibility = visibility;
     }
@@ -427,7 +427,7 @@ internal sealed class SqlFilterFlyout : Button
         var show = commands != SqlFilterBulkCommands.None;
         if (show == (_selectAll.Visibility == Visibility.Visible)) return;
 
-        var visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        var visibility = SqlAssistChrome.VisibleWhen(show);
         _selectAll.Visibility = visibility;
         _clearAll.Visibility = visibility;
         // 排序還在的話整列留著；兩邊都沒有才收掉，面板頂端不留一條空白。

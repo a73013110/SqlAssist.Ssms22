@@ -196,7 +196,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
             var row = _list.SelectedItem as SqlFavoriteRevisionRow;
             foreach (var (item, command) in _menuItems)
             {
-                item.Visibility = row is null || (command.HiddenOnCurrent && row.IsCurrent) ? Visibility.Collapsed : Visibility.Visible;
+                item.Visibility = SqlAssistChrome.VisibleWhen(row is not null && command.AppliesTo(row.IsCurrent));
                 item.IsEnabled = !_commands.IsBusy && SqlFavoriteRevisionCommands.CanRun(command.Action, row);
                 if (command.Action == SqlFavoriteRevisionAction.Revert) item.Header = row?.RevertLabel ?? command.Label;
             }
@@ -322,7 +322,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
         _comparison.Text = ""; ShowNotice("");
         UpdateActions();
         _placeholder.Text = row is null ? FavoriteText.SelectRevisionHint : "";
-        _placeholder.Visibility = row is null ? Visibility.Visible : Visibility.Collapsed;
+        _placeholder.Visibility = SqlAssistChrome.VisibleWhen(row is null);
         _contentLoading.IsLoading = row is not null;
         if (row is not null) _delay.Start();
     }
@@ -396,8 +396,8 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
     {
         var full = _mode.SelectedIndex == 1;
         var ready = _selectedSql is not null && _placeholder.Visibility != Visibility.Visible;
-        _diff.Visibility = !full && ready ? Visibility.Visible : Visibility.Collapsed;
-        _viewer.Visibility = full && ready ? Visibility.Visible : Visibility.Collapsed;
+        _diff.Visibility = SqlAssistChrome.VisibleWhen(!full && ready);
+        _viewer.Visibility = SqlAssistChrome.VisibleWhen(full && ready);
         if (full && ready && !ReferenceEquals(_viewer.Sql, _selectedSql))
         {
             _viewer.SetSql(_selectedSql!);
@@ -450,7 +450,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
         var row = _selected;
         foreach (var (button, command) in _actionButtons)
         {
-            button.Visibility = row is null || (command.HiddenOnCurrent && row.IsCurrent) ? Visibility.Collapsed : Visibility.Visible;
+            button.Visibility = SqlAssistChrome.VisibleWhen(row is not null && command.AppliesTo(row.IsCurrent));
             button.IsEnabled = _selectedSql is not null && !_commands.IsBusy && SqlFavoriteRevisionCommands.CanRun(command.Action, row);
             var label = command.Action == SqlFavoriteRevisionAction.Revert && row is not null ? row.RevertLabel : command.Label;
             button.ToolTip = label; AutomationProperties.SetName(button, label);

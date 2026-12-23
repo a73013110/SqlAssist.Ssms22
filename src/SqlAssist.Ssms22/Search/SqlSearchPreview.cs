@@ -188,8 +188,8 @@ internal sealed class SqlSearchPreview : UserControl, IDisposable
         _selection.Select(row);
         // 沒有選取就沒有東西可以複製或換行：停用的兩顆圖示浮在一塊空白上方，說不出
         // 「這裡本來會有什麼」，而那一句已經由狀態表面說了。不適用的操作一律收起。
-        _toolbar.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
-        Summary.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
+        _toolbar.Visibility = SqlAssistChrome.VisibleWhen(row is not null);
+        Summary.Visibility = SqlAssistChrome.VisibleWhen(row is not null);
         // 兩顆都跟著「有沒有一份定義在畫面上」：只提供片段的來源複製不出結構描述，
         // 而一顆複製得到半句話的按鈕比沒有那一顆更難解釋。定義載進來才開。
         _copyScript.IsEnabled = false;
@@ -218,7 +218,7 @@ internal sealed class SqlSearchPreview : UserControl, IDisposable
             _viewer.Visibility = Visibility.Collapsed;
             _snippet.SourceText = row.Snippet;
             _snippet.Spans = row.SnippetSpans;
-            _snippetSurface.Visibility = row.Snippet.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            _snippetSurface.Visibility = SqlAssistChrome.VisibleWhen(row.Snippet.Length != 0);
             _surface.State = row.Snippet.Length == 0
                 ? SqlSurfaceState.Empty(SqlSearchText.NoDefinition, SqlSearchText.NoDefinitionDetail)
                 : SqlSurfaceState.None;

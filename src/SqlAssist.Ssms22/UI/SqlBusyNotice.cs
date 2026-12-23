@@ -72,8 +72,8 @@ internal sealed class SqlBusyNotice : Border
 
         _busy = busy && message.Length != 0;
         _text.Text = message;
-        _spinner.Visibility = _busy ? Visibility.Visible : Visibility.Collapsed;
-        Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _spinner.Visibility = SqlAssistChrome.VisibleWhen(_busy);
+        Visibility = SqlAssistChrome.VisibleWhen(message.Length != 0);
         AutomationProperties.SetName(this, message);
         UpdateAnimation();
     }

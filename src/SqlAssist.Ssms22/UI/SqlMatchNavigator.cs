@@ -94,7 +94,7 @@ internal sealed class SqlMatchNavigator : StackPanel
     private void Update()
     {
         var has = !_cursor.IsEmpty;
-        Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        Visibility = SqlAssistChrome.VisibleWhen(has);
         if (!has) return;
 
         _position.Text = _cursor.Position + " / " + _cursor.Count;
