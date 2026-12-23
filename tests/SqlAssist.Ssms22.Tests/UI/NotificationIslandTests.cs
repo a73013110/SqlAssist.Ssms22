@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Settings;
 using SqlAssist.Ssms22.Notifications;
@@ -296,13 +295,7 @@ public sealed class NotificationIslandTests
     {
         WpfTest.Run(() =>
         {
-            var probe = new DrawingVisual();
-            using (var drawing = probe.RenderOpen()) drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 1, 1));
-            var sample = new RenderTargetBitmap(1, 1, 96, 96, PixelFormats.Pbgra32);
-            sample.Render(probe);
-            var pixel = new byte[4];
-            sample.CopyPixels(pixel, 4, 0);
-            Assert.SkipWhen(pixel[3] == 0, "目前工作階段無法渲染 WPF 像素；通知島仍需 SSMS 多 DPI 視覺驗收。");
+            VisualOutput.SkipUnlessRenderable();
             var resources = new ThemeResourceSet();
             foreach (var scenario in Enum.GetValues(typeof(Scenario)).Cast<Scenario>().Where(x => x != Scenario.Hidden))
             {
@@ -319,12 +312,7 @@ public sealed class NotificationIslandTests
                     frame.Arrange(new Rect(0, 0, 440, 400));
                     frame.UpdateLayout();
                     Assert.True(island.ActualWidth > 0);
-                    foreach (var dpi in new[] { 96, 144, 192 })
-                    {
-                        var bitmap = new RenderTargetBitmap(440 * dpi / 96, 400 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
-                        bitmap.Render(frame);
-                        VisualOutput.Save(bitmap, $"notification-qa/island-{scenario.ToString().ToLowerInvariant()}-{theme}-{dpi}");
-                    }
+                    VisualOutput.SaveAtEveryDpi(frame, 440, 400, $"notification-qa/island-{scenario.ToString().ToLowerInvariant()}-{theme}");
                 }
             }
         });

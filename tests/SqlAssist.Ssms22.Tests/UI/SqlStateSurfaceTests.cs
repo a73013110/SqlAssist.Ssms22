@@ -3,7 +3,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.SqlMemory;
 using SqlAssist.Ssms22.UI;
@@ -191,9 +190,7 @@ public sealed class SqlStateSurfaceTests
                     host.Measure(new Size(320, 180)); host.Arrange(new Rect(0, 0, 320, 180)); host.UpdateLayout();
                     foreach (var text in Visible<TextBlock>(surface))
                         Assert.InRange(text.TranslatePoint(new Point(text.ActualWidth, 0), host).X, 0, 320.5);
-                    var bitmap = new RenderTargetBitmap(320, 180, 96, 96, PixelFormats.Pbgra32);
-                    bitmap.Render(host);
-                    VisualOutput.Save(bitmap, "sql-state-surface-" + name + "-" + mode);
+                    VisualOutput.Save(host, 320, 180, "sql-state-surface-" + name + "-" + mode);
                 }
             }
         });

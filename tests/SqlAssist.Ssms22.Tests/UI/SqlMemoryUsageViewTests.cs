@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.UI;
@@ -206,12 +205,7 @@ public sealed class SqlMemoryUsageViewTests
                 Assert.Equal(width >= 460 ? 2 : 1, stats.Columns);
                 foreach (var button in Descendants<Button>(view).Where(button => button.IsVisible))
                     Assert.InRange(button.TranslatePoint(new Point(button.ActualWidth, 0), host).X, 0, width + 0.5);
-                foreach (var dpi in new[] { 96, 144 })
-                {
-                    var bitmap = new RenderTargetBitmap(width * dpi / 96, 900 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
-                    bitmap.Render(host);
-                    VisualOutput.Save(bitmap, $"sql-memory-usage-{name}-{mode}-{width}-{dpi}");
-                }
+                VisualOutput.SaveAtEveryDpi(host, width, 900, $"sql-memory-usage-{name}-{mode}-{width}");
             }
         });
     }

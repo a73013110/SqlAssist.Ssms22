@@ -4,7 +4,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Ssms22.UI;
 using Xunit;
 
@@ -151,13 +150,6 @@ public sealed class SqlAssistChromeTests
                 Assert.Equal(colors[ThemeBrush.ListForeground], Assert.IsType<SolidColorBrush>(database.Stroke).Color);
                 Assert.Equal(colors[ThemeBrush.AccentBorder], Assert.IsType<SolidColorBrush>(caret.Stroke).Color);
                 Assert.Same(geometry, database.Data);
-
-                foreach (var dpi in new[] { 96, 144, 192 })
-                {
-                    var bitmap = new RenderTargetBitmap(48 * dpi / 96, 48 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
-                    bitmap.Render(mark);
-                    Assert.Equal(48 * dpi / 96, bitmap.PixelWidth);
-                }
             }
         });
     }

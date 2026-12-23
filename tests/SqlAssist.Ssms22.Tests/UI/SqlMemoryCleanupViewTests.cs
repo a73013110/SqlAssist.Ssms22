@@ -3,8 +3,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.UI;
@@ -138,12 +136,7 @@ public sealed class SqlMemoryCleanupViewTests
                 var submitBackground = (Border)view.Submit.Template.FindName("bg", view.Submit);
                 Assert.Same(palette.Resources[ThemeBrush.DangerBackground], submitBackground.Background);
                 Assert.Same(palette.Resources[ThemeBrush.DangerForeground], view.Submit.Foreground);
-                foreach (var dpi in new[] { 96, 144 })
-                {
-                    var bitmap = new RenderTargetBitmap(width * dpi / 96, (int)(height * dpi / 96), dpi, dpi, PixelFormats.Pbgra32);
-                    bitmap.Render(host);
-                    VisualOutput.Save(bitmap, $"sql-memory-cleanup-{mode}-{width}-{dpi}");
-                }
+                VisualOutput.SaveAtEveryDpi(host, width, height, $"sql-memory-cleanup-{mode}-{width}");
             }
         });
     }

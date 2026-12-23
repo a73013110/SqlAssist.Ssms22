@@ -2,7 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Ssms22.UI;
 using Xunit;
 
@@ -41,12 +40,7 @@ public sealed class ThemeVisualTests
                 Assert.Equal(colors[ThemeBrush.ListForeground], ((SolidColorBrush)cancel.Foreground).Color);
                 var background = (Border)confirm.Template.FindName("bg", confirm);
                 Assert.Equal(colors[ThemeBrush.AccentBackground], ((SolidColorBrush)background.Background).Color);
-                foreach (var dpi in new[] { 96, 144, 192 })
-                {
-                    var bitmap = new RenderTargetBitmap(440 * dpi / 96, (int)Math.Ceiling(height * dpi / 96), dpi, dpi, PixelFormats.Pbgra32);
-                    bitmap.Render(root);
-                    VisualOutput.Save(bitmap, $"confirmation-{mode}-{dpi}");
-                }
+                VisualOutput.SaveAtEveryDpi(root, 440, height, $"confirmation-{mode}");
             }
         });
     }
@@ -110,17 +104,10 @@ public sealed class ThemeVisualTests
             foreach (var mode in new[] { "light", "mango", "cool-breeze", "dark", "plum", "forest", "high-contrast", "light-again" })
             {
                 palette.Update(ThemePaletteTests.ColorsFor(mode));
-
-                foreach (var dpi in new[] { 96, 144, 192 })
-                {
-                    root.Measure(new Size(720, 460));
-                    root.Arrange(new Rect(0, 0, 720, 460));
-                    root.UpdateLayout();
-                    var bitmap = new RenderTargetBitmap(720 * dpi / 96, 460 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
-                    bitmap.Render(root);
-                    Assert.Equal(720 * dpi / 96, bitmap.PixelWidth);
-                    VisualOutput.Save(bitmap, $"{mode}-{dpi}");
-                }
+                root.Measure(new Size(720, 460));
+                root.Arrange(new Rect(0, 0, 720, 460));
+                root.UpdateLayout();
+                VisualOutput.SaveAtEveryDpi(root, 720, 460, mode);
             }
         });
     }

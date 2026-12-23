@@ -3,7 +3,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Ssms22.Notifications;
 using SqlAssist.Ssms22.UI;
@@ -47,6 +46,7 @@ public sealed class NotificationMotionTests
     {
         WpfTest.Run(() =>
         {
+            VisualOutput.SkipUnlessRenderable();
             foreach (var theme in new[] { "light", "dark" })
             {
                 var colors = ThemePaletteTests.ColorsFor(theme);
@@ -73,20 +73,15 @@ public sealed class NotificationMotionTests
                     island.Margin = new Thickness(20, 0, 20, 24);
                     backdrop.Children.Add(island);
                     backdrop.Measure(new Size(380, 210)); backdrop.Arrange(new Rect(0, 0, 380, 210)); backdrop.UpdateLayout();
-                    var bitmap = new RenderTargetBitmap(380, 210, 96, 96, PixelFormats.Pbgra32);
-                    bitmap.Render(backdrop);
                     var pixels = new byte[380 * 210 * 4];
-                    bitmap.CopyPixels(pixels, 380 * 4, 0);
-                    Assert.SkipWhen(pixels[3] == 0, "目前工作階段無法渲染 WPF 像素。");
+                    VisualOutput.Render(backdrop, 380, 210).CopyPixels(pixels, 380 * 4, 0);
                     if (glass) glassPixels = pixels;
                     else Assert.NotEqual(glassPixels, pixels);
                     comparison.Children.Add(backdrop);
                 }
 
                 comparison.Measure(new Size(760, 210)); comparison.Arrange(new Rect(0, 0, 760, 210)); comparison.UpdateLayout();
-                var output = new RenderTargetBitmap(760, 210, 96, 96, PixelFormats.Pbgra32);
-                output.Render(comparison);
-                VisualOutput.Save(output, $"notification-qa/island-material-{theme}");
+                VisualOutput.Save(comparison, 760, 210, $"notification-qa/island-material-{theme}");
             }
         });
     }

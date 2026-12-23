@@ -4,7 +4,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Snippets;
 using SqlAssist.Ssms22.Snippets;
@@ -137,12 +136,7 @@ public sealed class SqlSnippetSurroundPanelTests
                     Assert.Equal(colors[ThemeBrush.ListForeground], ((SolidColorBrush)panel.Preview.Foreground).Color);
                     Assert.Equal(colors[ThemeBrush.ListBackground], ((SolidColorBrush)panel.Preview.Background).Color);
                     Assert.Equal(colors[ThemeBrush.ListBackground], ((SolidColorBrush)panel.SearchBox.Background).Color);
-                    foreach (var dpi in new[] { 96, 144, 192 })
-                    {
-                        var bitmap = new RenderTargetBitmap(width * dpi / 96, 440 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
-                        bitmap.Render(root);
-                        VisualOutput.Save(bitmap, $"surround-{state}-{mode}-{width}-{dpi}");
-                    }
+                    VisualOutput.SaveAtEveryDpi(root, width, 440, $"surround-{state}-{mode}-{width}");
                 }
             }
         });

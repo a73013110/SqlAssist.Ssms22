@@ -9,7 +9,6 @@ using System.Windows.Interop;
 using SqlAssist.Core.Connections;
 using SqlAssist.Ssms22.Preview;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SqlAssist.Ssms22.UI;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.SqlMemory;
@@ -190,12 +189,8 @@ public sealed class SqlMemoryVisualTests
                     Assert.True(list.ActualHeight >= 80);
                     Assert.True(detail.ActualHeight >= 100);
                     Assert.InRange(detail.TranslatePoint(new Point(0, detail.ActualHeight), surface).Y, 0, 600);
-                    foreach (var dpi in new[] { 96, 144, 192 })
-                    {
-                        var bitmap = new RenderTargetBitmap(width * dpi / 96, 600 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
-                        bitmap.Render(surface);
-                        VisualOutput.Save(bitmap, $"sql-memory-{(favorites ? "favorites" : "history")}-{mode}-{width}-{dpi}-{(compact ? "compact" : "filters")}");
-                    }
+                    VisualOutput.SaveAtEveryDpi(surface, width, 600,
+                        $"sql-memory-{(favorites ? "favorites" : "history")}-{mode}-{width}-{(compact ? "compact" : "filters")}");
                     AssertInkCenters(toolbarActions);
                     // 兩顆下拉並排一列；窄版收完字仍留在同一列，不把工具列撐成兩列。
                     Assert.Equal(server.IsCompact, database.IsCompact);
@@ -553,7 +548,7 @@ public sealed class SqlMemoryVisualTests
                 foreach (var mode in new[] { "light", "dark", "high-contrast" })
                 {
                     palette.Update(ThemePaletteTests.ColorsFor(mode)); Layout();
-                    SaveVisual(host, 360, 140, $"sql-memory-pager-{name}-{mode}");
+                    VisualOutput.Save(host, 360, 140, $"sql-memory-pager-{name}-{mode}");
                 }
             }
             Assert.Equal(2, requests);
@@ -971,14 +966,8 @@ public sealed class SqlMemoryVisualTests
             foreach (var mode in new[] { "light", "dark", "high-contrast" })
             {
                 palette.Update(ThemePaletteTests.ColorsFor(mode)); scroll.ScrollToEnd(); list.UpdateLayout();
-                SaveVisual(list, 440, 300, "sql-memory-pagination-" + mode);
+                VisualOutput.Save(list, 440, 300, "sql-memory-pagination-" + mode);
             }
         });
-    }
-
-    private static void SaveVisual(Visual surface, int width, int height, string name)
-    {
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(surface);
-        VisualOutput.Save(bitmap, name);
     }
 }
