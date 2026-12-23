@@ -6,9 +6,7 @@
 ## 資料表值函式與純量函式分開
 
 `SuggestionKind.TableFunction` 與 `SuggestionKind.Function` 是兩類：前者是內嵌
-（`IF`）與多語句（`TF`）資料表值函式，後者是純量函式。中繼資料層的
-`SqlObjectKinds.IsDataSource` 早就這樣分了，只有建議項這一層曾經把三種函式壓成
-同一類——症狀是 `FROM dbo.fn_` 之後整份清單一個函式都沒有，
+（`IF`）與多語句（`TF`）資料表值函式，後者是純量函式。三種函式壓成同一類的症狀是 `FROM dbo.fn_` 之後整份清單一個函式都沒有，
 而使用者看不出它和資料表有什麼不同。
 
 分完之後三個位置各自對了：

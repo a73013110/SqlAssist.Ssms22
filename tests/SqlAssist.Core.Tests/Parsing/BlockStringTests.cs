@@ -45,7 +45,7 @@ public sealed class BlockStringTests
         const string sql = "BEGIN SELECT N'BEGIN '' END'; END";
         var matcher = new BlockMatcher(sql);
         var position = sql.IndexOf("''", StringComparison.Ordinal);
-        Assert.Equal(new[] { BlockKind.String, BlockKind.Block }, matcher.GetAncestors(position).Select(p => p.Kind));
+        Assert.Equal(new[] { BlockKind.String, BlockKind.Block }, matcher.GetIntersectingBlocks(position, 1).Select(p => p.Kind));
         Assert.Null(matcher.FindPairAt(position));
         Assert.Equal(BlockKind.Block, BlockDisplayRules.FindContext(matcher, position,
             new SqlAssistSettings { BlockMatchParentheses = false })!.Kind);

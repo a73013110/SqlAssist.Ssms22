@@ -17,8 +17,8 @@
   `SqlTokenNavigator.ClosesBlock`；批次分隔 GO 清除未閉合堆疊。
 - 錯配不向外搶 END；未閉合殘留與交叉區間忽略，已完成的內層保留。
 - 位置使用 UTF-16 半開區間；`FindPairAt` 不把詞元後方空白視為端點。
-- `FindPairAt`、`GetEnclosingBlock` 為 O(log n)；`GetAncestors` 由內而外，
-  為 O(log n + depth)，包含位置所在的區塊本身。
+- `FindPairAt`、`GetEnclosingBlock` 為 O(log n)；`GetIntersectingBlocks` 由內而外，
+  為 O(log n + depth + 區間內的區塊)，包含位置所在的區塊本身。
 
 `Ssms22/Blocks/BlockAnalysis` 每個文字緩衝區只有一份，以 snapshot version 檢查結果。
 分割檢視共用解析但各自選擇高亮；停止輸入 150 ms 後在背景取全文與重算。

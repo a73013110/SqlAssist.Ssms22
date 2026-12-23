@@ -23,7 +23,7 @@ public sealed class SqlSelectIntoTableTests
     public void 讀出選取清單投影的資料行()
     {
         var resolver = Resolve("SELECT CopyNo, ReaderId INTO #Loan FROM dbo.Loan");
-        var table = resolver.FindSelectIntoTable("#Loan", int.MaxValue);
+        var table = resolver.SelectIntoTables.Find("#Loan", int.MaxValue);
 
         Assert.NotNull(table);
         Assert.Equal(new[] { "CopyNo", "ReaderId" }, resolver.ResolveSelectIntoColumns(table!));
@@ -38,7 +38,7 @@ public sealed class SqlSelectIntoTableTests
 
         Assert.Equal(
             new[] { "Copy", "Total" },
-            resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan", int.MaxValue)!));
+            resolver.ResolveSelectIntoColumns(resolver.SelectIntoTables.Find("#Loan", int.MaxValue)!));
     }
 
     /// <summary>
@@ -53,7 +53,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT * INTO #Loan FROM dbo.Loan");
 
-        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan", int.MaxValue)!));
+        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.SelectIntoTables.Find("#Loan", int.MaxValue)!));
     }
 
     /// <summary>
@@ -71,7 +71,7 @@ public sealed class SqlSelectIntoTableTests
 
         Assert.Equal(
             new[] { "CopyNo", "ReaderId" },
-            resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan", int.MaxValue)!));
+            resolver.ResolveSelectIntoColumns(resolver.SelectIntoTables.Find("#Loan", int.MaxValue)!));
         Assert.Equal(new[] { "CopyNo", "ReaderId" }, resolver.FindScriptTable("#Loan", int.MaxValue)!.ColumnNames);
     }
 
@@ -88,7 +88,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT * INTO #Temp FROM dbo.fn_LoansByReader(0) f (NOLOCK)");
 
-        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Temp", int.MaxValue)!));
+        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.SelectIntoTables.Find("#Temp", int.MaxValue)!));
         Assert.Empty(resolver.FindScriptTable("#Temp", int.MaxValue)!.Columns);
     }
 
@@ -98,7 +98,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT * INTO #Loan FROM #Loan");
 
-        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.FindSelectIntoTable("#Loan", int.MaxValue)!));
+        Assert.Empty(resolver.ResolveSelectIntoColumns(resolver.SelectIntoTables.Find("#Loan", int.MaxValue)!));
     }
 
     /// <summary>
@@ -114,7 +114,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("INSERT INTO #Loan (CopyNo) SELECT CopyNo FROM dbo.Loan");
 
-        Assert.Null(resolver.FindSelectIntoTable("#Loan", int.MaxValue));
+        Assert.Null(resolver.SelectIntoTables.Find("#Loan", int.MaxValue));
     }
 
     /// <summary>
@@ -129,8 +129,8 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT CopyNo INTO dbo.NewLoan FROM dbo.Loan");
 
-        Assert.Null(resolver.FindSelectIntoTable("NewLoan", int.MaxValue));
-        Assert.Null(resolver.FindSelectIntoTable("dbo.NewLoan", int.MaxValue));
+        Assert.Null(resolver.SelectIntoTables.Find("NewLoan", int.MaxValue));
+        Assert.Null(resolver.SelectIntoTables.Find("dbo.NewLoan", int.MaxValue));
     }
 
     /// <summary>巢狀查詢裡的 <c>INTO</c> 屬於它自己。</summary>
@@ -139,7 +139,7 @@ public sealed class SqlSelectIntoTableTests
     {
         var resolver = Resolve("SELECT CopyNo FROM dbo.Loan WHERE CopyNo IN (SELECT CopyNo FROM #Copy)");
 
-        Assert.Null(resolver.FindSelectIntoTable("#Copy", int.MaxValue));
+        Assert.Null(resolver.SelectIntoTables.Find("#Copy", int.MaxValue));
     }
 
     /// <summary>結構預覽的指令碼分頁交出的是這一段原文，所以範圍要對得起來。</summary>
@@ -147,7 +147,7 @@ public sealed class SqlSelectIntoTableTests
     public void 記下整句在原文裡的範圍()
     {
         const string sql = "DECLARE @x INT; SELECT CopyNo INTO #Loan FROM dbo.Loan; SELECT 1";
-        var table = Resolve(sql).FindSelectIntoTable("#Loan", int.MaxValue)!;
+        var table = Resolve(sql).SelectIntoTables.Find("#Loan", int.MaxValue)!;
 
         Assert.Equal(
             "SELECT CopyNo INTO #Loan FROM dbo.Loan",

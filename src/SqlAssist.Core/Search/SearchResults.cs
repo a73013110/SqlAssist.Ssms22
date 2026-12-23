@@ -47,16 +47,13 @@ public sealed class SearchResults
     /// 排名後的命中；依 <see cref="SearchMatchTargets.GroupOrder"/> 分組，同一個東西只有一列。
     /// </summary>
     /// <remarks>
-    /// 最多 <see cref="SearchAggregator.MaxHits"/> 筆，裁的是排名之後的尾巴；裁過時
-    /// <see cref="IsListTruncated"/> 為 true，而 <see cref="TotalHits"/> 仍是真正的筆數。
+    /// 最多 <see cref="SearchAggregator.MaxHits"/> 筆，裁的是排名之後的尾巴；真正的筆數
+    /// 在 <see cref="TotalHits"/>。
     /// </remarks>
     public IReadOnlyList<SearchHit> Hits { get; }
 
     /// <summary>去重之後的真實筆數；清單只列得出 <see cref="Hits"/> 那幾筆時兩者不同。</summary>
     public int TotalHits { get; }
-
-    /// <summary>清單沒有列出全部命中；搜尋本身仍可能是完整的。</summary>
-    public bool IsListTruncated => TotalHits > Hits.Count;
 
     /// <summary>這一輪在跑的時候已經有更新的一輪開始了，內容整份丟棄。</summary>
     public bool IsStale { get; }
@@ -74,7 +71,7 @@ public sealed class SearchResults
     /// </summary>
     /// <remarks>
     /// 取消、來源擲了例外、任何一個目標讀不到或本文有讀不到的物件，都不算完整。
-    /// 清單被裁掉尾巴（<see cref="IsListTruncated"/>）不影響這一個：那是列不下，不是沒搜到。
+    /// 清單被裁掉尾巴（<see cref="TotalHits"/> 大於列出來的）不影響這一個：那是列不下，不是沒搜到。
     /// </remarks>
     public bool IsComplete
     {

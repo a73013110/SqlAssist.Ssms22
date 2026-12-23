@@ -247,7 +247,6 @@ public sealed class SearchAggregatorTests
 
         Assert.Equal(new[] { "Copy", "Loan" }, results.Hits.Select(hit => hit.Title));
         Assert.Equal(3, results.TotalHits);
-        Assert.True(results.IsListTruncated);
 
         // 列不下不是沒搜到：搜尋本身仍然完整。
         Assert.True(results.IsComplete);

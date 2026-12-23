@@ -102,8 +102,6 @@ public sealed class SearchQuery
     /// <summary>要保留的分類 Id；空表示不過濾。</summary>
     public IReadOnlyCollection<string> Categories => _categories;
 
-    public bool HasCategoryFilter => _categories.Count > 0;
-
     /// <summary>沒有輸入的一輪；provider 可以據此列出預設清單而不是一筆都不回。</summary>
     public bool IsEmpty => Text.Length == 0;
 

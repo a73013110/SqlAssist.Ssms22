@@ -24,7 +24,7 @@ public sealed class SearchContractTests
     {
         var query = new SearchQuery("loan");
 
-        Assert.False(query.HasCategoryFilter);
+        Assert.Empty(query.Categories);
         Assert.True(query.MatchesCategory("catalog.table"));
         Assert.True(query.MatchesCategory("memory.history"));
     }
@@ -34,7 +34,6 @@ public sealed class SearchContractTests
     {
         var query = new SearchQuery("loan", categories: new[] { "catalog.table", "catalog.table" });
 
-        Assert.True(query.HasCategoryFilter);
         Assert.Equal(new[] { "catalog.table" }, query.Categories);
         Assert.True(query.MatchesCategory("catalog.table"));
 
@@ -49,7 +48,8 @@ public sealed class SearchContractTests
 
         Assert.True(query.IsEmpty);
         Assert.Empty(query.NormalizedPattern);
-        Assert.True(query.Scope.IsUnbounded);
+        Assert.Empty(query.Scope.Servers);
+        Assert.Empty(query.Scope.Databases);
         Assert.Equal(TextMatchOptions.None, query.Options);
         Assert.Equal(SearchTargets.All, query.Targets);
     }
@@ -68,7 +68,6 @@ public sealed class SearchContractTests
 
         Assert.Equal(new[] { "[192.0.2.10]" }, query.Scope.Servers);
         Assert.Equal(new[] { "LibArchive", "libarchive" }, query.Scope.Databases);
-        Assert.False(query.Scope.IsUnbounded);
         Assert.True(query.Options.HasFlag(TextMatchOptions.MatchCasing));
         Assert.True(query.Options.HasFlag(TextMatchOptions.WholeWord));
     }

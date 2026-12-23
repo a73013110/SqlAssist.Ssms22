@@ -276,24 +276,6 @@ public sealed class SqlColumnSourceResolver
     }
 
     /// <summary>
-    /// 指令碼裡由 <c>SELECT … INTO #tmp</c> 建立的暫存資料表；不是的話回傳 null。
-    /// </summary>
-    /// <remarks>
-    /// 這種寫法沒有資料行定義，<see cref="ScriptTables"/> 那份名冊裡一個都不會有
-    /// ——那一份收的是帶型別的宣告。但資料行仍然寫在使用者眼前：就在那句
-    /// <c>SELECT</c> 的選取清單裡，與 CTE 是同一條推理，也走同一份遞迴。
-    /// </remarks>
-    public SqlSelectIntoTable? FindSelectIntoTable(string name, int position)
-    {
-        if (name is null)
-        {
-            throw new ArgumentNullException(nameof(name));
-        }
-
-        return SelectIntoTables.Find(name, position);
-    }
-
-    /// <summary>
     /// 一個 <c>SELECT … INTO</c> 暫存資料表的資料行名稱；讀不出來時回傳空清單。
     /// </summary>
     /// <remarks>
@@ -515,7 +497,13 @@ public sealed class SqlColumnSourceResolver
     private SqlScriptRoster<SqlCommonTableExpression> CommonTableExpressions =>
         _commonTableExpressions ??= SqlQueryDeclarationCollector.CommonTableExpressions(_tokens);
 
-    private SqlScriptRoster<SqlSelectIntoTable> SelectIntoTables =>
+    /// <summary>指令碼裡由 <c>SELECT … INTO #tmp</c> 建立的暫存資料表。</summary>
+    /// <remarks>
+    /// 這種寫法沒有資料行定義，<see cref="ScriptTables"/> 那份名冊裡一個都不會有
+    /// ——那一份收的是帶型別的宣告。但資料行仍然寫在使用者眼前：就在那句
+    /// <c>SELECT</c> 的選取清單裡，與 CTE 是同一條推理，也走同一份遞迴。
+    /// </remarks>
+    internal SqlScriptRoster<SqlSelectIntoTable> SelectIntoTables =>
         _selectIntoTables ??= SqlQueryDeclarationCollector.SelectIntoTables(_tokens, () => Boundaries);
 
     /// <summary>

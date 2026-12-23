@@ -58,7 +58,7 @@ public sealed class BlockMatcherTests
         var matcher = new BlockMatcher(sql);
         var position = sql.IndexOf("(1)", StringComparison.Ordinal) + 1;
         Assert.Equal(new[] { BlockKind.Parenthesis, BlockKind.Case, BlockKind.Block, BlockKind.Try, BlockKind.Block },
-            matcher.GetAncestors(position).Select(p => p.Kind));
+            matcher.GetIntersectingBlocks(position, 1).Select(p => p.Kind));
         Assert.Equal(BlockKind.Case, matcher.GetEnclosingBlock(position + 2)!.Kind);
         Assert.Null(matcher.FindPairAt(position));
     }
@@ -149,7 +149,7 @@ public sealed class BlockMatcherTests
     [Fact]
     public void 空白與取消安全()
     {
-        Assert.Empty(new BlockMatcher("").GetAncestors(0));
+        Assert.Empty(new BlockMatcher("").GetIntersectingBlocks(0, 1));
         Assert.Throws<ArgumentNullException>(() => new BlockMatcher(null!));
         Assert.Throws<OperationCanceledException>(() => new BlockMatcher("BEGIN END", new CancellationToken(true)));
     }
@@ -160,7 +160,7 @@ public sealed class BlockMatcherTests
         const int depth = 10000;
         var matcher = new BlockMatcher(new string('(', depth) + "1" + new string(')', depth));
         Assert.Equal(depth, matcher.Pairs.Count);
-        Assert.Equal(depth, matcher.GetAncestors(depth).Count);
+        Assert.Equal(depth, matcher.GetIntersectingBlocks(depth, 1).Count());
         var watch = Stopwatch.StartNew();
         for (var i = 0; i < 100000; i++)
         {

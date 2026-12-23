@@ -231,8 +231,7 @@ public static class SuggestionContextFilter
             // 指令碼宣告的 CTE 與暫存資料表在這個位置與資料表完全同格：
             // FROM 後面接得了它們，而它們不在中繼資料裡。
             //
-            // 資料表值函式也在這裡：FROM dbo.fn_LoansByReader(1) 是合法的資料來源，
-            // 而中繼資料層的 SqlObjectKinds.IsDataSource 早就這樣認了。
+            // 資料表值函式也在這裡：FROM dbo.fn_LoansByReader(1) 是合法的資料來源。
             // 連結伺服器與資料庫也在這裡：四段式名稱是合法的資料來源，而它的
             // 第一、二段在上面的 IsQualifiedNameStart 就已經放行；它們能不能出現在
             // 游標<b>這一格</b>是另一個問題，由 IsAllowedForSchema 依限定字停在哪一格

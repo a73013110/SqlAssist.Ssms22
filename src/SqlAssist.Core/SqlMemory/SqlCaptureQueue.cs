@@ -29,7 +29,6 @@ public sealed class SqlCaptureQueue
     private bool _accepting = true;
     private int _pendingCount;
     private long _pendingTextBytes;
-    private int _droppedCount;
 
     /// <param name="transientFailure">
     /// 忙碌重試用盡、該筆未保存時在 consumer 執行緒呼叫；不得擲出，否則 writer 會視為致命失敗。
@@ -49,9 +48,6 @@ public sealed class SqlCaptureQueue
     public Task Completion { get; }
     public int PendingCount { get { lock (_gate) return _pendingCount; } }
     public long PendingTextBytes { get { lock (_gate) return _pendingTextBytes; } }
-
-    /// <summary>因儲存持續忙碌而放棄的擷取筆數。</summary>
-    public int DroppedCount { get { lock (_gate) return _droppedCount; } }
 
     public SqlCaptureEnqueueResult TryEnqueue(SqlCapture capture, SqlCapturePolicy policy)
     {
@@ -147,11 +143,7 @@ public sealed class SqlCaptureQueue
                     // processor 已退避重試；再等下去會讓整個佇列卡在一筆上，下一次擷取仍會帶著完整內容重來。
                     dropped = error;
                 }
-                if (dropped != null)
-                {
-                    lock (_gate) _droppedCount++;
-                    _transientFailure?.Invoke(pending.Capture, dropped);
-                }
+                if (dropped != null) _transientFailure?.Invoke(pending.Capture, dropped);
                 lock (_gate)
                 {
                     // 執行中的快照也計入上限，避免 consumer 取走巨量 SQL 後又收滿一整批。

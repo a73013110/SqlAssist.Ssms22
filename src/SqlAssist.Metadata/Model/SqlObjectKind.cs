@@ -83,17 +83,6 @@ public static class SqlObjectKinds
         };
     }
 
-    /// <summary>是否為可以出現在 FROM／JOIN 後方的資料來源。</summary>
-    public static bool IsDataSource(this SqlObjectKind kind)
-    {
-        return kind is SqlObjectKind.Table
-            or SqlObjectKind.View
-            or SqlObjectKind.InlineTableFunction
-            or SqlObjectKind.TableValuedFunction
-            or SqlObjectKind.Synonym
-            || kind.IsScriptDeclared();
-    }
-
     /// <summary>
     /// 這個名稱是指令碼自己宣告的，中繼資料裡一列都查不到。
     /// </summary>

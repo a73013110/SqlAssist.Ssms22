@@ -120,13 +120,6 @@ public sealed class BlockMatcher
         return index < 0 ? null : _regions[index].Pair;
     }
 
-    public IReadOnlyList<BlockPair> GetAncestors(int position)
-    {
-        var result = new List<BlockPair>();
-        for (var pair = GetEnclosingBlock(position); pair is not null; pair = _parents[pair]) result.Add(pair);
-        return result.AsReadOnly();
-    }
-
     /// <summary>將篩選狀態以值傳入，避免每次游標查詢都建立捕捉設定的閉包。</summary>
     public BlockPair? FindEnclosingBlock<TState>(int position, TState state, Func<BlockPair, TState, bool> accepts)
     {

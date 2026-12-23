@@ -103,9 +103,6 @@ internal static class SqlNativeSnippetXmlBuilder
         }
     }
 
-    internal static string GetXml(SqlSnippet snippet, string newLine = "\r\n") =>
-        Cache.GetValue(snippet, CreateCache).For(newLine);
-
     private static string BuildXml(SqlSnippet snippet, string newLine)
     {
         var expansion = snippet.Expansion;

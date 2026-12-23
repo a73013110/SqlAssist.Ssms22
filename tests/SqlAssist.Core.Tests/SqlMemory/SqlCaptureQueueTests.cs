@@ -133,7 +133,6 @@ public sealed class SqlCaptureQueueTests
         queue.TryEnqueue(first, Policy);
         await queue.WaitForIdleAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.False(queue.Completion.IsCompleted);
-        Assert.Equal(1, queue.DroppedCount);
         var (capture, error) = Assert.Single(dropped);
         Assert.Same(first, capture);
         Assert.Equal(5, error.ErrorCode);

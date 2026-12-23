@@ -73,20 +73,6 @@ public sealed class SqlObjectModelTests
         Assert.Equal(SqlObjectKind.Table, SqlObjectKinds.FromSysObjectType("U "));
     }
 
-    [Theory]
-    [InlineData(SqlObjectKind.Table, true)]
-    [InlineData(SqlObjectKind.View, true)]
-    [InlineData(SqlObjectKind.Synonym, true)]
-    [InlineData(SqlObjectKind.InlineTableFunction, true)]
-    [InlineData(SqlObjectKind.TemporaryTable, true)]
-    [InlineData(SqlObjectKind.CommonTableExpression, true)]
-    [InlineData(SqlObjectKind.Procedure, false)]
-    [InlineData(SqlObjectKind.ScalarFunction, false)]
-    public void 判斷是否為資料來源(SqlObjectKind kind, bool expected)
-    {
-        Assert.Equal(expected, kind.IsDataSource());
-    }
-
     /// <remarks>
     /// 資料表值函式的資料行在 <c>sys.columns</c> 裡與資料表的欄位放在一起。
     /// 漏掉它的症狀是 <c>FROM dbo.fn_LoansByReader(0) f</c> 之後 <c>f.</c>

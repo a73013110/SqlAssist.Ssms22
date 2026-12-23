@@ -30,8 +30,6 @@ public sealed class SearchScope
     /// <summary>資料庫名稱；空表示不限制。內容是不透明字串。</summary>
     public IReadOnlyList<string> Databases { get; }
 
-    public bool IsUnbounded => Servers.Count == 0 && Databases.Count == 0;
-
     [Localizable(false)]
     private static IReadOnlyList<string> Copy(IEnumerable<string>? values, string parameterName)
     {
