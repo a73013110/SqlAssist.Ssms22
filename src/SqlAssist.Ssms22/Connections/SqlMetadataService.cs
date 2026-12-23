@@ -563,31 +563,7 @@ internal sealed class SqlMetadataService : IDisposable
     /// </summary>
     private SqlMetadataCatalog? ResolveCatalog()
     {
-        lock (_syncRoot)
-        {
-            if (_disposed)
-            {
-                return null;
-            }
-
-            // 已經知道連到哪裡就直接用，過一段時間再到背景去確認有沒有換過。
-            // 這條路徑在每一次按鍵上，絕不能等 SSMS 的 UI 執行緒。
-            if (_catalog is not null)
-            {
-                // 確認條件成立時不必等滿十秒：指令碼換過資料庫，或使用者按過
-                // 重新整理。這兩條路不等結果，等得起的呼叫端走
-                // ConfirmConnectionAsync。
-                if (IsConfirmationDue() ||
-                    DateTimeOffset.UtcNow - _catalogCheckedAt >= CatalogRecheckInterval)
-                {
-                    BeginCatalogRecheck();
-                }
-
-                return _catalog;
-            }
-        }
-
-        return ResolveCatalogFromEditor();
+        return TryGetKnownCatalog(out var catalog) ? catalog : ResolveCatalogFromEditor();
     }
 
     /// <summary>
@@ -601,30 +577,36 @@ internal sealed class SqlMetadataService : IDisposable
     /// </remarks>
     private SqlMetadataCatalog? PeekCatalog()
     {
-        lock (_syncRoot)
+        if (TryGetKnownCatalog(out var catalog))
         {
-            if (_disposed)
-            {
-                return null;
-            }
-
-            if (_catalog is not null)
-            {
-                // 確認條件成立時不必等滿十秒：指令碼換過資料庫，或使用者按過
-                // 重新整理。這兩條路不等結果，等得起的呼叫端走
-                // ConfirmConnectionAsync。
-                if (IsConfirmationDue() ||
-                    DateTimeOffset.UtcNow - _catalogCheckedAt >= CatalogRecheckInterval)
-                {
-                    BeginCatalogRecheck();
-                }
-
-                return _catalog;
-            }
+            return catalog;
         }
 
         BeginCatalogRecheck();
         return null;
+    }
+
+    /// <summary>不必問 SSMS 就答得出來：已經解析過的目錄，或服務已經收掉（目錄是 null）。</summary>
+    /// <remarks>
+    /// 已經知道連到哪裡就直接用，過一段時間再到背景去確認有沒有換過。
+    /// 這條路徑在每一次按鍵上，絕不能等 SSMS 的 UI 執行緒。
+    /// </remarks>
+    private bool TryGetKnownCatalog(out SqlMetadataCatalog? catalog)
+    {
+        lock (_syncRoot)
+        {
+            catalog = _disposed ? null : _catalog;
+
+            // 確認條件成立時不必等滿十秒：指令碼換過資料庫，或使用者按過重新整理。
+            // 這兩條路不等結果，等得起的呼叫端走 ConfirmConnectionAsync。
+            if (catalog is not null &&
+                (IsConfirmationDue() || DateTimeOffset.UtcNow - _catalogCheckedAt >= CatalogRecheckInterval))
+            {
+                BeginCatalogRecheck();
+            }
+
+            return _disposed || catalog is not null;
+        }
     }
 
     /// <summary>在背景重新確認連線，結果留給下一次按鍵使用。</summary>

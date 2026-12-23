@@ -53,7 +53,7 @@ public sealed class SqlDatabaseScopedConnectionSourceTests
         public IDbConnection OpenConnection() => new FakeConnection(DatabaseName);
     }
 
-    private sealed class FakeConnection : IDbConnection
+    private sealed class FakeConnection : FakeDbConnection
     {
         private readonly List<string> _changedTo = new();
 
@@ -64,37 +64,12 @@ public sealed class SqlDatabaseScopedConnectionSourceTests
 
         public IReadOnlyList<string> ChangedTo => _changedTo;
 
-        [System.Diagnostics.CodeAnalysis.AllowNull]
-        public string ConnectionString { get; set; } = string.Empty;
-
-        public int ConnectionTimeout => 0;
-
-        public string Database { get; private set; }
-
-        public ConnectionState State => ConnectionState.Open;
-
-        public IDbTransaction BeginTransaction() => throw new NotSupportedException();
-
-        public IDbTransaction BeginTransaction(IsolationLevel il) => throw new NotSupportedException();
-
-        public void ChangeDatabase(string databaseName)
+        public override void ChangeDatabase(string databaseName)
         {
             _changedTo.Add(databaseName);
             Database = databaseName;
         }
 
-        public void Close()
-        {
-        }
-
-        public IDbCommand CreateCommand() => throw new NotSupportedException();
-
-        public void Open()
-        {
-        }
-
-        public void Dispose()
-        {
-        }
+        public override IDbCommand CreateCommand() => throw new NotSupportedException();
     }
 }

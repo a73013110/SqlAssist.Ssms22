@@ -306,7 +306,7 @@ internal sealed class FakeCatalogConnectionSource : ISqlConnectionSource
     public IDbConnection OpenConnection() => _server.Open(_opensAs);
 }
 
-internal sealed class FakeCatalogConnection : IDbConnection
+internal sealed class FakeCatalogConnection : FakeDbConnection
 {
     private readonly FakeCatalogServer _server;
     private FakeCatalogDatabase _database;
@@ -317,21 +317,15 @@ internal sealed class FakeCatalogConnection : IDbConnection
         _database = database;
     }
 
-    [AllowNull] public string ConnectionString { get; set; } = string.Empty;
+    public override string Database => _database.Name;
 
-    public int ConnectionTimeout => 0;
-
-    public string Database => _database.Name;
-
-    public ConnectionState State => ConnectionState.Open;
-
-    public IDbCommand CreateCommand() => new FakeCatalogCommand(_server, _database);
+    public override IDbCommand CreateCommand() => new FakeCatalogCommand(_server, _database);
 
     /// <remarks>
     /// 進不去的資料庫在這裡失敗，與開連線那一步失敗是同一種：跨資料庫走的是
     /// <c>ChangeDatabase</c>，真實連線上「離線、不存在、沒有權限」三種都停在這一步。
     /// </remarks>
-    public void ChangeDatabase(string databaseName)
+    public override void ChangeDatabase(string databaseName)
     {
         var target = _server.Find(databaseName);
 
@@ -342,25 +336,9 @@ internal sealed class FakeCatalogConnection : IDbConnection
 
         _database = target;
     }
-
-    public void Dispose()
-    {
-    }
-
-    public void Open()
-    {
-    }
-
-    public void Close()
-    {
-    }
-
-    public IDbTransaction BeginTransaction() => throw new NotSupportedException();
-
-    public IDbTransaction BeginTransaction(IsolationLevel il) => throw new NotSupportedException();
 }
 
-internal sealed class FakeCatalogCommand : IDbCommand
+internal sealed class FakeCatalogCommand : FakeDbCommand
 {
     private readonly FakeCatalogServer _server;
     private readonly FakeCatalogDatabase _database;
@@ -372,37 +350,9 @@ internal sealed class FakeCatalogCommand : IDbCommand
         _database = database;
     }
 
-    [AllowNull] public string CommandText { get; set; } = string.Empty;
+    public override IDataParameterCollection Parameters => _parameters;
 
-    public int CommandTimeout { get; set; }
-
-    public CommandType CommandType { get; set; }
-
-    public IDbConnection? Connection { get; set; }
-
-    public IDbTransaction? Transaction { get; set; }
-
-    public UpdateRowSource UpdatedRowSource { get; set; }
-
-    public IDataParameterCollection Parameters => _parameters;
-
-    public IDbDataParameter CreateParameter() => new FakeParameter();
-
-    public void Dispose()
-    {
-    }
-
-    public void Cancel()
-    {
-    }
-
-    public void Prepare() => throw new NotSupportedException();
-
-    public int ExecuteNonQuery() => throw new NotSupportedException();
-
-    public object ExecuteScalar() => throw new NotSupportedException();
-
-    public IDataReader ExecuteReader(CommandBehavior behavior) => ExecuteReader();
+    public override IDbDataParameter CreateParameter() => new FakeParameter();
 
     /// <remarks>
     /// 認哪一條查詢靠的是各自獨有的片段，而且順序有意義：定義本文那一條是唯一提到
@@ -410,7 +360,7 @@ internal sealed class FakeCatalogCommand : IDbCommand
     /// （它也 JOIN 了 <c>sys.objects</c>），物件那一條是剩下唯一 <c>FROM sys.objects AS o</c>
     /// 開頭的，最後才是結構描述。照「有沒有提到 sys.objects」認會把三條混在一起。
     /// </remarks>
-    public IDataReader ExecuteReader()
+    public override IDataReader ExecuteReader()
     {
         _server.Record(CommandText);
         RejectUnboundParameters();

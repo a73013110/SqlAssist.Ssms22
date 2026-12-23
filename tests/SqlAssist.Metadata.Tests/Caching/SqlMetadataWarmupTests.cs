@@ -1,7 +1,6 @@
 using System;
 using System.Data;
 using System.Data.Common;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using SqlAssist.Metadata.Caching;
@@ -206,39 +205,14 @@ public sealed class SqlMetadataWarmupTests
 
     private sealed class UnavailableException : DbException { }
 
-    private sealed class SnapshotConnection(int objectId) : IDbConnection
+    private sealed class SnapshotConnection(int objectId) : FakeDbConnection
     {
-        [AllowNull] public string ConnectionString { get; set; } = string.Empty;
-        public int ConnectionTimeout => 0;
-        public string Database => "Library";
-        public ConnectionState State => ConnectionState.Open;
-        public IDbCommand CreateCommand() => new SnapshotCommand(objectId);
-        public void Dispose() { }
-        public void Open() { }
-        public void Close() { }
-        public void ChangeDatabase(string databaseName) => throw new NotSupportedException();
-        public IDbTransaction BeginTransaction() => throw new NotSupportedException();
-        public IDbTransaction BeginTransaction(IsolationLevel il) => throw new NotSupportedException();
+        public override IDbCommand CreateCommand() => new SnapshotCommand(objectId);
     }
 
-    private sealed class SnapshotCommand(int objectId) : IDbCommand
+    private sealed class SnapshotCommand(int objectId) : FakeDbCommand
     {
-        [AllowNull] public string CommandText { get; set; } = string.Empty;
-        public int CommandTimeout { get; set; }
-        public CommandType CommandType { get; set; }
-        public IDbConnection? Connection { get; set; }
-        public IDbTransaction? Transaction { get; set; }
-        public UpdateRowSource UpdatedRowSource { get; set; }
-        public IDataParameterCollection Parameters => throw new NotSupportedException();
-        public IDbDataParameter CreateParameter() => throw new NotSupportedException();
-        public void Dispose() { }
-        public void Cancel() { }
-        public void Prepare() => throw new NotSupportedException();
-        public int ExecuteNonQuery() => throw new NotSupportedException();
-        public object ExecuteScalar() => throw new NotSupportedException();
-        public IDataReader ExecuteReader(CommandBehavior behavior) => ExecuteReader();
-
-        public IDataReader ExecuteReader()
+        public override IDataReader ExecuteReader()
         {
             // 第一層查詢形狀與 SqlMetadataReader 一致；其餘目錄清單保留合法空結果。
             using var table = new DataTable();

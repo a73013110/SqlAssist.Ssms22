@@ -1,4 +1,5 @@
 using System;
+using static SqlAssist.Core.Preview.PreviewNumbers;
 
 namespace SqlAssist.Core.Preview;
 
@@ -154,34 +155,5 @@ public static class PreviewDragEngine
             Math.Min(Positive(minimumWidth), rightMaximumWidth),
             rightMaximumWidth);
         return new PreviewRectangle(fixedLeft, top, rightWidth, height);
-    }
-
-    private static PreviewRectangle Normalize(PreviewRectangle rectangle)
-    {
-        return IsFinite(rectangle.Left) &&
-               IsFinite(rectangle.Top) &&
-               IsFinite(rectangle.Width) &&
-               IsFinite(rectangle.Height)
-            ? rectangle
-            : default;
-    }
-
-    private static double Positive(double value) => IsFinite(value) && value > 0 ? value : 1;
-
-    private static double PositiveOrInfinity(double value) =>
-        double.IsPositiveInfinity(value) || IsFinite(value) && value > 0
-            ? value
-            : double.PositiveInfinity;
-
-    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
-
-    private static double Clamp(double value, double minimum, double maximum)
-    {
-        if (maximum < minimum)
-        {
-            minimum = maximum;
-        }
-
-        return Math.Min(Math.Max(value, minimum), maximum);
     }
 }

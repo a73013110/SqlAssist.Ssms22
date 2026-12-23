@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Diagnostics.CodeAnalysis;
 using SqlAssist.Metadata.Querying;
 using SqlAssist.Metadata.Search;
 
@@ -171,91 +170,39 @@ internal sealed class FakeAgentConnectionSource : ISqlConnectionSource
     public IDbConnection OpenConnection() => _server.Open();
 }
 
-internal sealed class FakeAgentConnection : IDbConnection
+internal sealed class FakeAgentConnection : FakeDbConnection
 {
     private readonly FakeAgentServer _server;
 
     internal FakeAgentConnection(FakeAgentServer server) => _server = server;
 
-    [AllowNull] public string ConnectionString { get; set; } = string.Empty;
-
-    public int ConnectionTimeout => 0;
-
-    public string Database => "Library";
-
-    public ConnectionState State => ConnectionState.Open;
-
-    public IDbCommand CreateCommand() => new FakeAgentCommand(_server);
+    public override IDbCommand CreateCommand() => new FakeAgentCommand(_server);
 
     /// <remarks>
     /// 作業查詢寫的是三段式名稱，所以產品<b>不該</b>換目錄。真的換了就當場失敗，
     /// 否則「不必為 msdb 多一次 ChangeDatabase」這件事量不出來。
     /// </remarks>
-    public void ChangeDatabase(string databaseName) =>
+    public override void ChangeDatabase(string databaseName) =>
         throw new InvalidOperationException("作業查詢不該換目錄：" + databaseName);
-
-    public void Dispose()
-    {
-    }
-
-    public void Open()
-    {
-    }
-
-    public void Close()
-    {
-    }
-
-    public IDbTransaction BeginTransaction() => throw new NotSupportedException();
-
-    public IDbTransaction BeginTransaction(IsolationLevel il) => throw new NotSupportedException();
 }
 
-internal sealed class FakeAgentCommand : IDbCommand
+internal sealed class FakeAgentCommand : FakeDbCommand
 {
     private readonly FakeAgentServer _server;
     private readonly FakeParameterCollection _parameters = new();
 
     internal FakeAgentCommand(FakeAgentServer server) => _server = server;
 
-    [AllowNull] public string CommandText { get; set; } = string.Empty;
+    public override IDataParameterCollection Parameters => _parameters;
 
-    public int CommandTimeout { get; set; }
-
-    public CommandType CommandType { get; set; }
-
-    public IDbConnection? Connection { get; set; }
-
-    public IDbTransaction? Transaction { get; set; }
-
-    public UpdateRowSource UpdatedRowSource { get; set; }
-
-    public IDataParameterCollection Parameters => _parameters;
-
-    public IDbDataParameter CreateParameter() => new FakeParameter();
-
-    public void Dispose()
-    {
-    }
-
-    public void Cancel()
-    {
-    }
-
-    public void Prepare() => throw new NotSupportedException();
-
-    public int ExecuteNonQuery() => throw new NotSupportedException();
-
-    public object ExecuteScalar() => throw new NotSupportedException();
-
-    public IDataReader ExecuteReader(CommandBehavior behavior) => ExecuteReader();
+    public override IDbDataParameter CreateParameter() => new FakeParameter();
 
     /// <remarks>
     /// 認哪一條查詢靠各自獨有的片段，而且順序有意義：指名作業那一條是唯一帶
     /// <c>@jobId</c> 的，命令那一條是剩下唯一取 <c>s.command</c> 的，
     /// 最後才是識別那一條。照「有沒有提到 sysjobsteps」認會把三條混在一起。
     /// </remarks>
-    public IDataReader ExecuteReader()
+    public override IDataReader ExecuteReader()
     {
         _server.Record(CommandText);
 

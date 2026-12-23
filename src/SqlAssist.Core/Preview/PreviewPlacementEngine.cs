@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using static SqlAssist.Core.Preview.PreviewNumbers;
 
 namespace SqlAssist.Core.Preview;
 
@@ -304,38 +305,6 @@ public static class PreviewPlacementEngine
         obstacle.Top <= anchor.Top + Epsilon &&
         obstacle.Right + Epsilon >= anchor.Right &&
         obstacle.Bottom + Epsilon >= anchor.Bottom;
-
-    private static PreviewRectangle Normalize(PreviewRectangle rectangle)
-    {
-        if (!IsFinite(rectangle.Left) ||
-            !IsFinite(rectangle.Top) ||
-            !IsFinite(rectangle.Width) ||
-            !IsFinite(rectangle.Height))
-        {
-            return default;
-        }
-
-        return rectangle;
-    }
-
-    private static double Positive(double value) => IsFinite(value) && value > 0 ? value : 1;
-
-    private static double PositiveOrInfinity(double value) =>
-        double.IsPositiveInfinity(value) || IsFinite(value) && value > 0
-            ? value
-            : double.PositiveInfinity;
-
-    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
-
-    private static double Clamp(double value, double minimum, double maximum)
-    {
-        if (maximum < minimum)
-        {
-            minimum = maximum;
-        }
-
-        return Math.Min(Math.Max(value, minimum), maximum);
-    }
 
     private readonly struct Segment
     {

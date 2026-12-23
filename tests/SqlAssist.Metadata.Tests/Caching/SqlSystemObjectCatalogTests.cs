@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using SqlAssist.Metadata.Caching;
@@ -205,62 +204,14 @@ public sealed class SqlSystemObjectCatalogTests
         }
     }
 
-    private sealed class CatalogConnection(Action<string> record) : IDbConnection
+    private sealed class CatalogConnection(Action<string> record) : FakeDbConnection
     {
-        [AllowNull] public string ConnectionString { get; set; } = string.Empty;
-
-        public int ConnectionTimeout => 0;
-
-        public string Database => "Library";
-
-        public ConnectionState State => ConnectionState.Open;
-
-        public IDbCommand CreateCommand() => new CatalogCommand(record);
-
-        public void Dispose() { }
-
-        public void Open() { }
-
-        public void Close() { }
-
-        public void ChangeDatabase(string databaseName) => throw new NotSupportedException();
-
-        public IDbTransaction BeginTransaction() => throw new NotSupportedException();
-
-        public IDbTransaction BeginTransaction(IsolationLevel il) => throw new NotSupportedException();
+        public override IDbCommand CreateCommand() => new CatalogCommand(record);
     }
 
-    private sealed class CatalogCommand(Action<string> record) : IDbCommand
+    private sealed class CatalogCommand(Action<string> record) : FakeDbCommand
     {
-        [AllowNull] public string CommandText { get; set; } = string.Empty;
-
-        public int CommandTimeout { get; set; }
-
-        public CommandType CommandType { get; set; }
-
-        public IDbConnection? Connection { get; set; }
-
-        public IDbTransaction? Transaction { get; set; }
-
-        public UpdateRowSource UpdatedRowSource { get; set; }
-
-        public IDataParameterCollection Parameters => throw new NotSupportedException();
-
-        public IDbDataParameter CreateParameter() => throw new NotSupportedException();
-
-        public void Dispose() { }
-
-        public void Cancel() { }
-
-        public void Prepare() => throw new NotSupportedException();
-
-        public int ExecuteNonQuery() => throw new NotSupportedException();
-
-        public object ExecuteScalar() => throw new NotSupportedException();
-
-        public IDataReader ExecuteReader(CommandBehavior behavior) => ExecuteReader();
-
-        public IDataReader ExecuteReader()
+        public override IDataReader ExecuteReader()
         {
             record(CommandText);
 

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
-using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using SqlAssist.Metadata.Querying;
 
@@ -40,39 +39,17 @@ internal sealed class FakeDictionaryServer : ISqlConnectionSource
 
     public IDbConnection OpenConnection() => new Connection(this);
 
-    private sealed class Connection : IDbConnection
+    private sealed class Connection : FakeDbConnection
     {
         private readonly FakeDictionaryServer _server;
 
         public Connection(FakeDictionaryServer server) => _server = server;
 
-        [AllowNull] public string ConnectionString { get; set; } = string.Empty;
+        public override string Database => _server.DatabaseName;
 
-        public int ConnectionTimeout => 0;
+        public override IDbCommand CreateCommand() => new Command(_server);
 
-        public string Database => _server.DatabaseName;
-
-        public ConnectionState State => ConnectionState.Open;
-
-        public IDbCommand CreateCommand() => new Command(_server);
-
-        public IDbTransaction BeginTransaction() => new Transaction(_server, this);
-
-        public IDbTransaction BeginTransaction(IsolationLevel il) => BeginTransaction();
-
-        public void ChangeDatabase(string databaseName) => throw new NotSupportedException();
-
-        public void Open()
-        {
-        }
-
-        public void Close()
-        {
-        }
-
-        public void Dispose()
-        {
-        }
+        public override IDbTransaction BeginTransaction() => new Transaction(_server, this);
     }
 
     private sealed class Transaction : IDbTransaction
@@ -98,39 +75,13 @@ internal sealed class FakeDictionaryServer : ISqlConnectionSource
         }
     }
 
-    private sealed class Command : IDbCommand
+    private sealed class Command : FakeDbCommand
     {
         private readonly FakeDictionaryServer _server;
 
         public Command(FakeDictionaryServer server) => _server = server;
 
-        [AllowNull] public string CommandText { get; set; } = string.Empty;
-
-        public int CommandTimeout { get; set; }
-
-        public CommandType CommandType { get; set; }
-
-        public IDbConnection? Connection { get; set; }
-
-        public IDbTransaction? Transaction { get; set; }
-
-        public UpdateRowSource UpdatedRowSource { get; set; }
-
-        public IDataParameterCollection Parameters => throw new NotSupportedException();
-
-        public IDbDataParameter CreateParameter() => throw new NotSupportedException();
-
-        public void Cancel()
-        {
-        }
-
-        public void Prepare() => throw new NotSupportedException();
-
-        public object ExecuteScalar() => throw new NotSupportedException();
-
-        public IDataReader ExecuteReader(CommandBehavior behavior) => ExecuteReader();
-
-        public IDataReader ExecuteReader()
+        public override IDataReader ExecuteReader()
         {
             if (Transaction is null) throw new InvalidOperationException("併發檢查要在寫入的同一個交易裡。");
 
@@ -151,17 +102,13 @@ internal sealed class FakeDictionaryServer : ISqlConnectionSource
             return table.CreateDataReader();
         }
 
-        public int ExecuteNonQuery()
+        public override int ExecuteNonQuery()
         {
             if (Transaction is null) throw new InvalidOperationException("寫入要在交易裡。");
             if (_server.DenyWrite is { } message) throw new DeniedException(message);
 
             _server.Executed.Add(CommandText);
             return -1;
-        }
-
-        public void Dispose()
-        {
         }
     }
 

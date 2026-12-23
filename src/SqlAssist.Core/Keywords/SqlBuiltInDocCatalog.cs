@@ -893,11 +893,11 @@ public static class SqlBuiltInDocCatalog
         };
 
         var assembly = typeof(SqlBuiltInDocCatalog).GetTypeInfo().Assembly;
-        var error = LoadTables(assembly, language, tables);
+        var error = LoadFile(assembly, "tables.json", language, (root, overlay) => ReadTables(root["tables"], tables, overlay));
 
         foreach (var fileName in DocFileNames)
         {
-            error ??= LoadDocs(assembly, fileName, language, entries);
+            error ??= LoadFile(assembly, fileName, language, (root, overlay) => ReadDocs(root["docs"], entries, overlay));
         }
 
         if (error is null && entries.Count == 0)
@@ -909,44 +909,13 @@ public static class SqlBuiltInDocCatalog
         return new Resource(entries, tables);
     }
 
+    /// <summary>讀一份資料檔，內容交給 <paramref name="read"/>；失敗時回傳原因。</summary>
     [Localizable(false)]
-    private static string? LoadTables(Assembly assembly, SqlLanguage language, Dictionary<string, SqlBuiltInReference> tables)
-    {
-        const string resourceName = ResourceFolder + "tables.json";
-
-        try
-        {
-            using var stream = assembly.GetManifestResourceStream(resourceName);
-
-            if (stream is null)
-            {
-                return $"找不到內建說明資源：{resourceName}";
-            }
-
-            using var reader = new StreamReader(stream);
-            var root = JsonReader.Parse(reader.ReadToEnd());
-
-            if (root["version"].AsInt32(CurrentVersion) != CurrentVersion)
-            {
-                return $"內建說明資源的版本不是 {CurrentVersion}：{resourceName}";
-            }
-
-            var overlay = SqlTextOverlay.Load(assembly, resourceName, language);
-            ReadTables(root["tables"], tables, overlay);
-            return null;
-        }
-        catch (Exception exception)
-        {
-            return $"內建說明資源讀取失敗：{resourceName}：{exception.Message}";
-        }
-    }
-
-    [Localizable(false)]
-    private static string? LoadDocs(
+    private static string? LoadFile(
         Assembly assembly,
         string fileName,
         SqlLanguage language,
-        Dictionary<string, Entry> entries)
+        Action<JsonValue, SqlTextOverlay> read)
     {
         var resourceName = ResourceFolder + fileName;
 
@@ -967,8 +936,7 @@ public static class SqlBuiltInDocCatalog
                 return $"內建說明資源的版本不是 {CurrentVersion}：{resourceName}";
             }
 
-            var overlay = SqlTextOverlay.Load(assembly, resourceName, language);
-            ReadDocs(root["docs"], entries, overlay);
+            read(root, SqlTextOverlay.Load(assembly, resourceName, language));
             return null;
         }
         catch (Exception exception)
