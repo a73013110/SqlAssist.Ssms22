@@ -130,8 +130,8 @@ public static class SqlCatalogSuggestions
 
         foreach (var parameter in detail.Parameters)
         {
-            // 純量函式的傳回值也在這一份裡，它的名稱是空字串。
-            if (parameter.Name.Length == 0)
+            // 純量函式的傳回值也在這一份裡；它的名稱是說明字，寫不進指令碼。
+            if (parameter.IsReturnValue)
             {
                 continue;
             }

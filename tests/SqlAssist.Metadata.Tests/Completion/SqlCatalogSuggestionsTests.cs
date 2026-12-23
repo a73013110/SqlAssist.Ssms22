@@ -1,6 +1,8 @@
 using SqlAssist.Core.Completion;
 using SqlAssist.Metadata.Completion;
 using SqlAssist.Metadata.Model;
+using SqlAssist.Metadata.Querying;
+using SqlAssist.Metadata.Tests.Querying;
 using Xunit;
 
 namespace SqlAssist.Metadata.Tests.Completion;
@@ -20,5 +22,21 @@ public sealed class SqlCatalogSuggestionsTests
 
         Assert.Equal(SuggestionKind.Synonym, suggestion.Kind);
         Assert.Equal("dbo", suggestion.SchemaName);
+    }
+
+    /// <summary>
+    /// 純量函式也能 <c>EXEC</c>；它的傳回值讀進來時已經換成說明字，不可當成參數名稱列出來。
+    /// </summary>
+    [Fact]
+    public void 純量函式的傳回值不是參數建議()
+    {
+        var function = new SqlObjectInfo(1, "dbo", "fn_DueDate", SqlObjectKind.ScalarFunction);
+        var suggestion = Assert.Single(SqlCatalogSuggestions.Parameters(function, new SqlObjectDetail(function, parameters: new[]
+        {
+            SqlMetadataReader.ReadParameter(new FakeDataRecord(0, "", "date", (short)3, (byte)10, (byte)0, true)),
+            SqlMetadataReader.ReadParameter(new FakeDataRecord(1, "@LoanId", "int", (short)4, (byte)10, (byte)0, false))
+        })));
+
+        Assert.Equal("@LoanId = ", suggestion.InsertionText);
     }
 }
