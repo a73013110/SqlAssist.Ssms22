@@ -305,11 +305,11 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         var copy = MenuItem(DictionaryText.CopyNames, () => CopyNames(SelectedObjects().Select(row => row.Target)));
         var export = MenuItem(DictionaryText.ExportSelected, () => Export(preferSelected: true), DictionaryText.ExportToolTip);
         grid.ContextMenu = SqlAssistChrome.CreateMenu(revert, copy, export);
-        grid.ContextMenu.Opened += (_, _) =>
+        grid.ContextMenu.Opened += (_, _) => Run(() =>
         {
             revert.IsEnabled = SelectedObjects().Any(row => row.HasChanges);
             export.IsEnabled = !_exporter.IsRunning;
-        };
+        });
         grid.PreviewKeyDown += (_, e) => Run(() =>
         {
             if (e.Key != Key.Delete || IsEditing(grid)) return;
@@ -340,13 +340,13 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         var revert = MenuItem(DictionaryText.RevertSelected, () => _model.Revert(Selected().Select(row => row.Target)));
         var copy = MenuItem(DictionaryText.CopyNames, () => CopyNames(Selected().Select(row => row.Target)));
         grid.ContextMenu = SqlAssistChrome.CreateMenu(suggest, paste, revert, copy);
-        grid.ContextMenu.Opened += (_, _) =>
+        grid.ContextMenu.Opened += (_, _) => Run(() =>
         {
             var selected = Selected();
             suggest.IsEnabled = selected.Any(row => row.Suggestion is not null);
             revert.IsEnabled = selected.Any(row => row.IsChanged);
             paste.IsEnabled = Rows().Count > 0;
-        };
+        });
 
         // 貼上與刪除只在不是編輯中時接手：編輯中的那一格是一般的文字框，Ctrl+V 與 Delete 照它的意思。
         grid.PreviewKeyDown += (_, e) => Run(() =>
