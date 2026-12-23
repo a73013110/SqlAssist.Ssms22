@@ -44,7 +44,7 @@ public static class SqlArgumentPosition
         {
             var name = tokens[last - 1].Value;
 
-            if (!IsOdbcCall(tokens, last - 1))
+            if (!SqlOdbcEscape.CallsFunction(tokens, last - 1))
             {
                 if (SqlFunctionCatalog.FirstParameterIs(name, "datepart"))
                 {
@@ -65,7 +65,7 @@ public static class SqlArgumentPosition
         }
 
         // {fn | ——ODBC 跳脫只收它自己那一份純量函式。
-        if (last >= 1 && tokens[last].IsKeyword("fn") && tokens[last - 1] is { Kind: SqlTokenKind.Operator, Value: "{" })
+        if (SqlOdbcEscape.OpensFunction(tokens, last))
         {
             target = CompletionTarget.OdbcFunction;
             return true;
@@ -107,10 +107,6 @@ public static class SqlArgumentPosition
 
         return false;
     }
-
-    /// <summary><paramref name="name"/> 是 ODBC 跳脫 <c>{fn</c> 裡呼叫的函式名稱。</summary>
-    private static bool IsOdbcCall(IReadOnlyList<SqlToken> tokens, int name) =>
-        name >= 2 && tokens[name - 1].IsKeyword("fn") && tokens[name - 2] is { Kind: SqlTokenKind.Operator, Value: "{" };
 
     private static bool IsBareIdentifier(SqlToken token)
     {

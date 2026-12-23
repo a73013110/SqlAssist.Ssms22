@@ -199,6 +199,8 @@ public sealed class SqlScriptVariableTests
     [Theory]
     [InlineData("DECLARE @readerId NVARCHAR(100);\r\nEXEC |")]
     [InlineData("DECLARE @readerId NVARCHAR(100);\r\nEXECUTE |")]
+    [InlineData("DECLARE @readerId NVARCHAR(100);\r\nINSERT #Loan (CopyNo) EXEC |")]
+    [InlineData("DECLARE @readerId NVARCHAR(100);\r\nINSERT INTO dbo.Loan\r\nEXEC |")]
     public void 目標封閉的清單也放片語收的變數(string sqlWithCaret)
     {
         var input = SqlWithCaret.Parse(sqlWithCaret);

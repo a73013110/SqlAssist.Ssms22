@@ -67,6 +67,20 @@ public sealed class SqlCompletionCandidatesTests
         Assert.All(list, item => Assert.StartsWith("SQL_TSI_", item.DisplayText));
     }
 
+    /// <summary>圖形查詢的重複次數 <c>{1,3}</c> 不是寫完的運算元，之後接最後一個節點：函式或別名。</summary>
+    [Theory]
+    [InlineData("L", "LAST_NODE")]
+    [InlineData("b", "b")]
+    public async Task 重複次數之後列得出LAST_NODE與別名(string typed, string expected)
+    {
+        var list = await GetAsync(
+            "SELECT 1 FROM dbo.Lib_Reader AS r, dbo.Loan FOR PATH AS l, dbo.Copy FOR PATH AS c, dbo.Branch AS b " +
+            $"WHERE MATCH(SHORTEST_PATH((r-(l)->){{1,3}} {typed}|",
+            new SqlAssistSettings(), new RecordingMetadata());
+
+        Assert.Contains(list, item => item.DisplayText == expected);
+    }
+
     /// <param name="text">整份指令碼；<c>|</c> 是游標。</param>
     private static async Task<IReadOnlyList<SqlSuggestion>> GetAsync(
         string text,

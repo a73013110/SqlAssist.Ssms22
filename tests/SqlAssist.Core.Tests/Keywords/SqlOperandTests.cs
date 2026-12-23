@@ -17,6 +17,8 @@ public sealed class SqlOperandTests
     [InlineData("SIZE = -1", "-1")]
     [InlineData("SIZE = 5", "5")]
     [InlineData("WHERE a = NULL", "NULL")]
+    [InlineData("SELECT 1 + {fn LENGTH({fn UCASE(Title)})}", "1 + {fn LENGTH({fn UCASE(Title)})}")]
+    [InlineData("WHERE DueDate < {d '2026-01-01'}", "{d '2026-01-01'}")]
     [InlineData("DEFAULT @d AT TIME ZONE @z", "@d AT TIME ZONE @z")]
     [InlineData("WHERE a + b AT TIME ZONE 'UTC' AT TIME ZONE 'Taipei Standard Time'", "a + b AT TIME ZONE 'UTC' AT TIME ZONE 'Taipei Standard Time'")]
     public void 往回走過一個運算式(string text, string expression)
@@ -33,6 +35,7 @@ public sealed class SqlOperandTests
     [InlineData("SELECT a +")]
     [InlineData("SELECT a FROM")]
     [InlineData("SELECT COUNT(")]
+    [InlineData("WHERE MATCH(SHORTEST_PATH(r(-(l)->c){1,3}")]
     [InlineData("SELECT CASE WHEN a = 1 THEN 1 END")]
     public void 不是運算元的結尾(string text)
     {

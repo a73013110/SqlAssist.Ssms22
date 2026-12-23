@@ -83,7 +83,7 @@ public sealed partial class SqlKeywordPositionAnalyzer
 
     /// <summary>查出 <paramref name="name"/> 這個函式的簽章：ODBC <c>{fn</c> 跳脫裡的查 ODBC 那一份，其餘查內建函式。</summary>
     private bool TryGetFunctionSignature(int name, out string signature) =>
-        name >= 2 && tokens[name - 1].IsKeyword("fn") && tokens[name - 2] is { Kind: SqlTokenKind.Operator, Value: "{" }
+        SqlOdbcEscape.CallsFunction(tokens, name)
             ? SqlArgumentCatalog.TryGetOdbcSignature(tokens[name].Value, out signature)
             : SqlFunctionCatalog.TryGetSignature(tokens[name].Value, out signature);
 

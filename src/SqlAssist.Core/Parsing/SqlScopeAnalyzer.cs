@@ -347,8 +347,7 @@ public static class SqlScopeAnalyzer
         var tokens = boundaries.Tokens;
 
         return (tokens[index].IsKeyword("SELECT") && !(index >= 1 && tokens[index - 1].IsPunctuation("."))) ||
-            boundaries.IsStatementHead(index) ||
-            boundaries.SuppliesInsertRows(index);
+            boundaries.OpensStatementText(index);
     }
 
     /// <summary>

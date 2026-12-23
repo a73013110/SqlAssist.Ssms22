@@ -329,11 +329,16 @@ public sealed partial class SqlKeywordPositionAnalyzer
         FindUnclosedParenthesis(index - 1) < 0;
 
     /// <summary>
+    /// 從 <paramref name="index"/> 起寫的是一整句的寫法：一句的開頭，或 INSERT 的資料列來源（SELECT、EXEC）。
+    /// </summary>
+    internal bool OpensStatementText(int index) => IsStatementHead(index) || SuppliesInsertRows(index);
+
+    /// <summary>
     /// <paramref name="index"/> 的 SELECT、EXEC 是 INSERT 要寫入的資料列，不是下一句：
     /// <c>INSERT INTO #Loan⏎SELECT</c>、<c>INSERT #Loan (CopyNo) EXEC dbo.usp_Loans</c>。
     /// </summary>
     /// <remarks>目標寫完還沒有來源時才是；<c>VALUES</c> 已經給了資料列，<c>BULK INSERT</c> 的來源是 FROM 的檔案。</remarks>
-    internal bool SuppliesInsertRows(int index)
+    private bool SuppliesInsertRows(int index)
     {
         var token = tokens[index];
 
@@ -381,7 +386,7 @@ public sealed partial class SqlKeywordPositionAnalyzer
     /// 沒有子句關鍵字的一句（<c>EXEC</c>、<c>PRINT</c>、<c>DECLARE</c>）可以在 <paramref name="index"/> 結束。
     /// </summary>
     /// <remarks>
-    /// 一個運算元寫完：名稱、變數、常值、右括號、ODBC 函式的 <c>}</c>、<c>NULL</c> 這種自成一項的字；或這個字本身寫完一整句
+    /// 一個運算元寫完：名稱、變數、常值、右括號、ODBC 跳脫的 <c>}</c>、<c>NULL</c> 這種自成一項的字；或這個字本身寫完一整句
     /// （<c>COMMIT</c>、<c>RETURN</c>）；或參數的修飾（<c>EXEC p @Count = @n OUTPUT</c>），DML 的 OUTPUT 後面
     /// 接的是選取清單，不會是能開始一句的字；或變數的型別（<c>DECLARE @Loans CURSOR</c>）。其餘的關鍵字、運算子與逗號之後那一句還沒寫完。
     /// </remarks>
@@ -397,7 +402,7 @@ public sealed partial class SqlKeywordPositionAnalyzer
                 token.IsKeyword("OUTPUT") ||
                 (token.IsKeyword("CURSOR") && index >= 1 && tokens[index - 1].Kind == SqlTokenKind.Variable),
             SqlTokenKind.Punctuation => token.IsPunctuation(")"),
-            SqlTokenKind.Operator => token.Value == "}",
+            SqlTokenKind.Operator => SqlOdbcEscape.Closes(tokens, index),
             _ => true
         };
     }

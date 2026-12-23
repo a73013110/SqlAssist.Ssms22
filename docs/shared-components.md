@@ -9,6 +9,7 @@ Ssms22 接線層見[平台共用元件](shared-components-platform.md)，SQL Mem
 | 略過 SQL 註解與空白 | `Core/Parsing/SqlTrivia.cs` |
 | 括號配對、未關上的左括號、括號後是不是查詢、讀出與往回跳過限定名稱 | `Core/Parsing/SqlTokenNavigator.cs` |
 | 運算式從哪裡開始 | `Core/Keywords/SqlOperand.cs` |
+| ODBC 跳脫 `{fn …}` 的開頭與結尾（圖形查詢的 `{1,3}` 不算） | `Core/Parsing/SqlOdbcEscape.cs` |
 | 分辨 `ON` 後面是資料表還是述詞 | `Core/Parsing/SqlDdlTarget.cs` |
 | 讀出暫存資料表與資料表變數的資料行 | `Core/Parsing/SqlScriptTableCollector.cs` |
 | 指令碼宣告的物件建議 | `Core/Completion/SqlScriptObjectSuggestions.cs` |

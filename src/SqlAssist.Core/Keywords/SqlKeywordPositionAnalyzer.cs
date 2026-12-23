@@ -321,6 +321,12 @@ public sealed partial class SqlKeywordPositionAnalyzer
             return SqlKeywordPosition.ModuleHeader;
         }
 
+        // INSERT … EXEC 的 EXEC 不是一句的開頭，寫法卻是整句的：EXEC 之後收變數、WITH 收同一份選項。
+        if (SuppliesInsertRows(index))
+        {
+            return SqlKeywordPosition.StatementStart;
+        }
+
         var before = KeywordsBefore(index);
         var position = AddStatementEnd(before, index - 1, tokens[index].Start);
 
@@ -592,7 +598,7 @@ public sealed partial class SqlKeywordPositionAnalyzer
         }
 
         // {fn NOW()} 是一個算完的運算元，與一整組括號同一個道理。
-        if (token.Value == "}")
+        if (SqlOdbcEscape.Closes(tokens, last))
         {
             return FindClausePosition(last - 1);
         }

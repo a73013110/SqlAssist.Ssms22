@@ -1068,6 +1068,9 @@ SELECT r.ReaderId, STRING_AGG(c.CopyNo, '->') WITHIN GROUP (GRAPH PATH) AS Copie
 FROM dbo.Lib_Reader AS r, dbo.Loan FOR PATH AS l, dbo.Copy FOR PATH c, dbo.Branch AS b, dbo.LoanDetail AS m
 WHERE MATCH(SHORTEST_PATH(r(-(l)->c)+) AND LAST_NODE(c)-(m)->b)
 
+SELECT r.ReaderId FROM dbo.Lib_Reader AS r, dbo.Loan FOR PATH AS l, dbo.Copy FOR PATH AS c, dbo.Lib_Reader AS r2
+WHERE MATCH(SHORTEST_PATH((r-(l)->){1,3} LAST_NODE(c)) AND SHORTEST_PATH((r-(l)->){1,3} r2))
+
 SELECT r.ReaderId FROM dbo.Lib_Reader AS r, dbo.Loan AS l, dbo.Copy AS c, dbo.LoanDetail AS m, dbo.Branch AS b WHERE MATCH(r-(l)->c AND b<-(m)-c)
 
 CREATE TABLE dbo.Shelf (Code char(10) COLLATE Latin1_General_CI_AS SPARSE NULL, Fee int MASKED WITH (FUNCTION = 'default()') HIDDEN NOT NULL, Neg AS -Fee PERSISTED NOT NULL, ShelfNo int IDENTITY(1, 1) NOT FOR REPLICATION CONSTRAINT PkShelf PRIMARY KEY, Kind int CONSTRAINT UqKind UNIQUE WITH FILLFACTOR = 80 ON [PRIMARY], Title NATIONAL CHARACTER VARYING(40) NULL, Doc varbinary(max) FILESTREAM NULL, Props xml COLUMN_SET FOR ALL_SPARSE_COLUMNS)

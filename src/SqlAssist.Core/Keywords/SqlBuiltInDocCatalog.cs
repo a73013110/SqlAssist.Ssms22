@@ -464,8 +464,8 @@ public static class SqlBuiltInDocCatalog
     /// 一定是同一個答案。以前清單只比名稱，<c>ALTER TABLE t </c> 之後選到 <c>MERGE</c>
     /// 也開出 MERGE 陳述式的說明。
     ///
-    /// 開頭由 <see cref="SqlStatementBoundaries.IsStatementHead"/> 判，<c>INSERT t EXEC p</c> 的 EXEC 不是一句的開頭
-    /// 但一樣是呼叫程序，由 <see cref="SqlStatementBoundaries.SuppliesInsertRows"/> 認。往回找最多
+    /// 開頭由 <see cref="SqlStatementBoundaries.OpensStatementText"/> 判，<c>INSERT t EXEC p</c> 的 EXEC 不是一句的開頭
+    /// 但一樣是呼叫程序。往回找最多
     /// 「最長的名稱有幾個字」那麼遠，中間每個字都要是語句名稱裡的字——<c>ALTER TABLE t MERGE</c>
     /// 在 <c>t</c> 就斷了。從開頭往後併字、由長到短試，對上的名稱要蓋到問的那個字：停在
     /// <c>CREATE INDEX</c> 的 <c>INDEX</c> 上一樣認得，<c>CREATE UNIQUE</c> 的 <c>UNIQUE</c> 則否。
@@ -487,7 +487,7 @@ public static class SqlBuiltInDocCatalog
 
         for (var index = word; index >= 0 && word - index < vocabulary.MaxWords && vocabulary.Contains(tokens[index]); index--)
         {
-            if (boundaries.IsStatementHead(index) || boundaries.SuppliesInsertRows(index))
+            if (boundaries.OpensStatementText(index))
             {
                 head = index;
                 break;
