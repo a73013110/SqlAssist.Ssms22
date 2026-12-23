@@ -33,6 +33,18 @@ public sealed class SqlTempTableColumnTypeTests
     }
 
     /// <remarks>
+    /// 暫存資料表跟著 tempdb 的定序。只在真的有非 ASCII 字元時才寫，其餘的欄位不必多一段。
+    /// </remarks>
+    [Theory]
+    [InlineData("varchar", "借閱", "    Status varchar(20) COLLATE DATABASE_DEFAULT NULL")]
+    [InlineData("varchar", "Loan", "    Status varchar(20) NULL")]
+    [InlineData("nvarchar", "借閱", "    Status nvarchar(20) NULL")]
+    public void NonAsciiVarcharUsesTheDatabaseCollation(string type, string value, string expected)
+    {
+        Assert.Contains(expected, Build(new ResultGridColumn("Status", type, maxLength: 20), value));
+    }
+
+    /// <remarks>
     /// 長度問不出來時退到 <c>(max)</c>，<b>不是</b>不寫長度——不寫就是
     /// <c>varchar(1)</c>，而那正是回報的那一句「字串或二進位資料會被截斷」。
     /// 也不是照觀察到的最長那一列開長度：使用者改資料重跑時會被截斷。

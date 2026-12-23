@@ -95,9 +95,9 @@ public static class SqlValueLiteral
             case SqlMoney number:
                 return TryNumber(number.Value.ToString(CultureInfo.InvariantCulture), out literal, out reason);
             case SqlSingle number:
-                return TryNumber(number.Value.ToString("R", CultureInfo.InvariantCulture), out literal, out reason);
+                return TryNumber(RoundTrip(number.Value), out literal, out reason);
             case SqlDouble number:
-                return TryNumber(number.Value.ToString("R", CultureInfo.InvariantCulture), out literal, out reason);
+                return TryNumber(RoundTrip(number.Value), out literal, out reason);
             case SqlDateTime moment:
                 literal = DateTimeLiteral(moment.Value, serverDataType);
                 return true;
@@ -118,9 +118,9 @@ public static class SqlValueLiteral
             case byte or sbyte or short or ushort or int or uint or long or ulong or decimal:
                 return TryNumber(((IFormattable)value).ToString(null, CultureInfo.InvariantCulture), out literal, out reason);
             case float number:
-                return TryNumber(number.ToString("R", CultureInfo.InvariantCulture), out literal, out reason);
+                return TryNumber(RoundTrip(number), out literal, out reason);
             case double number:
-                return TryNumber(number.ToString("R", CultureInfo.InvariantCulture), out literal, out reason);
+                return TryNumber(RoundTrip(number), out literal, out reason);
             case DateTime moment:
                 literal = DateTimeLiteral(moment, serverDataType);
                 return true;
@@ -159,10 +159,28 @@ public static class SqlValueLiteral
     public static string Text(string? text, bool unicode = true) =>
         text is null ? Null : (unicode ? "N" : string.Empty) + Quote(text);
 
+    /// <remarks>
+    /// 非 Unicode 的欄位也只在全是 ASCII 時省掉 <c>N</c>：少了它的字面值先轉成<b>目前資料庫</b>的
+    /// 字碼頁，而來源欄位可能是另一種定序。中文的 <c>varchar</c> 值拿到預設定序是 Latin1 的
+    /// 資料庫執行，每個字都變成問號，沒有任何錯誤訊息。
+    /// </remarks>
     private static bool TryText(string? text, string? serverDataType, out string literal, out string reason)
     {
         reason = string.Empty;
-        literal = Text(text, !SqlTypeName.IsNonUnicodeText(serverDataType));
+        literal = Text(text, !SqlTypeName.IsNonUnicodeText(serverDataType) || !IsAscii(text));
+        return true;
+    }
+
+    private static bool IsAscii(string? text)
+    {
+        foreach (var character in text ?? string.Empty)
+        {
+            if (character > '\u007F')
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -203,8 +221,8 @@ public static class SqlValueLiteral
             builder.Append(HexDigits[value >> 4]).Append(HexDigits[value & 0xF]);
         }
 
-        // 長度為零的 varbinary 是合法的值，但 0x 後面什麼都沒有不是合法的字面值。
-        literal = bytes.Length == 0 ? "0x00" : builder.ToString();
+        // 長度為零時就是 0x，那是合法的字面值；補成 0x00 會變成一個位元組。
+        literal = builder.ToString();
         return true;
     }
 
@@ -227,6 +245,22 @@ public static class SqlValueLiteral
     /// 才爆出來。每一個呼叫端都已經指定了 <see cref="CultureInfo.InvariantCulture"/>，
     /// 這裡是那件事的第二道保險，因為漏掉一個的症狀太難查。
     /// </remarks>
+    /// <remarks>
+    /// .NET Framework 的 <c>"R"</c> 對少數值給的是 15 位的短寫法，讀回來差最後一個位元
+    /// （<c>0.84551240822557006</c>）。讀得回同一個值才用它，否則寫滿位數。
+    /// </remarks>
+    private static string RoundTrip(double number)
+    {
+        var text = number.ToString("R", CultureInfo.InvariantCulture);
+
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) &&
+               !parsed.Equals(number)
+            ? number.ToString("G17", CultureInfo.InvariantCulture)
+            : text;
+    }
+
+    private static string RoundTrip(float number) => number.ToString("R", CultureInfo.InvariantCulture);
+
     private static bool TryNumber(string text, out string literal, out string reason)
     {
         foreach (var character in text)

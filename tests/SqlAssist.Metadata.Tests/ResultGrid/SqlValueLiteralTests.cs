@@ -66,6 +66,26 @@ public sealed class SqlValueLiteralTests
     }
 
     /// <remarks>
+    /// 少了 <c>N</c> 的字面值先轉成目前資料庫的字碼頁；定序是 Latin1 的資料庫裡
+    /// <c>'借'</c> 就是問號（實測 <c>0x3F</c>），不管它來自哪一種定序的 <c>varchar</c>。
+    /// </remarks>
+    [Fact]
+    public void NonAsciiTextKeepsUnicodePrefix()
+    {
+        Assert.Equal("N'借閱'", Format(new SqlString("借閱"), "varchar(20)"));
+    }
+
+    /// <remarks>.NET Framework 的 <c>"R"</c> 對這個值少一個位元；兩個執行環境都要讀得回來。</remarks>
+    [Theory]
+    [InlineData(0.84551240822557006)]
+    [InlineData(0.1)]
+    [InlineData(1e-300)]
+    public void FloatsReadBackTheSame(double value)
+    {
+        Assert.Equal(value, double.Parse(Format(value, "float"), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <remarks>
     /// 日期一律 ISO 8601。<c>'2024-03-04'</c> 這種寫法插進 <c>datetime</c> 會
     /// 隨連線的 <c>DATEFORMAT</c> 改變解讀，同一段指令碼換一個人執行就變成另一天。
     /// </remarks>
@@ -107,13 +127,12 @@ public sealed class SqlValueLiteralTests
     }
 
     /// <remarks>
-    /// 長度為零的 <c>varbinary</c> 是合法的值，但 <c>0x</c> 後面什麼都沒有
-    /// 不是合法的字面值——貼上去是語法錯誤。
+    /// <c>0x</c> 是長度為零的字面值；寫成 <c>0x00</c> 是另一個值，長度是 1。
     /// </remarks>
     [Fact]
-    public void EmptyBinaryStillProducesALiteral()
+    public void EmptyBinaryStaysEmpty()
     {
-        Assert.Equal("0x00", Format(Array.Empty<byte>(), "varbinary(8)"));
+        Assert.Equal("0x", Format(Array.Empty<byte>(), "varbinary(8)"));
     }
 
     /// <remarks>

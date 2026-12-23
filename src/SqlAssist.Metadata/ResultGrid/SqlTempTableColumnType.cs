@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using SqlAssist.Core.Keywords;
 
 namespace SqlAssist.Metadata.ResultGrid;
 
@@ -41,7 +43,22 @@ internal static class SqlTempTableColumnType
     /// 才會用到——那一族沒有 <c>(max)</c> 可以退，唯一還能放寬的方向是
     /// 「總位數取滿 38，小數位數取實際出現過的最多那一個」。
     /// </param>
+    /// <remarks>
+    /// 暫存資料表的定序跟著 <c>tempdb</c>，不是目前的資料庫。非 Unicode 的欄位裡有非 ASCII 字元時
+    /// 要指回目前的資料庫，否則中文資料庫放在 Latin1 的執行個體上，插進去的每個字都是問號。
+    /// </remarks>
     public static string For(ResultGridColumn column, IReadOnlyList<string> literals)
+    {
+        var type = TypeOf(column, literals);
+
+        return type.Length > 0 && SqlTypeName.IsNonUnicodeText(type) && literals.Any(IsUnicode)
+            ? type + " COLLATE DATABASE_DEFAULT"
+            : type;
+    }
+
+    private static bool IsUnicode(string literal) => literal.StartsWith("N'", StringComparison.Ordinal);
+
+    private static string TypeOf(ResultGridColumn column, IReadOnlyList<string> literals)
     {
         var baseName = column.BaseTypeName;
 
