@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace SqlAssist.Core.Matching;
 
@@ -46,8 +45,6 @@ public static class FuzzyMatcher
 
     /// <summary>SQL 識別字中常見、應視為詞界的分隔符。</summary>
     private const string SqlDelimiters = "_.#@$-/\\:,;|";
-
-    private static readonly int[] EmptyPositions = Array.Empty<int>();
 
     /// <summary>
     /// 將使用者輸入正規化成可重複使用的比對樣式。熱路徑上請先呼叫一次，
@@ -130,7 +127,7 @@ public static class FuzzyMatcher
 
         for (var index = 0; index < candidate.Length && patternIndex < normalizedPattern.Length; index++)
         {
-            if (char.ToLowerInvariant(candidate[index]) == normalizedPattern[patternIndex])
+            if (Fold(candidate[index]) == normalizedPattern[patternIndex])
             {
                 patternIndex++;
             }
@@ -155,7 +152,7 @@ public static class FuzzyMatcher
             var bonus = BonusFor(previousClass, currentClass);
             previousClass = currentClass;
 
-            if (char.ToLowerInvariant(candidate[index]) != patternChar)
+            if (Fold(candidate[index]) != patternChar)
             {
                 continue;
             }
@@ -185,10 +182,11 @@ public static class FuzzyMatcher
         var patternLength = pattern.Length;
         var candidateLength = candidate.Length;
 
-        var bonuses = new int[candidateLength];
-        var firstRowScores = new int[candidateLength];
-        var firstRowConsecutive = new int[candidateLength];
-        var firstOccurrences = new int[patternLength];
+        var buffers = _buffers ??= new Buffers();
+        var bonuses = Buffers.Rent(ref buffers.Bonuses, candidateLength);
+        var firstRowScores = Buffers.Rent(ref buffers.FirstRowScores, candidateLength);
+        var firstRowConsecutive = Buffers.Rent(ref buffers.FirstRowConsecutive, candidateLength);
+        var firstOccurrences = Buffers.Rent(ref buffers.FirstOccurrences, patternLength);
 
         // 第一輪：計算每個位置的詞界加成，同時取得每個樣式字元最左的可行位置。
         var previousClass = CharacterClass.White;
@@ -202,7 +200,7 @@ public static class FuzzyMatcher
         for (var index = 0; index < candidateLength; index++)
         {
             var currentClass = ClassOf(candidate[index]);
-            var lowered = char.ToLowerInvariant(candidate[index]);
+            var lowered = Fold(candidate[index]);
             var bonus = BonusFor(previousClass, currentClass);
             bonuses[index] = bonus;
             previousClass = currentClass;
@@ -245,8 +243,13 @@ public static class FuzzyMatcher
         // 第二輪：只在 [第一個字元最左位置, 最後一個字元最右位置] 這段區間內做 DP。
         var origin = firstOccurrences[0];
         var width = lastIndex - origin + 1;
-        var scores = new int[patternLength * width];
-        var consecutives = new int[patternLength * width];
+        var cells = patternLength * width;
+        var scores = Buffers.Rent(ref buffers.Scores, cells);
+        var consecutives = Buffers.Rent(ref buffers.Consecutives, cells);
+
+        // 每一列在第一個可行位置之前的格子不會寫，卻會被讀成零分。
+        Array.Clear(scores, 0, cells);
+        Array.Clear(consecutives, 0, cells);
         Array.Copy(firstRowScores, origin, scores, 0, width);
         Array.Copy(firstRowConsecutive, origin, consecutives, 0, width);
 
@@ -268,7 +271,7 @@ public static class FuzzyMatcher
                 var skipScore = scores[rowOffset + column - 1] +
                                 (rowGap ? ScoreGapExtension : ScoreGapStart);
 
-                if (char.ToLowerInvariant(candidate[index]) == rowPatternChar)
+                if (Fold(candidate[index]) == rowPatternChar)
                 {
                     matchScore = scores[previousRowOffset + column - 1] + ScoreMatch;
                     var bonus = bonuses[index];
@@ -314,32 +317,38 @@ public static class FuzzyMatcher
             }
         }
 
-        var positions = Backtrack(
+        var positions = Buffers.Rent(ref buffers.Positions, patternLength);
+        var aligned = Backtrack(
+            positions,
             scores,
             consecutives,
             firstOccurrences,
+            cells,
             width,
             origin,
             patternLength,
             bestPosition);
 
-        return FuzzyMatchResult.Matched(bestScore, ToSpans(positions));
+        return FuzzyMatchResult.Matched(bestScore, aligned ? ToSpans(positions, patternLength) : Array.Empty<MatchSpan>());
     }
 
     /// <summary>
     /// 從分數矩陣回溯出實際命中的字元位置。若回溯結果與樣式長度不符
-    /// （理論上不會發生），改用貪婪的左優先對齊，確保永遠能給出可用的高亮。
+    /// （理論上不會發生）就回傳 false：照樣算命中，只是不標示。
     /// </summary>
-    private static int[] Backtrack(
+    /// <param name="positions">由前往後寫入每個樣式字元的命中位置。</param>
+    /// <param name="cells">分數矩陣實際用到的格數；緩衝區可能更長。</param>
+    private static bool Backtrack(
+        int[] positions,
         int[] scores,
         int[] consecutives,
         int[] firstOccurrences,
+        int cells,
         int width,
         int origin,
         int patternLength,
         int bestPosition)
     {
-        var positions = new List<int>(patternLength);
         var row = patternLength - 1;
         var index = bestPosition;
         var preferMatch = true;
@@ -364,11 +373,11 @@ public static class FuzzyMatcher
 
             if (current > diagonal && (current > left || (current == left && preferMatch)))
             {
-                positions.Add(index);
+                positions[row] = index;
 
                 if (row == 0)
                 {
-                    break;
+                    return true;
                 }
 
                 row--;
@@ -376,46 +385,83 @@ public static class FuzzyMatcher
 
             var lookahead = rowOffset + width + column + 1;
             preferMatch = consecutives[rowOffset + column] > 1 ||
-                          (lookahead < consecutives.Length && consecutives[lookahead] > 0);
+                          (lookahead < cells && consecutives[lookahead] > 0);
             index--;
         }
 
-        if (positions.Count != patternLength)
-        {
-            return EmptyPositions;
-        }
-
-        positions.Reverse();
-        return positions.ToArray();
+        return false;
     }
 
-    private static MatchSpan[] ToSpans(int[] positions)
+    private static MatchSpan[] ToSpans(int[] positions, int count)
     {
-        if (positions.Length == 0)
+        var runs = 1;
+
+        for (var index = 1; index < count; index++)
         {
-            return Array.Empty<MatchSpan>();
+            if (positions[index] != positions[index - 1] + 1)
+            {
+                runs++;
+            }
         }
 
-        var spans = new List<MatchSpan>(positions.Length);
-        var start = positions[0];
-        var length = 1;
+        var spans = new MatchSpan[runs];
+        var start = 0;
+        var run = 0;
 
-        for (var index = 1; index < positions.Length; index++)
+        for (var index = 1; index <= count; index++)
         {
-            if (positions[index] == positions[index - 1] + 1)
+            if (index < count && positions[index] == positions[index - 1] + 1)
             {
-                length++;
                 continue;
             }
 
-            spans.Add(new MatchSpan(start, length));
-            start = positions[index];
-            length = 1;
+            spans[run++] = new MatchSpan(positions[start], index - start);
+            start = index;
         }
 
-        spans.Add(new MatchSpan(start, length));
-        return spans.ToArray();
+        return spans;
     }
+
+    /// <summary>
+    /// 與 <see cref="NormalizePattern"/> 同一套小寫，ASCII 不進執行階段的文化表。
+    /// </summary>
+    /// <remarks>一次篩選要對每個候選項的每個字元問一次，而識別字幾乎全是 ASCII。</remarks>
+    private static char Fold(char value) =>
+        value < 128
+            ? value is >= 'A' and <= 'Z' ? (char)(value | 0x20) : value
+            : char.ToLowerInvariant(value);
+
+    /// <summary>
+    /// 對齊用的工作陣列，同一條執行緒重複使用。
+    /// </summary>
+    /// <remarks>
+    /// 前綴只有兩三個字時會命中幾千個物件，每一個都要一組分數矩陣；逐次配置是每一鍵幾 MB 的短命陣列。
+    /// 名稱至多一兩百字，留著的那一份很小。
+    /// </remarks>
+    private sealed class Buffers
+    {
+        public int[] Bonuses = Array.Empty<int>();
+        public int[] FirstRowScores = Array.Empty<int>();
+        public int[] FirstRowConsecutive = Array.Empty<int>();
+        public int[] FirstOccurrences = Array.Empty<int>();
+        public int[] Scores = Array.Empty<int>();
+        public int[] Consecutives = Array.Empty<int>();
+        public int[] Positions = Array.Empty<int>();
+
+        /// <summary>至少 <paramref name="length"/> 格；內容是上一次留下的。</summary>
+        public static int[] Rent(ref int[] buffer, int length)
+        {
+            if (buffer.Length < length)
+            {
+                buffer = new int[Math.Max(length, buffer.Length * 2)];
+            }
+
+            return buffer;
+        }
+    }
+
+    [ThreadStatic]
+    private static Buffers? _buffers;
 
     private static int BonusFor(CharacterClass previous, CharacterClass current)
     {
