@@ -145,23 +145,13 @@ internal static class SqlQuickInfoContentBuilder
         // 停在一個叫 Status 的 tinyint 上時，要問的正好是後者。
         // 說明跟著名稱與所屬物件放進同一疊，不另外開一段：那一段留白會讓
         // 「這是誰」與「它是什麼型別」之間多出一道看不出理由的分隔。
-        var caption = new List<object>
-        {
-            new ContainerElement(
-                ContainerElementStyle.Wrapped,
-                SqlIcons.GetImageElement(SuggestionKind.Column),
-                Line(Title(column.Name))),
-                Line(Comment(QuickInfoText.ColumnOf(owner.QualifiedName)))
-        };
-
-        if (BuildDescription(column.Description) is { } description)
-        {
-            caption.Add(description);
-        }
-
         var elements = new List<object>
         {
-            new ContainerElement(ContainerElementStyle.Stacked, caption),
+            BuildCaption(
+                SqlIcons.GetImageElement(SuggestionKind.Column),
+                column.Name,
+                QuickInfoText.ColumnOf(owner.QualifiedName),
+                column.Description),
             new ClassifiedTextElement(BuildColumnRuns(column, includeName: false))
         };
 
@@ -189,16 +179,11 @@ internal static class SqlQuickInfoContentBuilder
         Action? openReference = null,
         Action? openDocs = null)
     {
-        var caption = new List<object>
+        // 用途說明排在簽章之後，不進標題那一疊。
+        var elements = new List<object>
         {
-            new ContainerElement(
-                ContainerElementStyle.Wrapped,
-                SqlIcons.GetImageElement(doc.Kind.ToSuggestionKind()),
-                Line(Title(doc.Name))),
-                Line(Comment(doc.Kind.GetDisplayName()))
+            BuildCaption(SqlIcons.GetImageElement(doc.Kind.ToSuggestionKind()), doc.Name, doc.Kind.GetDisplayName(), description: null)
         };
-
-        var elements = new List<object> { new ContainerElement(ContainerElementStyle.Stacked, caption) };
         var body = new List<object>();
 
         if (doc.Signature.Length > 0)
@@ -233,12 +218,7 @@ internal static class SqlQuickInfoContentBuilder
 
         if (openReference is not null)
         {
-            footer.Add(new ClassifiedTextRun(
-                PredefinedClassificationTypeNames.Identifier,
-                QuickInfoText.OpenReference,
-                openReference,
-                QuickInfoText.OpenReferenceTooltip,
-                ClassifiedTextRunStyle.Underline));
+            footer.Add(Link(QuickInfoText.OpenReference, openReference, QuickInfoText.OpenReferenceTooltip));
         }
 
         if (openDocs is not null)
@@ -248,12 +228,7 @@ internal static class SqlQuickInfoContentBuilder
                 footer.Add(Text(LinkGap));
             }
 
-            footer.Add(new ClassifiedTextRun(
-                PredefinedClassificationTypeNames.Identifier,
-                QuickInfoText.OnlineDocs,
-                openDocs,
-                QuickInfoText.OnlineDocsTooltip,
-                ClassifiedTextRunStyle.Underline));
+            footer.Add(Link(QuickInfoText.OnlineDocs, openDocs, QuickInfoText.OnlineDocsTooltip));
         }
 
         if (footer.Count > 0)
@@ -272,32 +247,16 @@ internal static class SqlQuickInfoContentBuilder
     /// 平台的說明面板字寬不等、行距調不了，<c>-- ====</c> 這類分隔線在裡面畫出來是參差的一團；
     /// 以前依行數分兩邊畫，同一類項目在清單上移動時一下是面板、一下是預覽，也看不出規則。
     /// </remarks>
-    public static ContainerElement BuildSnippet(SqlSnippet snippet)
-    {
-        var caption = new List<object>
+    public static ContainerElement BuildSnippet(SqlSnippet snippet) =>
+        Sections(new object[]
         {
-            new ContainerElement(
-                ContainerElementStyle.Wrapped,
-                SqlIcons.GetImageElement(SuggestionKind.Snippet),
-                Line(Title(snippet.Title))),
-                Line(Comment(SqlKindText.Snippet))
-        };
-
-        if (BuildDescription(snippet.Description) is { } description)
-        {
-            caption.Add(description);
-        }
-
-        return Sections(new object[] { new ContainerElement(ContainerElementStyle.Stacked, caption) });
-    }
+            BuildCaption(
+                SqlIcons.GetImageElement(SuggestionKind.Snippet), snippet.Title, SqlKindText.Snippet, snippet.Description)
+        });
 
     /// <summary>
     /// 提示最後一行的連結。
     /// </summary>
-    /// <remarks>
-    /// <see cref="ClassifiedTextRun"/> 接受 navigationAction，編輯器會把它畫成可點擊的連結——
-    /// 不必自製 WPF 就能從提示走到面板。
-    /// </remarks>
     private static ClassifiedTextElement? BuildFooter(Action? openStructure, int hiddenCount)
     {
         if (openStructure is null)
@@ -312,12 +271,7 @@ internal static class SqlQuickInfoContentBuilder
             runs.Add(Comment(QuickInfoText.MoreHidden(hiddenCount) + LinkGap));
         }
 
-        runs.Add(new ClassifiedTextRun(
-            PredefinedClassificationTypeNames.Identifier,
-            QuickInfoText.OpenStructure,
-            openStructure,
-            QuickInfoText.OpenStructureTooltip,
-            ClassifiedTextRunStyle.Underline));
+        runs.Add(Link(QuickInfoText.OpenStructure, openStructure, QuickInfoText.OpenStructureTooltip));
 
         return new ClassifiedTextElement(runs);
     }
@@ -433,12 +387,16 @@ internal static class SqlQuickInfoContentBuilder
             summary += " · " + suffix;
         }
 
+        return BuildCaption(SqlIcons.GetImageElement(objectInfo.Kind), objectInfo.QualifiedName, summary, description);
+    }
+
+    /// <summary>每一種提示最上面那一疊：圖示與名稱、一行摘要，再加上說明（有的話）。</summary>
+    private static ContainerElement BuildCaption(ImageElement icon, string title, string summary, string? description)
+    {
         var lines = new List<object>
         {
-            new ContainerElement(ContainerElementStyle.Wrapped,
-                SqlIcons.GetImageElement(objectInfo.Kind),
-                Line(Title(objectInfo.QualifiedName))),
-                Line(Comment(summary))
+            new ContainerElement(ContainerElementStyle.Wrapped, icon, Line(Title(title))),
+            Line(Comment(summary))
         };
 
         if (BuildDescription(description) is { } text)
@@ -569,6 +527,14 @@ internal static class SqlQuickInfoContentBuilder
 
     private static ClassifiedTextRun Title(string text) =>
         new(PredefinedClassificationTypeNames.Identifier, text, ClassifiedTextRunStyle.Bold);
+
+    /// <summary>提示底部可以點的一段。</summary>
+    /// <remarks>
+    /// <see cref="ClassifiedTextRun"/> 接受 navigationAction，編輯器會把它畫成可點擊的連結——
+    /// 不必自製 WPF 就能從提示走到面板。
+    /// </remarks>
+    private static ClassifiedTextRun Link(string text, Action open, string toolTip) =>
+        new(PredefinedClassificationTypeNames.Identifier, text, open, toolTip, ClassifiedTextRunStyle.Underline);
 
     private static ClassifiedTextRun Keyword(string text) =>
         new(PredefinedClassificationTypeNames.Keyword, text);
