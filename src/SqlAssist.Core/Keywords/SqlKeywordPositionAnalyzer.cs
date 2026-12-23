@@ -193,6 +193,9 @@ public sealed partial class SqlKeywordPositionAnalyzer
     /// <summary>每個位置還沒關上的左括號，第一次問才算，見 <see cref="FindUnclosedParenthesis"/>。</summary>
     private int[]? unclosedParentheses;
 
+    /// <summary>見 <see cref="FirstTriggerOptions"/>。</summary>
+    private int? firstTriggerOptions;
+
     private SqlKeywordPositionAnalyzer(IReadOnlyList<SqlToken> tokens, string textBeforeToken)
     {
         this.tokens = tokens;
@@ -395,7 +398,7 @@ public sealed partial class SqlKeywordPositionAnalyzer
     /// 語句開頭的判準每一次都要問，而往回找一次最壞要走到指令碼開頭：整份指令碼的範圍分析
     /// 會問遍每一句的開頭，那就是平方。一趟算完所有位置之後每次都是查表。
     /// </remarks>
-    private int FindUnclosedParenthesis(int from)
+    internal int FindUnclosedParenthesis(int from)
     {
         if (from < 0 || tokens.Count == 0)
         {

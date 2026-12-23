@@ -21,6 +21,13 @@ namespace SqlAssist.Core.Parsing;
 /// </remarks>
 public static class SqlScopeAnalyzer
 {
+    /// <summary>往外找幾層查詢；更外層的別名看不見。</summary>
+    /// <remarks>
+    /// SQL Server 的子查詢最多巢狀 32 層，寫得過的指令碼都在裡面。不設上限的話遞迴深度跟著貼進來的文字走，
+    /// 而堆疊用完攔不住：整個 SSMS 直接結束，沒存檔的查詢跟著不見。
+    /// </remarks>
+    private const int MaximumDepth = 32;
+
     /// <summary>會在後面接資料來源的關鍵字。</summary>
     /// <remarks>
     /// MERGE、UPDATE 與 DELETE 同理，後面直接是目標，中間可以夾 TOP 子句（<c>MERGE TOP (10) dbo.Loan t USING …</c>、省略 FROM 的
@@ -107,7 +114,7 @@ public static class SqlScopeAnalyzer
         var boundaries = new SqlStatementBoundaries(sql, tokens, caretPosition);
         var caret = FindCaretTokenIndex(tokens, caretPosition);
         var triggerTable = SqlChangeTables.FindTriggerTable(tokens, caret);
-        var scope = AnalyzeAt(boundaries, caret, caretPosition, triggerTable);
+        var scope = AnalyzeAt(boundaries, caret, caretPosition, triggerTable, depth: 0);
 
         // OUTPUT 子句在觸發程序裡時看最內層：那句 DML 的目標。
         var owner = SqlChangeTables.FindOutputTarget(boundaries, caret) is { } target
@@ -143,11 +150,12 @@ public static class SqlScopeAnalyzer
         SqlStatementBoundaries boundaries,
         int last,
         int caretPosition,
-        SqlTableReference? triggerTable)
+        SqlTableReference? triggerTable,
+        int depth)
     {
         var tokens = boundaries.Tokens;
         var start = FindScopeStart(boundaries, last);
-        var outer = AnalyzeEnclosing(boundaries, start, triggerTable);
+        var outer = AnalyzeEnclosing(boundaries, start, triggerTable, depth);
 
         // 範圍起點可能落在最後一個詞法單元之後，例如剛輸入 "FROM (" 的當下。
         if (start >= tokens.Count)
@@ -243,22 +251,23 @@ public static class SqlScopeAnalyzer
     /// <remarks>
     /// 範圍起點緊接在左括號後面，只會是 <see cref="FindScopeStart"/> 認定開啟查詢的那一個——
     /// 分號與 GO 之後的起點前面不是左括號。外層從括號前一個詞元再找一次，
-    /// 每一層都比上一層短，遞迴深度就是子查詢的巢狀層數。
+    /// 每一層都比上一層短，遞迴深度就是子查詢的巢狀層數，由 <see cref="MaximumDepth"/> 擋住。
     /// </remarks>
     private static SqlStatementScope? AnalyzeEnclosing(
         SqlStatementBoundaries boundaries,
         int start,
-        SqlTableReference? triggerTable)
+        SqlTableReference? triggerTable,
+        int depth)
     {
         var tokens = boundaries.Tokens;
         var open = start - 1;
 
-        if (open < 1 || open >= tokens.Count || !tokens[open].IsPunctuation("("))
+        if (depth >= MaximumDepth || open < 1 || open >= tokens.Count || !tokens[open].IsPunctuation("("))
         {
             return null;
         }
 
-        return AnalyzeAt(boundaries, open - 1, tokens[open].Start, triggerTable);
+        return AnalyzeAt(boundaries, open - 1, tokens[open].Start, triggerTable, depth + 1);
     }
 
     /// <summary>最後一個起點在游標之前的詞法單元。</summary>

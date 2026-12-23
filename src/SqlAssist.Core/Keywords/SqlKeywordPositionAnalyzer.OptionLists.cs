@@ -169,12 +169,41 @@ public sealed partial class SqlKeywordPositionAnalyzer
     /// 選項只改觸發程序怎麼執行，不改標頭之後接什麼：<c>ON DATABASE WITH ENCRYPTION, EXECUTE AS SELF AFTER</c> 的事件
     /// 與 <c>ON DATABASE AFTER</c> 相同。片語比對拿它跨過選項，片語不必為每一種選項組合各寫一份；
     /// 選項裡的 <c>EXECUTE</c> 也能開始一句，<c>...</c> 從動詞寫起的比對跨不過去。
+    ///
+    /// 每一項比對不成立都問一次，而走訪會穿過一長串名稱與逗號：沒有觸發程序的指令碼先回掉，
+    /// 不然游標停在兩千個資料行的清單中間，每按一鍵要走幾百萬步。
     /// </remarks>
     internal int SkipTriggerOptions(int last)
     {
+        if (last <= FirstTriggerOptions)
+        {
+            return last;
+        }
+
         var with = TriggerOptions.FindAnchor(this, last, out var atStart);
 
         return with >= 1 && !atStart && IsTriggerTarget(with - 1) ? with - 1 : last;
+    }
+
+    /// <summary>第一個觸發程序標頭的 <c>WITH</c>；沒有時是 <see cref="int.MaxValue"/>。第一次問才掃。</summary>
+    private int FirstTriggerOptions
+    {
+        get
+        {
+            if (firstTriggerOptions is not { } first)
+            {
+                first = 0;
+
+                while (first < tokens.Count && !(tokens[first].IsKeyword("WITH") && IsTriggerTarget(first - 1)))
+                {
+                    first++;
+                }
+
+                firstTriggerOptions = first = first < tokens.Count ? first : int.MaxValue;
+            }
+
+            return first;
+        }
     }
 
     /// <summary>
@@ -751,7 +780,7 @@ public sealed partial class SqlKeywordPositionAnalyzer
     private bool InMerge(int index)
     {
         var start = FindStatementStart(index);
-        var open = SqlTokenNavigator.FindUnclosedParenthesis(tokens, index);
+        var open = FindUnclosedParenthesis(index);
 
         return tokens[open >= start ? open + 1 : start].IsKeyword("MERGE");
     }

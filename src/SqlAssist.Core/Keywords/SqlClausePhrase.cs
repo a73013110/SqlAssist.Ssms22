@@ -197,6 +197,10 @@ public sealed class SqlClausePhrase
     {
         var index = last;
 
+        // 比對到的名稱格先記著，前一項也對上了才問它能不能是名稱：那要判語句開頭與變數宣告，各要往回走一段，
+        // 而候選片語絕大多數在前一個字就對不上。先問的話，一千個引數的 EXEC 每一格都把整份引數重走幾十遍。
+        var pendingName = -1;
+
         for (var element = end - 1; element >= 0; element--)
         {
             if (index < 0)
@@ -204,42 +208,49 @@ public sealed class SqlClausePhrase
                 return -1;
             }
 
-            if (_elements[element].Kind == ElementKind.Rest)
+            if (_elements[element].Kind is ElementKind.Rest or ElementKind.Items)
             {
-                return MatchRest(tokens, index, element, analyzer);
+                if (!TakesPlaceOfName(tokens, pendingName, analyzer))
+                {
+                    return -1;
+                }
+
+                return _elements[element].Kind == ElementKind.Rest
+                    ? MatchRest(tokens, index, element, analyzer)
+                    : MatchItems(tokens, index, element, analyzer);
             }
 
-            if (_elements[element].Kind == ElementKind.Items)
-            {
-                return MatchItems(tokens, index, element, analyzer);
-            }
-
-            // 名稱格收保留字，但不收開始一句的字：WITH CHECK_POLICY = ON⏎CREATE 的 CREATE 是下一句，
-            // 當成 ON {name} 的名稱的話，那一格列的是資料行定義的字，CREATE 之後的 LOGIN 就不見了。
-            // 也不收開資料來源的字：位置分析從它之後讀資料來源，MERGE t AS target USING ( 的 USING 當成 TARGET {name} (* 的名稱的話，
-            // 擴充事件的片語封閉了來源的子查詢（其餘子句錨點照收：= ON 的 ON 是值）。也不收正在宣告的變數：DECLARE @a 是變數的宣告，
-            // 不是 DECLARE c 這種 ISO 游標的名稱，之後是型別。
-            var before = _elements[element].Kind == ElementKind.Name &&
-                (analyzer.IsStatementHead(index) || analyzer.OpensTableSource(index) || DeclaresVariable(tokens, index))
-                    ? Element.Mismatch
-                    : _elements[element].MatchBackward(tokens, index);
+            var before = _elements[element].MatchBackward(tokens, index, analyzer);
 
             // 前後兩項之間可以夾著寫完的觸發程序選項（ON DATABASE WITH ENCRYPTION AFTER）：片語不寫選項，跨過再比一次。
             if (before == Element.Mismatch && element < end - 1 && analyzer.SkipTriggerOptions(index) is var target && target != index)
             {
-                before = _elements[element].MatchBackward(tokens, target);
+                before = _elements[element].MatchBackward(tokens, target, analyzer);
             }
 
-            if (before == Element.Mismatch)
+            if (before == Element.Mismatch || !TakesPlaceOfName(tokens, pendingName, analyzer))
             {
                 return -1;
             }
 
+            pendingName = _elements[element].Kind == ElementKind.Name ? index : -1;
             index = before;
         }
 
-        return index + 1;
+        return TakesPlaceOfName(tokens, pendingName, analyzer) ? index + 1 : -1;
     }
+
+    /// <summary>名稱格比對到的詞元真的是名稱；<paramref name="index"/> 是 -1 時沒有要問的。</summary>
+    /// <remarks>
+    /// 名稱格收保留字，但不收開始一句的字：<c>WITH CHECK_POLICY = ON⏎CREATE</c> 的 CREATE 是下一句，
+    /// 當成 <c>ON {name}</c> 的名稱的話，那一格列的是資料行定義的字，CREATE 之後的 LOGIN 就不見了。
+    /// 也不收開資料來源的字：位置分析從它之後讀資料來源，<c>MERGE t AS target USING (</c> 的 USING 當成
+    /// <c>TARGET {name} (*</c> 的名稱的話，擴充事件的片語封閉了來源的子查詢（其餘子句錨點照收：<c>= ON</c> 的 ON 是值）。
+    /// 也不收正在宣告的變數：<c>DECLARE @a</c> 是變數的宣告，不是 <c>DECLARE c</c> 這種 ISO 游標的名稱，之後是型別。
+    /// </remarks>
+    private static bool TakesPlaceOfName(IReadOnlyList<SqlToken> tokens, int index, SqlKeywordPositionAnalyzer analyzer) =>
+        index < 0 ||
+        !(analyzer.IsStatementHead(index) || analyzer.OpensTableSource(index) || DeclaresVariable(tokens, index));
 
     /// <summary>
     /// <c>...</c> 以 <paramref name="last"/> 結尾：它前面那幾項從這一句的動詞寫起，中間至少隔一個詞元。
@@ -428,7 +439,7 @@ public sealed class SqlClausePhrase
         /// 從 <paramref name="last"/> 往回比對這一項；成立時回傳這一項前面那個詞元的索引，
         /// 否則 <see cref="Mismatch"/>。
         /// </summary>
-        public int MatchBackward(IReadOnlyList<SqlToken> tokens, int last)
+        public int MatchBackward(IReadOnlyList<SqlToken> tokens, int last, SqlKeywordPositionAnalyzer analyzer)
         {
             if (last < 0)
             {
@@ -493,7 +504,7 @@ public sealed class SqlClausePhrase
                         return Mismatch;
                     }
 
-                    var open = SqlTokenNavigator.FindUnclosedParenthesis(tokens, last);
+                    var open = analyzer.FindUnclosedParenthesis(last);
                     return open >= 0 ? open - 1 : Mismatch;
             }
         }
