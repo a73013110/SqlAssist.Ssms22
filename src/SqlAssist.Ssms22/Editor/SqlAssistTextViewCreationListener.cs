@@ -7,6 +7,7 @@ using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Text.Adornments;
 using Microsoft.VisualStudio.Text.Editor;
 using Microsoft.VisualStudio.Utilities;
+using SqlAssist.Core.Completion;
 using SqlAssist.Ssms22.Completion;
 using SqlAssist.Ssms22.Preview;
 using SqlAssist.Ssms22.SqlMemory;
@@ -113,7 +114,8 @@ internal sealed class SqlAssistTextViewCreationListener : IWpfTextViewCreationLi
                 SqlSnippetExpansionController.Attach(textView, adapters, AsyncCompletionBroker);
             }
 
-            // 趁編輯器剛開、SSMS 還不忙的時候先解析連線，否則第一次按鍵要付這筆成本。
+            // 趁編輯器剛開、SSMS 還不忙的時候先建好內建目錄並解析連線，否則第一次按鍵要付這筆成本。
+            SqlAssistPlatformGuard.BeginProbe("預先初始化建議清單", () => SqlCompletionWarmup.RunAsync());
             SqlCompletionServices.GetMetadataService(textView, ServiceProvider).BeginWarmup();
             SqlAssistDiagnostics.WriteAlways("SQL 編輯器已建立，SqlAssist 已載入", textView);
         });

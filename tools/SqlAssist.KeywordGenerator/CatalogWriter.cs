@@ -4,7 +4,7 @@ using System.Text;
 
 namespace SqlAssist.KeywordGenerator;
 
-/// <summary>產物 SqlKeywordCatalog.Generated.cs 的全部內容；產生器的每一階段各填一部分。</summary>
+/// <summary>兩份產物的全部內容；產生器的每一階段各填一部分。</summary>
 internal sealed class CatalogData
 {
     public string ScriptDomVersion { get; init; } = string.Empty;
@@ -34,7 +34,7 @@ internal sealed class CatalogData
     public IReadOnlyList<(string Kind, bool AlsoWords, bool SchemaQualified)> CreatedKinds { get; init; } = [];
 }
 
-/// <summary>把 <see cref="CatalogData"/> 寫成 C#；格式固定，探測結果沒變時重跑的產物逐字相同。</summary>
+/// <summary>把 <see cref="CatalogData"/> 裡片語以外的部分寫成 C#（片語見 <see cref="PhraseTableFormat"/>）；格式固定，探測結果沒變時重跑的產物逐字相同。</summary>
 internal static class CatalogWriter
 {
     // 清單一行最多到這一欄就換行。
@@ -127,41 +127,10 @@ internal static class CatalogWriter
 
         Line("    };");
         Line();
-        Line("    /// <summary>子句片語：游標前的尾巴、探測文字、是否封閉、是否收變數、是否是名稱格、語句到那裡是否已經完整，以及那裡接得上的字。</summary>");
-        Line("    /// <remarks>");
-        Line("    /// 探測文字執行期用不到，輸出來是為了讓測試逐條回驗：片語比對對那段文字");
-        Line("    /// 必須認出同一個片語，兩邊說的才是同一個位置。");
-        Line("    /// </remarks>");
-        Line("    internal static readonly (string Pattern, SqlKeywordPosition After, string Probe, bool Closed, bool TakesVariable, bool TakesName, bool EndsStatement, string[] Words)[] ClausePhrases =");
+        Line("    /// <summary>附加片語開得了一句、關鍵字目錄卻收不到的字（ENABLE、SEND）。</summary>");
+        Line("    internal static readonly string[] PhraseStatementStarters =");
         Line("    {");
-
-        foreach (var phrase in data.Phrases)
-        {
-            Line($"        ({Quote(phrase.Pattern)}, {Flags(phrase.After)}, {Quote(phrase.Probe)}, {Bool(phrase.Closed)}, {Bool(phrase.TakesVariable)}, {Bool(phrase.TakesName)}, {Bool(phrase.EndsStatement)}, new string[]");
-            Line("        {");
-            AppendWrapped(builder, "           ", phrase.Words);
-            Line("        }),");
-        }
-
-        Line("    };");
-        Line();
-        Line("    /// <summary>");
-        Line("    /// 附加片語：比對永遠是「可能」，只把字加進那一格。尾巴是空的只認位置，把關鍵字目錄給不了的片語開頭加進那個位置；");
-        Line("    /// 帶尾巴的照尾巴比對（剖析器分不出字的權限名稱、模組本體的 AS）。");
-        Line("    /// </summary>");
-        Line("    internal static readonly (string Pattern, SqlKeywordPosition After, string Probe, string[] Words)[] AdditivePhrases =");
-        Line("    {");
-
-        foreach (var additive in data.Additive)
-        {
-            Line($"        (\"\", SqlKeywordPosition.{additive.After}, {Quote(additive.Probe)}, new string[] {{ {string.Join(", ", additive.Words.Select(Quote))} }}),");
-        }
-
-        foreach (var phrase in data.TailAdditive)
-        {
-            Line($"        ({Quote(phrase.Pattern)}, {Flags(phrase.After)}, {Quote(phrase.Probe)}, new string[] {{ {string.Join(", ", phrase.Words.Select(Quote))} }}),");
-        }
-
+        AppendWrapped(builder, "       ", data.Additive.Where(additive => additive.After == "StatementStart").SelectMany(additive => additive.Words));
         Line("    };");
         Line();
         Line("    /// <summary>");

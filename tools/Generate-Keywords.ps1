@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    以 ScriptDom 產生 T-SQL 關鍵字目錄（SqlKeywordCatalog.Generated.cs）。
+    以 ScriptDom 產生 T-SQL 關鍵字目錄（SqlKeywordCatalog.Generated.cs）與片語表（SqlClausePhrases.Generated.txt）。
 
 .DESCRIPTION
     關鍵字清單刻意不手寫，改由 Microsoft 自己的剖析器推導，換版本重跑即可更新。
@@ -14,6 +14,9 @@
 
 .PARAMETER OutputPath
     產出的 .cs 檔路徑。
+
+.PARAMETER PhrasesPath
+    產出的片語表路徑；Core 把它內嵌成資源。
 
 .PARAMETER CachePath
     剖析結果快取的路徑，預設在不進版控的 artifacts/cache/。沒有快取的第一次約二十多分鐘，
@@ -32,6 +35,7 @@
 param(
     [string]$SsmsInstallDir,
     [string]$OutputPath = (Join-Path $PSScriptRoot '..\src\SqlAssist.Core\Keywords\SqlKeywordCatalog.Generated.cs'),
+    [string]$PhrasesPath = (Join-Path $PSScriptRoot '..\src\SqlAssist.Core\Keywords\SqlClausePhrases.Generated.txt'),
     [string]$CachePath = (Join-Path $PSScriptRoot '..\artifacts\cache\Generate-Keywords.cache'),
     [switch]$NoCache
 )
@@ -66,6 +70,7 @@ Add-Type -Path (Join-Path $PSScriptRoot 'SqlAssist.KeywordGenerator\bin\Release\
 $options = [SqlAssist.KeywordGenerator.GeneratorOptions]@{
     ScriptDomPath     = $assembly.Location
     OutputPath        = [System.IO.Path]::GetFullPath($OutputPath)
+    PhrasesPath       = [System.IO.Path]::GetFullPath($PhrasesPath)
     CachePath         = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CachePath)
     UseCache          = -not $NoCache
     StatementDocsPath = Join-Path $PSScriptRoot '..\src\SqlAssist.Core\Keywords\BuiltInDocs\statements.json'

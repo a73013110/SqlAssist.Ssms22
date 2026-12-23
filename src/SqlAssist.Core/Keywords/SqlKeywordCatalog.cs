@@ -61,7 +61,8 @@ public static class SqlKeywordCatalog
     private static readonly Dictionary<string, SqlKeywordPosition> Positions =
         ToDictionary(SqlKeywordCatalogData.Keywords);
 
-    private static readonly HashSet<string> PhraseStatementStarters = BuildPhraseStatementStarters();
+    private static readonly HashSet<string> PhraseStatementStarters =
+        new(SqlKeywordCatalogData.PhraseStatementStarters, StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] AllKeywords = BuildAllKeywords();
 
@@ -200,21 +201,6 @@ public static class SqlKeywordCatalog
 
         canonical = word.ToUpperInvariant();
         return true;
-    }
-
-    private static HashSet<string> BuildPhraseStatementStarters()
-    {
-        var words = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var (pattern, after, _, phraseWords) in SqlKeywordCatalogData.AdditivePhrases)
-        {
-            if (pattern.Length == 0 && (after & SqlKeywordPosition.StatementStart) != SqlKeywordPosition.None)
-            {
-                words.UnionWith(phraseWords);
-            }
-        }
-
-        return words;
     }
 
     private static Dictionary<string, SqlKeywordPosition> ToDictionary(KeyValuePair<string, SqlKeywordPosition>[] entries)

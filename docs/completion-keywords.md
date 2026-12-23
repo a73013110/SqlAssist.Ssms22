@@ -6,7 +6,8 @@
 ## 產生與維護
 
 T-SQL 關鍵字由 `tools/Generate-Keywords.ps1` 反射 SSMS 自帶的 ScriptDom 產生，
-commit 進 `Core/Keywords/SqlKeywordCatalog.Generated.cs`，換 SSMS 版本重跑。產生器在 `tools/SqlAssist.KeywordGenerator`，
+commit 進 `Core/Keywords/SqlKeywordCatalog.Generated.cs` 與片語表 `SqlClausePhrases.Generated.txt`
+（內嵌資源：幾千個片語寫成 C# 的話，靜態初始化光 JIT 就要四百毫秒），換 SSMS 版本重跑。產生器在 `tools/SqlAssist.KeywordGenerator`，
 結果快取在 `artifacts/cache/`：只存剖析器的回答（拒收落在
 哪一段、整段完不完整），解讀每次重算；ScriptDom 版本、拒收錯誤碼或 `ProbeFacts.cs` 的 `<cache-facts>`
 區段一變就整份作廢，懷疑不一致時加 `-NoCache` 重建。每個階段都自我驗證，不猜字：

@@ -21,6 +21,9 @@ public sealed class GeneratorOptions
 
     public string OutputPath { get; set; } = string.Empty;
 
+    /// <summary>片語表；Core 把它內嵌成資源。</summary>
+    public string PhrasesPath { get; set; } = string.Empty;
+
     public string CachePath { get; set; } = string.Empty;
 
     /// <summary>false 時不讀舊快取、全部重新剖析，結果照樣寫回。</summary>
@@ -44,7 +47,7 @@ public sealed class GeneratorLog(Action<string> info, Action<string> warning, Ac
 }
 
 /// <summary>
-/// 以 ScriptDom 產生 T-SQL 關鍵字目錄（SqlKeywordCatalog.Generated.cs）。關鍵字清單刻意不手寫，改由 Microsoft
+/// 以 ScriptDom 產生 T-SQL 關鍵字目錄（SqlKeywordCatalog.Generated.cs）與片語表（SqlClausePhrases.Generated.txt）。關鍵字清單刻意不手寫，改由 Microsoft
 /// 自己的剖析器推導，換版本重跑即可更新；每個階段都會自我驗證，不猜任何一個字。
 /// </summary>
 /// <remarks>
@@ -99,9 +102,8 @@ public static class CatalogGenerator
         try
         {
             var catalog = Generate(prober, assembly, templates, docs, functions, log);
-            var output = Path.GetFullPath(options.OutputPath);
-            File.WriteAllText(output, CatalogWriter.Write(catalog), new UTF8Encoding(false));
-            log.Info($"已寫出 {output}");
+            Save(options.OutputPath, CatalogWriter.Write(catalog), log);
+            Save(options.PhrasesPath, PhraseTableFormat.Write(catalog), log);
         }
         catch
         {
@@ -111,6 +113,13 @@ public static class CatalogGenerator
 
         prober.SaveCache(true);
         log.Info($"{prober.CacheSummary()}，快取：{prober.CachePath}");
+    }
+
+    private static void Save(string path, string text, GeneratorLog log)
+    {
+        var output = Path.GetFullPath(path);
+        File.WriteAllText(output, text, new UTF8Encoding(false));
+        log.Info($"已寫出 {output}");
     }
 
     private static CatalogData Generate(

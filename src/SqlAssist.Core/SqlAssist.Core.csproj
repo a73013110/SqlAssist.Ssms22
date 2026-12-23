@@ -13,6 +13,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.102.0" />
     <EmbeddedResource Include="Snippets\DefaultSnippets.json" />
+    <!-- 產生的片語表；不寫成 C# 的理由見 SqlClausePhraseTable。 -->
+    <EmbeddedResource Include="Keywords\SqlClausePhrases.Generated.txt" WithCulture="false" />
     <!-- 依種類拆開：函式、型別與提示、語句、系統程序，加上共用的對照表。 -->
     <EmbeddedResource Include="Keywords\BuiltInDocs\functions.json" />
     <EmbeddedResource Include="Keywords\BuiltInDocs\types-hints.json" />

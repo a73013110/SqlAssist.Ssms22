@@ -1,5 +1,5 @@
 using System;
-using System.Linq;
+using System.Threading;
 
 namespace SqlAssist.Core.Localization;
 
@@ -12,26 +12,14 @@ namespace SqlAssist.Core.Localization;
 /// </remarks>
 public sealed class SqlLanguageCache<T>
 {
-    private readonly Lazy<T>[] _values;
+    private readonly Func<SqlLanguage, T> _factory;
+
+    // 片語每個一份、總共幾千份，絕大多數從來不會被問到：Lazy 也等問到那個語言才建。
+    private readonly Lazy<T>?[] _values = new Lazy<T>?[SqlLanguage.All.Count];
 
     public SqlLanguageCache(Func<SqlLanguage, T> factory)
     {
-        if (factory is null)
-        {
-            throw new ArgumentNullException(nameof(factory));
-        }
-
-        // 工廠在那個語言的範圍裡執行：裡面取的產生文字（DataTypeText.Int）與參數給的語言一致，
-        // 即使是從 For(其他語言) 進來的。
-        _values = SqlLanguage.All
-            .Select(language => new Lazy<T>(() =>
-            {
-                using (SqlText.Use(language))
-                {
-                    return factory(language);
-                }
-            }))
-            .ToArray();
+        _factory = factory ?? throw new ArgumentNullException(nameof(factory));
     }
 
     /// <summary><see cref="SqlText.Current"/> 那一份。</summary>
@@ -44,6 +32,22 @@ public sealed class SqlLanguageCache<T>
             throw new ArgumentNullException(nameof(language));
         }
 
-        return _values[language.Index].Value;
+        ref var slot = ref _values[language.Index];
+        return (Volatile.Read(ref slot) ?? Create(ref slot, language)).Value;
+    }
+
+    private Lazy<T> Create(ref Lazy<T>? slot, SqlLanguage language)
+    {
+        // 工廠在那個語言的範圍裡執行：裡面取的產生文字（DataTypeText.Int）與參數給的語言一致，
+        // 即使是從 For(其他語言) 進來的。
+        var created = new Lazy<T>(() =>
+        {
+            using (SqlText.Use(language))
+            {
+                return _factory(language);
+            }
+        });
+
+        return Interlocked.CompareExchange(ref slot, created, null) ?? created;
     }
 }

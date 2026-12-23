@@ -15,7 +15,7 @@ namespace SqlAssist.Core.Keywords;
 /// </remarks>
 public static class SqlClausePhraseCatalog
 {
-    private static readonly SqlClausePhrase[] Phrases = Build();
+    private static readonly SqlClausePhrase[] Phrases = SqlClausePhraseTable.Load();
 
     /// <summary>最後一項是字面值的片語，依那個字分桶；桶內項數多的排前面。</summary>
     private static readonly Dictionary<string, SqlClausePhrase[]> ByLastWord = IndexByLastWord();
@@ -482,29 +482,6 @@ public static class SqlClausePhraseCatalog
         }
 
         return phrase.IsAdditive ? phrase.Tentative : phrase.Certain;
-    }
-
-    private static SqlClausePhrase[] Build()
-    {
-        var data = SqlKeywordCatalogData.ClausePhrases;
-        var additive = SqlKeywordCatalogData.AdditivePhrases;
-        var phrases = new SqlClausePhrase[data.Length + additive.Length];
-
-        for (var index = 0; index < data.Length; index++)
-        {
-            var (pattern, after, probe, closed, takesVariable, takesName, endsStatement, words) = data[index];
-            phrases[index] = new SqlClausePhrase(
-                pattern, after, probe, closed, endsStatement, words, takesVariable: takesVariable, takesName: takesName);
-        }
-
-        for (var index = 0; index < additive.Length; index++)
-        {
-            var (pattern, after, probe, words) = additive[index];
-            phrases[data.Length + index] = new SqlClausePhrase(
-                pattern, after, probe, isClosed: false, endsStatement: false, words, isAdditive: true);
-        }
-
-        return phrases;
     }
 
     private static Dictionary<string, SqlClausePhrase[]> IndexByLastWord() => IndexBy(phrase => phrase.LastWord);

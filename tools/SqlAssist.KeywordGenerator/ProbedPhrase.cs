@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace SqlAssist.KeywordGenerator;
 
-/// <summary>探測出來的片語，產物 ClausePhrases 的一列；一般片語、清單片語與併過位置的都是這一種。</summary>
+/// <summary>探測出來的片語，片語表的一列；一般片語、清單片語與併過位置的都是這一種。</summary>
 public sealed class ProbedPhrase
 {
     public ProbedPhrase(string pattern, string after, string probe, IEnumerable<string> words)
@@ -57,7 +57,7 @@ public sealed class ProbedPhrase
 
     public List<string> Words { get; set; }
 
-    /// <summary>附加片語：只加字，比對永遠是「可能」；寫進 AdditivePhrases，帶著尾巴。</summary>
+    /// <summary>附加片語：只加字，比對永遠是「可能」；帶著尾巴。</summary>
     public bool Additive { get; set; }
 
     /// <summary>探測時的鍵：同一條尾巴在不同位置是不同的片語。表裡的鍵不分大小寫。</summary>

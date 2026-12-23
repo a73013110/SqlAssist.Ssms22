@@ -23,8 +23,10 @@ namespace SqlAssist.Core.Keywords;
 public sealed class SqlClausePhrase
 {
     private readonly Element[] _elements;
-    private readonly HashSet<string> _wordSet;
     private readonly SqlLanguageCache<IReadOnlyList<SqlSuggestion>> _suggestions;
+
+    // 幾千個片語裡一次只問得到幾個，用到才建；兩個執行緒同時建出的內容相同，蓋掉哪一份都對。
+    private HashSet<string>? _wordSet;
 
     internal SqlClausePhrase(
         string pattern,
@@ -48,7 +50,6 @@ public sealed class SqlClausePhrase
         Words = words;
         _elements = Parse(pattern);
         Length = _elements.Count(element => element.Kind is not (ElementKind.Items or ElementKind.Rest));
-        _wordSet = new HashSet<string>(Array.ConvertAll(words, FirstWord), StringComparer.OrdinalIgnoreCase);
         _suggestions = new SqlLanguageCache<IReadOnlyList<SqlSuggestion>>(_ => BuildSuggestions());
         Certain = new SqlClausePhraseMatch(this, isCertain: true);
         Tentative = new SqlClausePhraseMatch(this, isCertain: false);
@@ -163,7 +164,8 @@ public sealed class SqlClausePhrase
     internal int Length { get; }
 
     /// <summary><paramref name="word"/> 是不是這個片語接得上的字；多字的一項認它的第一個字。</summary>
-    internal bool Offers(string word) => _wordSet.Contains(word);
+    internal bool Offers(string word) =>
+        (_wordSet ??= new HashSet<string>(Words.Select(FirstWord), StringComparer.OrdinalIgnoreCase)).Contains(word);
 
     /// <summary>一項的第一個字：<c>ASYMMETRIC KEY</c> 在這一格接得上的是 <c>ASYMMETRIC</c>。</summary>
     internal static string FirstWord(string item)
