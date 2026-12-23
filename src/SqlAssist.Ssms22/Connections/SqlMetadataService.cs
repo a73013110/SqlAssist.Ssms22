@@ -355,11 +355,7 @@ internal sealed class SqlMetadataService : IDisposable
             return null;
         }
 
-        var catalog = ScopeTo(PeekCatalog(), objectInfo);
-
-        return catalog is not null && catalog.TryGetCachedDetail(objectInfo.ObjectId, out var detail)
-            ? detail
-            : null;
+        return ScopeTo(PeekCatalog(), objectInfo)?.FindCachedDetail(objectInfo.ObjectId);
     }
 
     /// <summary>
@@ -379,7 +375,7 @@ internal sealed class SqlMetadataService : IDisposable
 
         var catalog = ScopeTo(PeekCatalog(), objectInfo);
 
-        if (catalog is null || catalog.TryGetCachedDetail(objectInfo.ObjectId, out _))
+        if (catalog is null || catalog.FindCachedDetail(objectInfo.ObjectId) is not null)
         {
             return;
         }
@@ -488,11 +484,7 @@ internal sealed class SqlMetadataService : IDisposable
             return null;
         }
 
-        var catalog = ScopeTo(PeekCatalog(), objectInfo);
-
-        return catalog is not null && catalog.TryGetCachedStructure(objectInfo.ObjectId, out var structure)
-            ? structure
-            : null;
+        return ScopeTo(PeekCatalog(), objectInfo)?.FindCachedStructure(objectInfo.ObjectId);
     }
 
     /// <summary>

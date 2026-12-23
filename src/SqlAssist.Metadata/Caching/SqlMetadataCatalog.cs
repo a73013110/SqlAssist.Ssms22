@@ -23,7 +23,7 @@ namespace SqlAssist.Metadata.Caching;
 /// </remarks>
 public sealed class SqlMetadataCatalog
 {
-    /// <summary>明細快取的上限。超過時整批清掉，換取實作簡單與可預期的記憶體用量。</summary>
+    /// <summary>明細與結構快取各自的上限。</summary>
     private const int MaximumCachedDetails = 256;
 
     /// <summary>載入失敗之後隔多久才願意再試一次。</summary>
@@ -41,9 +41,9 @@ public sealed class SqlMetadataCatalog
     private const int RemoteCommandTimeoutSeconds = 8;
 
     private readonly SemaphoreSlim _snapshotGate = new(1, 1);
-    private readonly object _detailLock = new();
-    private readonly Dictionary<int, SqlObjectDetail> _details = new();
-    private readonly Dictionary<int, SqlObjectStructure> _structures = new();
+    private readonly object _snapshotLock = new();
+    private readonly SqlObjectCache<SqlObjectDetail> _details = new(MaximumCachedDetails);
+    private readonly SqlObjectCache<SqlObjectStructure> _structures = new(MaximumCachedDetails);
     private readonly ISqlConnectionSource _connectionSource;
     private readonly TimeSpan _lifetime;
     private readonly int _commandTimeoutSeconds;
@@ -119,15 +119,16 @@ public sealed class SqlMetadataCatalog
             _catalogEntityFailures.Clear();
         }
 
-        lock (_detailLock)
+        lock (_snapshotLock)
         {
             // 清除期間仍在飛的第一層查詢不得把舊清單寫回來。
             _snapshotVersion++;
             Volatile.Write(ref _snapshot, SqlDatabaseSnapshot.Empty);
             Volatile.Write(ref _failedAtTicks, 0);
-            _details.Clear();
-            _structures.Clear();
         }
+
+        _details.Clear();
+        _structures.Clear();
     }
 
     /// <summary>
@@ -139,11 +140,8 @@ public sealed class SqlMetadataCatalog
     /// </remarks>
     public void InvalidateObject(int objectId)
     {
-        lock (_detailLock)
-        {
-            _details.Remove(objectId);
-            _structures.Remove(objectId);
-        }
+        _details.Remove(objectId);
+        _structures.Remove(objectId);
     }
 
     /// <summary>第一層資料是否仍在有效期內。</summary>
@@ -205,6 +203,19 @@ public sealed class SqlMetadataCatalog
         }
     }
 
+    private void RecordFailure()
+    {
+        Volatile.Write(ref _failedAtTicks, DateTimeOffset.UtcNow.UtcTicks);
+    }
+
+    private bool IsInFailureBackoff()
+    {
+        var failedAt = Volatile.Read(ref _failedAtTicks);
+
+        return failedAt != 0 &&
+               DateTimeOffset.UtcNow.UtcTicks - failedAt < _failureBackoff.Ticks;
+    }
+
     /// <summary>
     /// 跑一次載入；資料庫本身說不行時回傳 null。
     /// </summary>
@@ -220,19 +231,6 @@ public sealed class SqlMetadataCatalog
     ///
     /// 失敗的結果一律不進快取：那會讓連線恢復之後仍然拿到空的。
     /// </remarks>
-    private void RecordFailure()
-    {
-        Volatile.Write(ref _failedAtTicks, DateTimeOffset.UtcNow.UtcTicks);
-    }
-
-    private bool IsInFailureBackoff()
-    {
-        var failedAt = Volatile.Read(ref _failedAtTicks);
-
-        return failedAt != 0 &&
-               DateTimeOffset.UtcNow.UtcTicks - failedAt < _failureBackoff.Ticks;
-    }
-
     /// <param name="operation">
     /// 哪一條查詢。降級之後畫面上分不出「連線斷了」與「這條查詢寫錯了」，
     /// 而紀錄檔裡唯一分得出來的線索就是這個名稱加上伺服器說的那句話；
@@ -280,6 +278,36 @@ public sealed class SqlMetadataCatalog
             notification.Fail();
             hop?.Fail();
             throw;
+        }
+    }
+
+    /// <summary>在執行緒集區上跑 <see cref="TryLoad{T}"/>：開連線與讀資料都是同步的，不能占住呼叫端。</summary>
+    private Task<T?> LoadAsync<T>(string operation, NotificationOrigin origin, Func<T> load, string subject, CancellationToken cancellationToken)
+        where T : class =>
+        Task.Run(() => TryLoad(operation, origin, load, subject), cancellationToken);
+
+    /// <summary>
+    /// 快取裡有就回快取；沒有的話同一時間只讓一條執行緒去查，其餘等它查完再看一次快取。
+    /// </summary>
+    /// <param name="find">看快取；沒有現成的答案時回 null。</param>
+    /// <param name="load">真的去查並寫進快取。</param>
+    private static async Task<T> GetOrLoadAsync<T>(SemaphoreSlim gate, Func<T?> find, Func<Task<T>> load, CancellationToken cancellationToken)
+        where T : class
+    {
+        if (find() is { } cached)
+        {
+            return cached;
+        }
+
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return find() ?? await load().ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
         }
     }
 
@@ -361,7 +389,7 @@ public sealed class SqlMetadataCatalog
         NotificationOrigin origin)
     {
         var loaded = TryLoad(NotificationCatalog.LoadingObjects, origin, () => LoadSnapshot(cancellationToken));
-        lock (_detailLock)
+        lock (_snapshotLock)
         {
             if (_snapshotVersion != version)
             {
@@ -411,29 +439,15 @@ public sealed class SqlMetadataCatalog
     /// 查不到時回傳空清單並且<b>不</b>記進快取，與第一層同一條規則：
     /// 連線恢復之後下一次會自然再試一次。
     /// </remarks>
-    public async Task<IReadOnlyList<SqlObjectInfo>> GetSystemObjectsAsync(
-        CancellationToken cancellationToken)
+    public Task<IReadOnlyList<SqlObjectInfo>> GetSystemObjectsAsync(CancellationToken cancellationToken)
     {
-        if (Volatile.Read(ref _systemObjects) is { } cached)
+        return GetOrLoadAsync(_systemGate, () => Volatile.Read(ref _systemObjects), LoadAndStoreAsync, cancellationToken);
+
+        async Task<IReadOnlyList<SqlObjectInfo>> LoadAndStoreAsync()
         {
-            return cached;
-        }
-
-        await _systemGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            if (Volatile.Read(ref _systemObjects) is { } raced)
-            {
-                return raced;
-            }
-
-            var loaded = await Task
-                .Run(
-                    () => TryLoad(NotificationCatalog.LoadingSystemObjects, NotificationOrigin.Typing,
-                        () => LoadSystemObjects(cancellationToken)),
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var loaded = await LoadAsync(
+                NotificationCatalog.LoadingSystemObjects, NotificationOrigin.Typing,
+                () => LoadSystemObjects(cancellationToken), subject: "", cancellationToken).ConfigureAwait(false);
 
             if (loaded is null)
             {
@@ -442,16 +456,12 @@ public sealed class SqlMetadataCatalog
 
             Volatile.Write(ref _systemObjects, loaded);
 
-            lock (_detailLock)
+            lock (_snapshotLock)
             {
                 Volatile.Write(ref _snapshot, CachedSnapshot.WithSystemObjects(loaded));
             }
 
             return loaded;
-        }
-        finally
-        {
-            _systemGate.Release();
         }
     }
 
@@ -518,27 +528,15 @@ public sealed class SqlMetadataCatalog
             return SqlInstanceListData.Empty;
         }
 
-        if (TryGetCachedInstanceList(list, out var cached))
+        return await GetOrLoadAsync(_instanceListGate, () => FindInstanceList(list), LoadAndStoreAsync, cancellationToken)
+            .ConfigureAwait(false);
+
+        async Task<SqlInstanceListData> LoadAndStoreAsync()
         {
-            return cached;
-        }
-
-        await _instanceListGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            if (TryGetCachedInstanceList(list, out var raced))
-            {
-                return raced;
-            }
-
             var query = SqlInstanceListQuery.For(list);
-            var loaded = await Task
-                .Run(
-                    () => TryLoad(query.EntriesTitle, NotificationOrigin.Typing,
-                        () => LoadInstanceList(list, query, cancellationToken)),
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var loaded = await LoadAsync(
+                query.EntriesTitle, NotificationOrigin.Typing,
+                () => LoadInstanceList(list, query, cancellationToken), subject: "", cancellationToken).ConfigureAwait(false);
 
             if (loaded is null)
             {
@@ -553,10 +551,6 @@ public sealed class SqlMetadataCatalog
             }
 
             return loaded;
-        }
-        finally
-        {
-            _instanceListGate.Release();
         }
     }
 
@@ -593,26 +587,14 @@ public sealed class SqlMetadataCatalog
             return select(await GetSnapshotAsync(cancellationToken).ConfigureAwait(false));
         }
 
-        if (TryGetCachedCatalogEntity(entity, out var cached))
+        return await GetOrLoadAsync(_catalogEntityGate, () => FindCatalogEntity(entity), LoadAndStoreAsync, cancellationToken)
+            .ConfigureAwait(false);
+
+        async Task<IReadOnlyList<string>> LoadAndStoreAsync()
         {
-            return cached;
-        }
-
-        await _catalogEntityGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            if (TryGetCachedCatalogEntity(entity, out var raced))
-            {
-                return raced;
-            }
-
-            var loaded = await Task
-                .Run(
-                    () => TryLoad(NotificationCatalog.LoadingCatalogEntities, NotificationOrigin.Typing,
-                        () => LoadCatalogEntity(query.Text!, cancellationToken), entity.KindText),
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var loaded = await LoadAsync(
+                NotificationCatalog.LoadingCatalogEntities, NotificationOrigin.Typing,
+                () => LoadCatalogEntity(query.Text!, cancellationToken), entity.KindText, cancellationToken).ConfigureAwait(false);
 
             lock (_catalogEntities)
             {
@@ -628,33 +610,23 @@ public sealed class SqlMetadataCatalog
 
             return loaded;
         }
-        finally
-        {
-            _catalogEntityGate.Release();
-        }
     }
 
-    /// <summary>快取裡還新鮮的名稱，或退避期間內的空名單；兩者都不必查。</summary>
-    private bool TryGetCachedCatalogEntity(SqlCatalogEntity entity, out IReadOnlyList<string> names)
+    /// <summary>快取裡還新鮮的名稱，或退避期間內的空名單；兩者都不必查。都不是時為 null。</summary>
+    private IReadOnlyList<string>? FindCatalogEntity(SqlCatalogEntity entity)
     {
         lock (_catalogEntities)
         {
             if (_catalogEntities.TryGetValue(entity, out var hit) && DateTimeOffset.UtcNow - hit.LoadedAt < _lifetime)
             {
-                names = hit.Names;
-                return true;
+                return hit.Names;
             }
 
-            if (_catalogEntityFailures.TryGetValue(entity, out var failedAt) &&
-                DateTimeOffset.UtcNow.UtcTicks - failedAt < _failureBackoff.Ticks)
-            {
-                names = Array.Empty<string>();
-                return true;
-            }
+            return _catalogEntityFailures.TryGetValue(entity, out var failedAt) &&
+                DateTimeOffset.UtcNow.UtcTicks - failedAt < _failureBackoff.Ticks
+                    ? Array.Empty<string>()
+                    : null;
         }
-
-        names = null!;
-        return false;
     }
 
     private List<string> LoadCatalogEntity(string text, CancellationToken cancellationToken)
@@ -663,31 +635,19 @@ public sealed class SqlMetadataCatalog
         return ReadList(connection, text, record => record.GetString(0), cancellationToken);
     }
 
-    private bool TryGetCachedInstanceList(SqlInstanceList list, out SqlInstanceListData data)
+    private SqlInstanceListData? FindInstanceList(SqlInstanceList list)
     {
         lock (_instanceLists)
         {
-            return _instanceLists.TryGetValue(list.Target, out data!);
+            return _instanceLists.TryGetValue(list.Target, out var data) ? data : null;
         }
     }
 
     /// <summary>不觸發查詢，只看第二層快取裡有沒有。</summary>
-    public bool TryGetCachedDetail(int objectId, out SqlObjectDetail detail)
-    {
-        lock (_detailLock)
-        {
-            return _details.TryGetValue(objectId, out detail!);
-        }
-    }
+    public SqlObjectDetail? FindCachedDetail(int objectId) => _details.Find(objectId);
 
     /// <summary>不觸發查詢，只看第四層快取裡有沒有。</summary>
-    public bool TryGetCachedStructure(int objectId, out SqlObjectStructure structure)
-    {
-        lock (_detailLock)
-        {
-            return _structures.TryGetValue(objectId, out structure!);
-        }
-    }
+    public SqlObjectStructure? FindCachedStructure(int objectId) => _structures.Find(objectId);
 
     /// <summary>取得單一物件的欄位、參數與定義；結果會被快取。</summary>
     /// <returns>資料庫取不到時為 <c>null</c>；理由見 <see cref="TryLoad{T}"/>。</returns>
@@ -704,46 +664,18 @@ public sealed class SqlMetadataCatalog
             throw new ArgumentNullException(nameof(objectInfo));
         }
 
-        SqlObjectDetail? hit;
-
-        lock (_detailLock)
+        if (_details.Find(objectInfo.ObjectId) is { } hit)
         {
-            _details.TryGetValue(objectInfo.ObjectId, out hit);
-        }
-
-        if (hit is not null)
-        {
-            // 記在鎖外：通知會廣播出去，而那條路上有 UI 派送——不該壓在明細鎖裡。
             NoteCacheHit(origin, objectInfo.QualifiedName);
             return hit;
         }
 
-        var detail = await Task
-            .Run(
-                () => TryLoad(
-                    NotificationCatalog.LoadingColumns,
-                    origin,
-                    () => LoadDetail(objectInfo, cancellationToken),
-                    objectInfo.QualifiedName),
-                cancellationToken)
-            .ConfigureAwait(false);
+        var version = _details.Version;
+        var detail = await LoadAsync(
+            NotificationCatalog.LoadingColumns, origin,
+            () => LoadDetail(objectInfo, cancellationToken), objectInfo.QualifiedName, cancellationToken).ConfigureAwait(false);
 
-        if (detail is null)
-        {
-            return null;
-        }
-
-        lock (_detailLock)
-        {
-            if (_details.Count >= MaximumCachedDetails)
-            {
-                _details.Clear();
-            }
-
-            _details[objectInfo.ObjectId] = detail;
-        }
-
-        return detail;
+        return detail is null ? null : _details.Store(objectInfo.ObjectId, detail, version);
     }
 
     /// <summary>
@@ -768,18 +700,13 @@ public sealed class SqlMetadataCatalog
             throw new ArgumentNullException(nameof(objectInfo));
         }
 
-        SqlObjectStructure? hit;
-
-        lock (_detailLock)
-        {
-            _structures.TryGetValue(objectInfo.ObjectId, out hit);
-        }
-
-        if (hit is not null)
+        if (_structures.Find(objectInfo.ObjectId) is { } hit)
         {
             NoteCacheHit(origin, objectInfo.QualifiedName);
             return hit;
         }
+
+        var version = _structures.Version;
 
         if (await GetDetailAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false) is not { } detail)
         {
@@ -790,9 +717,8 @@ public sealed class SqlMetadataCatalog
         // 指令碼與預覽都走既有的那條路，這一層不另組任何一段 T-SQL。
         if (objectInfo.Kind == SqlObjectKind.Constraint)
         {
-            return Cache(objectInfo, new SqlObjectStructure(
-                detail,
-                parent: await LoadConstraintParentAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false)));
+            var parent = await LoadConstraintParentAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false);
+            return _structures.Store(objectInfo.ObjectId, new SqlObjectStructure(detail, parent: parent), version);
         }
 
         // 索引與外來鍵只有本身就是一張資料表的那幾類查得出東西。資料表值函式
@@ -800,18 +726,12 @@ public sealed class SqlMetadataCatalog
         // CREATE FUNCTION——為它多跑一次第四層查詢，換不到任何顯示得出來的分頁。
         if (!objectInfo.Kind.IsTableShaped())
         {
-            return Cache(objectInfo, new SqlObjectStructure(detail));
+            return _structures.Store(objectInfo.ObjectId, new SqlObjectStructure(detail), version);
         }
 
-        var structure = await Task
-            .Run(
-                () => TryLoad(
-                    NotificationCatalog.LoadingIndexes,
-                    origin,
-                    () => LoadStructure(detail, cancellationToken),
-                    objectInfo.QualifiedName),
-                cancellationToken)
-            .ConfigureAwait(false);
+        var structure = await LoadAsync(
+            NotificationCatalog.LoadingIndexes, origin,
+            () => LoadStructure(detail, cancellationToken), objectInfo.QualifiedName, cancellationToken).ConfigureAwait(false);
 
         // 第四層失敗不回 null。回 null 的話呼叫端分不出「連不上」與「這一條查詢
         // 壞了」，而結構預覽對 null 只有一句「沒有可用的連線」——第二層明明已經
@@ -822,7 +742,7 @@ public sealed class SqlMetadataCatalog
         // 這一份不進快取——失敗不進快取，否則連線恢復之後仍然拿到殘缺的那一份。
         return structure is null
             ? new SqlObjectStructure(detail, structureUnavailable: true)
-            : Cache(objectInfo, structure);
+            : _structures.Store(objectInfo.ObjectId, structure, version);
     }
 
     /// <summary>
@@ -873,15 +793,9 @@ public sealed class SqlMetadataCatalog
     {
         if (child is null) throw new ArgumentNullException(nameof(child));
 
-        var rows = await Task
-            .Run(
-                () => TryLoad(
-                    NotificationCatalog.LoadingObjects,
-                    origin,
-                    () => LoadParent(child, cancellationToken),
-                    child.QualifiedName),
-                cancellationToken)
-            .ConfigureAwait(false);
+        var rows = await LoadAsync(
+            NotificationCatalog.LoadingObjects, origin,
+            () => LoadParent(child, cancellationToken), child.QualifiedName, cancellationToken).ConfigureAwait(false);
 
         return rows is { Count: > 0 } ? rows[0] : null;
     }
@@ -898,21 +812,6 @@ public sealed class SqlMetadataCatalog
             record => SqlMetadataReader.ReadObjectParent(record, child.DatabaseName, child.ServerName),
             cancellationToken,
             child.ObjectId);
-    }
-
-    private SqlObjectStructure Cache(SqlObjectInfo objectInfo, SqlObjectStructure structure)
-    {
-        lock (_detailLock)
-        {
-            if (_structures.Count >= MaximumCachedDetails)
-            {
-                _structures.Clear();
-            }
-
-            _structures[objectInfo.ObjectId] = structure;
-        }
-
-        return structure;
     }
 
     private SqlObjectStructure LoadStructure(SqlObjectDetail detail, CancellationToken cancellationToken)

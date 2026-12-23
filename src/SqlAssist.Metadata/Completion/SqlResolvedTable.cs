@@ -60,7 +60,7 @@ public readonly struct SqlResolvedTable
             return null;
         }
 
-        var cached = catalog.TryGetCachedDetail(matches[0].ObjectId, out _);
+        var cached = catalog.FindCachedDetail(matches[0].ObjectId) is not null;
         var detail = await catalog
             .GetDetailAsync(matches[0], cancellationToken, NotificationOrigin.Typing)
             .ConfigureAwait(false);
@@ -90,7 +90,7 @@ public readonly struct SqlResolvedTable
 
         var matches = snapshot.Find(table.ObjectName, table.SchemaName);
 
-        if (matches.Count == 0 || !catalog.TryGetCachedDetail(matches[0].ObjectId, out var detail))
+        if (matches.Count == 0 || catalog.FindCachedDetail(matches[0].ObjectId) is not { } detail)
         {
             return false;
         }

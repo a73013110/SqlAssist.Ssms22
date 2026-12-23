@@ -235,7 +235,7 @@ public sealed class SqlCatalogCompletionMetadata : ISqlCompletionMetadata
                 .FindObjectsAsync(table.ObjectName, table.SchemaName, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (matches.Count == 0 || catalog.TryGetCachedDetail(matches[0].ObjectId, out _))
+            if (matches.Count == 0 || catalog.FindCachedDetail(matches[0].ObjectId) is not null)
             {
                 continue;
             }

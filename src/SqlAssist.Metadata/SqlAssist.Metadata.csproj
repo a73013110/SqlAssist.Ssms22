@@ -6,6 +6,9 @@
     <Platforms>AnyCPU;x64</Platforms>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="SqlAssist.Metadata.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\SqlAssist.Core\SqlAssist.Core.csproj" />
   </ItemGroup>
 </Project>

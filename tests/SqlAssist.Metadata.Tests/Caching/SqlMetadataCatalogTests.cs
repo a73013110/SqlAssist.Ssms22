@@ -64,7 +64,7 @@ public sealed class SqlMetadataCatalogTests
         await catalog.GetDetailAsync(AnyObject, CancellationToken.None, NotificationOrigin.Typing);
         await catalog.GetDetailAsync(AnyObject, CancellationToken.None, NotificationOrigin.Typing);
 
-        Assert.False(catalog.TryGetCachedDetail(AnyObject.ObjectId, out _));
+        Assert.Null(catalog.FindCachedDetail(AnyObject.ObjectId));
         Assert.Equal(2, source.Attempts);
     }
 
