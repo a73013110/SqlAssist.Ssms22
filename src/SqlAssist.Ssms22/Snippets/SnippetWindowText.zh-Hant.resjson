@@ -58,8 +58,6 @@
   "RevealFileFailedStatus": "開啟檔案位置失敗：{message}",
   "SaveFailedStatus": "儲存失敗：{lastError}",
   "CaptionError": "「{caption}」{error}",
-  "DuplicateShortcutError": "「{caption}」捷徑「{shortcut}」已經有人用了。",
-  "NoCodeError": "「{caption}」還沒有程式碼。",
   "LoadErrorStatus": "讀取檔案時發生問題：{error}",
   "InvalidCountStatus": "有 {count} 筆片段不符規則，已在清單標示；選起來看原因。",
   "ReadOnlyStatus": "Snippet 檔案目前是唯讀狀態。",

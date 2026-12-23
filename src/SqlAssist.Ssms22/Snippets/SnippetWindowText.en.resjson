@@ -42,8 +42,6 @@
   "RevealFileFailedStatus": "Couldn't open the file location: {message}",
   "SaveFailedStatus": "Couldn't save: {lastError}",
   "CaptionError": "\"{caption}\": {error}",
-  "DuplicateShortcutError": "\"{caption}\": the shortcut \"{shortcut}\" is already in use.",
-  "NoCodeError": "\"{caption}\" has no code yet.",
   "LoadErrorStatus": "A problem occurred while reading the file: {error}",
   "InvalidCountStatus": "Snippets that break the rules: {count}. They are marked in the list; select one to see why.",
   "ReadOnlyStatus": "The snippet file is read-only.",

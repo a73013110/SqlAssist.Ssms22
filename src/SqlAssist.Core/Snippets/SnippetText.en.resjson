@@ -6,5 +6,7 @@
   "ShortcutEmpty": "The shortcut can't be empty.",
   "ShortcutInvalidCharacter": "Shortcuts may contain only letters, digits, and underscores, not \"{character}\".",
   "ShortcutIsKeyword": "The shortcut can't be the same as the T-SQL keyword \"{keyword}\".",
+  "ShortcutTaken": "The shortcut \"{shortcut}\" is already in use.",
+  "CodeEmpty": "There's no code yet.",
   "SurroundAnchorRepeated": "The surround anchor ${anchor}$ may appear only once, but it appears {count} times here."
 }

@@ -303,6 +303,9 @@ internal sealed class SnippetDraft : INotifyPropertyChanged
             Positions);
     }
 
+    public SqlSnippetConfigurationEntry ToEntry() =>
+        new(ToSnippet(), IsBuiltIn, IsCustomized, IsDisabled, IsShadowed);
+
     public void Restore(SqlSnippet definition)
     {
         _id = definition.Id;
@@ -1007,19 +1010,20 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
 
         PullFromEditor(Selected);
 
-        if (!TryBuildEntries(out var entries, out var invalid, out var error))
-        {
-            if (invalid is not null)
-            {
-                _list.SelectedItem = invalid;
-                _shortcutBox.Focus();
-            }
+        // 停用與被遮住的也要交出去：停用是使用者的決定，不寫下來下一次載入又會回來；
+        // 被遮住是計算結果，漏掉它等於在檔案裡把它刪掉。
+        var entries = _drafts.Select(draft => draft.ToEntry()).ToArray();
+        var invalid = SqlSnippetValidation.FindInvalid(entries, out var error);
 
-            _statusText.Text = error;
+        if (invalid >= 0)
+        {
+            _list.SelectedItem = _drafts[invalid];
+            _shortcutBox.Focus();
+            _statusText.Text = SnippetWindowText.CaptionError(_drafts[invalid].Caption, error);
             return;
         }
 
-        if (!SqlSnippetStore.Save(entries!))
+        if (!SqlSnippetStore.Save(entries))
         {
             _statusText.Text = SnippetWindowText.SaveFailedStatus(SqlSnippetStore.LastError);
             return;
@@ -1031,97 +1035,9 @@ internal sealed class SqlSnippetManagerWindow : DialogWindow
         Close();
     }
 
-    /// <summary>
-    /// 把清單裡的每一筆轉成要寫回檔案的項目。
-    /// </summary>
-    /// <remarks>
-    /// 停用的項目也要交出去：內建片段的停用是使用者的決定，必須寫成停用紀錄，
-    /// 否則下一次載入又會回來。被遮住的同樣要交出去——那是計算結果不是決定，
-    /// 漏掉它就等於在檔案裡把它刪掉。
-    /// </remarks>
-    private bool TryBuildEntries(
-        out IReadOnlyList<SqlSnippetConfigurationEntry>? entries,
-        out SnippetDraft? invalid,
-        out string error)
-    {
-        entries = null;
-        var result = new List<SqlSnippetConfigurationEntry>(_drafts.Count);
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var draft in _drafts)
-        {
-            var snippet = draft.ToSnippet();
-
-            if (!draft.IsDisabled)
-            {
-                // 捷徑格式、關鍵字撞名與包夾錨點走 Core 那一份：載入時用它標示、
-                // 這裡用它擋下，兩邊的判斷必須一樣，否則清單上沒有標記的那一筆
-                // 會在按下儲存時突然被退回。被遮住的項目讓開捷徑那一條——它的
-                // 撞名是手改檔案帶進來的，擋在這裡只會讓使用者連別的欄位都存不回去。
-                if (!SqlSnippetValidation.Validate(snippet.Shortcut, snippet.Code, draft.IsShadowed, out error))
-                {
-                    invalid = draft;
-                    error = SnippetWindowText.CaptionError(draft.Caption, error);
-                    return false;
-                }
-
-                // 逐筆累加而不是最後一次檢查：撞名要指得出是哪一筆，
-                // 而「已經收進去的那些」正好就是判斷撞名的依據。
-                if (!draft.IsShadowed && taken.Contains(snippet.Shortcut))
-                {
-                    invalid = draft;
-                    error = SnippetWindowText.DuplicateShortcutError(draft.Caption, snippet.Shortcut);
-                    return false;
-                }
-
-                if (string.IsNullOrWhiteSpace(snippet.Code))
-                {
-                    invalid = draft;
-                    error = SnippetWindowText.NoCodeError(draft.Caption);
-                    return false;
-                }
-
-                taken.Add(snippet.Shortcut);
-            }
-
-            result.Add(new SqlSnippetConfigurationEntry(
-                snippet,
-                draft.IsBuiltIn,
-                draft.IsCustomized,
-                draft.IsDisabled,
-                draft.IsShadowed));
-        }
-
-        entries = result;
-        invalid = null;
-        error = string.Empty;
-        return true;
-    }
-
-    private string NextShortcut(string? baseName = null)
-    {
-        var prefix = string.IsNullOrWhiteSpace(baseName) ? "new" : baseName!.Trim();
-        var existing = new HashSet<string>(
-            _drafts.Select(item => item.Shortcut ?? string.Empty),
-            StringComparer.OrdinalIgnoreCase);
-
-        if (!existing.Contains(prefix))
-        {
-            return prefix;
-        }
-
-        for (var index = 2; index < 1000; index++)
-        {
-            var candidate = prefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-            if (!existing.Contains(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return prefix;
-    }
+    private string NextShortcut(string? baseName = null) => SqlSnippetValidation.NextShortcut(
+        string.IsNullOrWhiteSpace(baseName) ? "new" : baseName!.Trim(),
+        _drafts.Select(item => item.Shortcut ?? string.Empty));
 
     private void ReportLoadState()
     {

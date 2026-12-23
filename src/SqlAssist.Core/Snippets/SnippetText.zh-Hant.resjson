@@ -8,6 +8,8 @@
   "ShortcutEmpty": "捷徑不能空白。",
   "ShortcutInvalidCharacter": "捷徑只能用字母、數字與底線，不能有「{character}」。",
   "ShortcutIsKeyword": "捷徑不能與 T-SQL 關鍵字「{keyword}」同名。",
+  "ShortcutTaken": "捷徑「{shortcut}」已經有人用了。",
+  "CodeEmpty": "還沒有程式碼。",
   // {anchor} 是 surround，前後的 $ 是樣板語法，不翻。
   "SurroundAnchorRepeated": "包夾錨點 ${anchor}$ 只能出現一次，這一份出現了 {count} 次。"
 }

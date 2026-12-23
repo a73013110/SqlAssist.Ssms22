@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 using SqlAssist.Core.Keywords;
 
 namespace SqlAssist.Core.Snippets;
@@ -21,7 +24,7 @@ public static class SqlSnippetValidation
     /// 捷徑的格式與關鍵字撞名。
     /// </summary>
     /// <remarks>
-    /// 不含「這個捷徑已經有人用了」：那需要一整份清單，由管理介面存檔時逐筆累加判斷；
+    /// 不含「這個捷徑已經有人用了」：那需要一整份清單，見 <see cref="FindInvalid"/>；
     /// 載入路徑的撞名則由 <see cref="SqlSnippetMerger"/> 算成「被遮住」，那是計算結果不是錯誤。
     /// </remarks>
     public static bool ValidateShortcut(string? shortcut, out string error)
@@ -75,5 +78,69 @@ public static class SqlSnippetValidation
         }
 
         return SqlSnippetPlaceholders.ValidateSurroundAnchor(code, out error);
+    }
+
+    /// <summary>
+    /// 存檔前的整份檢查：第一筆存不得的索引；全部通過時是 -1。
+    /// </summary>
+    /// <remarks>
+    /// 比 <see cref="Validate"/> 多兩條只在存檔時擋的：捷徑重複與沒有程式碼。
+    /// 停用的不檢查——它不進清單也不展開。被遮住的讓開捷徑那兩條，也不佔用捷徑：
+    /// 它的撞名是當下的計算結果，算成已佔用的話，遮住它的那一筆（排在內建之後的自訂片段）
+    /// 就成了「重複」，整份設定從此存不回去。
+    /// </remarks>
+    /// <param name="error">那一筆存不得的原因；全部通過時是空字串。</param>
+    public static int FindInvalid(IReadOnlyList<SqlSnippetConfigurationEntry> entries, out string error)
+    {
+        if (entries is null)
+        {
+            throw new ArgumentNullException(nameof(entries));
+        }
+
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var index = 0; index < entries.Count; index++)
+        {
+            var entry = entries[index];
+
+            if (entry.IsDisabled)
+            {
+                continue;
+            }
+
+            if (!Validate(entry.Snippet.Shortcut, entry.Snippet.Code, entry.IsShadowed, out error))
+            {
+                return index;
+            }
+
+            if (!entry.IsShadowed && !taken.Add(entry.Snippet.Shortcut))
+            {
+                error = SnippetText.ShortcutTaken(entry.Snippet.Shortcut);
+                return index;
+            }
+
+            if (string.IsNullOrWhiteSpace(entry.Snippet.Code))
+            {
+                error = SnippetText.CodeEmpty;
+                return index;
+            }
+        }
+
+        error = string.Empty;
+        return -1;
+    }
+
+    /// <summary>以 <paramref name="baseName"/> 開頭、還沒有人用的捷徑：先試它自己，再依序接 2、3……</summary>
+    public static string NextShortcut(string baseName, IEnumerable<string> existing)
+    {
+        var taken = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
+        var candidate = baseName;
+
+        for (var number = 2; taken.Contains(candidate); number++)
+        {
+            candidate = baseName + number.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return candidate;
     }
 }

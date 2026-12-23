@@ -86,6 +86,48 @@ public sealed class SqlSnippetValidationTests
         }
     }
 
+    [Fact]
+    public void 蓋過內建捷徑的自訂片段存得回去()
+    {
+        var builtIn = SqlSnippetDefaults.Current.Snippets[0];
+        var merged = Merge(new SqlSnippet(builtIn.Shortcut, "SELECT LoanNo FROM Loan;$end$", id: "user.override"));
+
+        Assert.Contains(merged.Entries, entry => entry.IsShadowed && entry.Snippet.Id == builtIn.Id);
+        Assert.Equal(-1, SqlSnippetValidation.FindInvalid(merged.Entries, out var error));
+        Assert.Empty(error);
+    }
+
+    [Theory]
+    [InlineData("loan", "SELECT 2;", "已經有人用了")]
+    [InlineData("LOAN", "SELECT 2;", "已經有人用了")]
+    [InlineData("copy", "  ", "還沒有程式碼")]
+    [InlineData("select", "SELECT 2;", "關鍵字")]
+    public void 存檔前指出第一筆存不得的(string shortcut, string code, string expected)
+    {
+        var entries = new[] { Entry("loan", "SELECT 1;"), Entry(shortcut, code), Entry("", "") };
+
+        Assert.Equal(1, SqlSnippetValidation.FindInvalid(entries, out var error));
+        Assert.Contains(expected, error);
+    }
+
+    [Fact]
+    public void 停用的片段不檢查也不佔捷徑()
+    {
+        var entries = new[] { Entry("loan", "", disabled: true), Entry("loan", "SELECT 1;") };
+
+        Assert.Equal(-1, SqlSnippetValidation.FindInvalid(entries, out _));
+    }
+
+    [Fact]
+    public void 新捷徑避開已經有人用的()
+    {
+        Assert.Equal("new", SqlSnippetValidation.NextShortcut("new", new[] { "loan" }));
+        Assert.Equal("new3", SqlSnippetValidation.NextShortcut("new", new[] { "NEW", "new2", "new4" }));
+    }
+
+    private static SqlSnippetConfigurationEntry Entry(string shortcut, string code, bool disabled = false) =>
+        new(new SqlSnippet(shortcut, code, id: "user." + shortcut), false, false, disabled);
+
     private static SqlSnippetConfiguration Merge(SqlSnippet custom)
     {
         return SqlSnippetMerger.Merge(
