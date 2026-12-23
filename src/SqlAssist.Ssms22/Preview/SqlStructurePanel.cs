@@ -196,7 +196,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     private readonly Border _searchBar;
     private readonly Button _clearSearch;
     private readonly ToggleButton _wrap;
-    private readonly DispatcherTimer _searchDelay;
+    private readonly DelayedAction _searchDelay;
 
     /// <summary>目前套用的字級；相同就不重建樣式。</summary>
     private double _fontSize;
@@ -380,12 +380,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _searchBar = SqlAssistChrome.CreateInputBar(SqlIcon.Search, _search, _clearSearch);
         _searchBar.Width = SearchWidth;
 
-        _searchDelay = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = SqlAssistChrome.Debounce.Search };
-        _searchDelay.Tick += (_, _) => SqlAssistPlatformGuard.Run("套用結構預覽搜尋", () =>
-        {
-            _searchDelay.Stop();
-            ApplySearch();
-        });
+        _searchDelay = new DelayedAction(
+            Dispatcher, SqlAssistChrome.Debounce.Search, "套用結構預覽搜尋", ApplySearch, DispatcherPriority.Input);
 
         // 導覽只屬於指令碼分頁：資料格的命中是用篩選看的，一列一列走沒有意義。
         _scriptNavigation = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
@@ -925,8 +921,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     private void OnSearchTextChanged()
     {
         _clearSearch.IsEnabled = _search.Text.Length > 0;
-        _searchDelay.Stop();
-        _searchDelay.Start();
+        _searchDelay.Restart();
     }
 
     /// <summary>
@@ -951,12 +946,12 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// <summary>清掉搜尋字，立刻還原所有分頁；不等去彈跳。</summary>
     private void ResetSearch(bool keepFocus)
     {
-        _searchDelay.Stop();
+        _searchDelay.Cancel();
 
         if (_search.Text.Length > 0)
         {
             _search.Clear();
-            _searchDelay.Stop();
+            _searchDelay.Cancel();
         }
 
         if (_matcher is not null)
@@ -1344,7 +1339,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
     public void Dispose()
     {
-        _searchDelay.Stop();
+        _searchDelay.Cancel();
         ShellKeyCapture.End(this);
         _script.Dispose();
     }

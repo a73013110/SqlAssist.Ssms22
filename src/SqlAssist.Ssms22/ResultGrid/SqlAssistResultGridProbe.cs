@@ -8,9 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
-using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
-using Microsoft.VisualStudio.Shell.Interop;
 
 namespace SqlAssist.Ssms22.ResultGrid;
 
@@ -124,27 +122,7 @@ internal static class SqlAssistResultGridProbe
     {
         report.Add("-- 進入點 A：作用中文件的 DocView --");
 
-        var docView = Step(report, "取得 DocView", () =>
-        {
-            if (Package.GetGlobalService(typeof(SVsShellMonitorSelection)) is not IVsMonitorSelection monitor)
-            {
-                return null;
-            }
-
-            var hr = monitor.GetCurrentElementValue(
-                (uint)VSConstants.VSSELELEMID.SEID_DocumentFrame,
-                out var frameObject);
-
-            if (!ErrorHandler.Succeeded(hr) || frameObject is not IVsWindowFrame frame)
-            {
-                return null;
-            }
-
-            return ErrorHandler.Succeeded(
-                frame.GetProperty((int)__VSFPROPID.VSFPROPID_DocView, out var view))
-                ? view
-                : null;
-        });
+        var docView = Step(report, "取得 DocView", SsmsResultGrid.TryGetDocView);
 
         if (docView is null)
         {

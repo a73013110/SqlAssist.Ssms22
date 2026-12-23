@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Threading;
 using Microsoft.VisualStudio.PlatformUI;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
@@ -21,7 +20,7 @@ namespace SqlAssist.Ssms22.SqlMemory;
 internal sealed class SqlMemoryCleanupWindow : DialogWindow
 {
     private readonly SqlMemoryCleanupView _view;
-    private readonly DispatcherTimer _debounce;
+    private readonly DelayedAction _debounce;
     private CancellationTokenSource _pending = new();
     private SqlMemoryCleanupEstimate? _latest;
     private int _generation;
@@ -42,11 +41,11 @@ internal sealed class SqlMemoryCleanupWindow : DialogWindow
             database) { Margin = SqlAssistChrome.DialogPadding };
         Content = _view;
 
-        _debounce = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = SqlAssistChrome.Debounce.CleanupEstimate };
-        _debounce.Tick += (_, _) => { _debounce.Stop(); _ = SqlMemoryActions.RunAsync(EstimateAsync, Report); };
+        _debounce = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.CleanupEstimate, "估算清理筆數",
+            () => _ = SqlMemoryActions.RunAsync(EstimateAsync, Report));
         _view.Changed += (_, _) => SqlMemoryActions.Run(Changed, Report);
         _view.Submit.Click += (_, _) => SqlMemoryActions.Run(Submit, Report);
-        Closed += (_, _) => { _debounce.Stop(); _pending.Cancel(); _pending.Dispose(); };
+        Closed += (_, _) => { _debounce.Cancel(); _pending.Cancel(); _pending.Dispose(); };
         Changed();
     }
 
@@ -64,10 +63,10 @@ internal sealed class SqlMemoryCleanupWindow : DialogWindow
         _latest = null;
         _generation++;
         _pending.Cancel(); _pending.Dispose(); _pending = new CancellationTokenSource();
-        _debounce.Stop();
+        _debounce.Cancel();
         var hasTargets = _view.Compose(DateTimeOffset.UtcNow) is not null;
         _view.ShowEstimating(hasTargets);
-        if (hasTargets) _debounce.Start();
+        if (hasTargets) _debounce.Restart();
     }
 
     private async Task EstimateAsync()

@@ -16,6 +16,7 @@ using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Completion;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Settings;
+using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.Preview;
 
@@ -51,7 +52,7 @@ internal sealed class SqlStructurePreview
     /// 與查詢節流（在 <see cref="SqlStructurePresenter"/>）分開：清單開著時指名打開的預覽可能還在
     /// 等查詢，共用一個的話在清單上換一次選取就會把那個查詢停掉。
     /// </remarks>
-    private readonly DispatcherTimer _expandTimer;
+    private readonly DelayedAction _expandTimer;
 
     private PreviewSurface? _surface;
     private SqlStructurePresenter? _presenter;
@@ -150,8 +151,8 @@ internal sealed class SqlStructurePreview
         _view = view;
         _serviceProvider = serviceProvider;
 
-        _expandTimer = new DispatcherTimer(DispatcherPriority.Background, view.VisualElement.Dispatcher);
-        _expandTimer.Tick += OnExpandTimerTick;
+        _expandTimer = new DelayedAction(
+            view.VisualElement.Dispatcher, TimeSpan.Zero, "結構預覽操作", ExpandAfterDelay);
 
         view.Closed += OnViewClosed;
         view.LayoutChanged += OnViewLayoutChanged;
@@ -395,7 +396,7 @@ internal sealed class SqlStructurePreview
     private void ResetSelection()
     {
         _selectionGeneration++;
-        _expandTimer.Stop();
+        _expandTimer.Cancel();
         _selectionRefresh?.Cancel();
         _selectionRefresh = null;
         _selection = null;
@@ -616,10 +617,8 @@ internal sealed class SqlStructurePreview
         // 同一項的重複通知也走到這裡，倒數因此重新起算——代價是多等一次對帳的幾毫秒，
         // 換到的是「按了方向鍵就一定重新計時」這個使用者真正在感覺的規則。
         _expandGeneration = _selectionGeneration;
-        _expandTimer.Stop();
-        _expandTimer.Interval = TimeSpan.FromMilliseconds(
-            Math.Max(MinimumExpandDelayMilliseconds, settings.PreviewDelayMilliseconds));
-        _expandTimer.Start();
+        _expandTimer.Restart(TimeSpan.FromMilliseconds(
+            Math.Max(MinimumExpandDelayMilliseconds, settings.PreviewDelayMilliseconds)));
     }
 
     /// <summary>
@@ -969,7 +968,7 @@ internal sealed class SqlStructurePreview
     /// <summary>收掉預覽並放下展開意圖；本來就沒顯示時回傳 false。</summary>
     private bool Close(bool restoreEditorFocus)
     {
-        _expandTimer.Stop();
+        _expandTimer.Cancel();
         _expandWhenSelectionReady = false;
         _mode = PreviewMode.Hidden;
         _pinned = false;
@@ -1065,7 +1064,7 @@ internal sealed class SqlStructurePreview
 
         // 「停夠久才自動展開」的倒數前提是使用者停在同一項上，換了就重新起算——
         // 不取消的話，倒數會在對帳完成前到期，於是展開的是上一項。
-        _expandTimer.Stop();
+        _expandTimer.Cancel();
 
         QueueSelectionRefresh(session);
     }
@@ -1079,7 +1078,7 @@ internal sealed class SqlStructurePreview
         }
 
         _selectionGeneration++;
-        _expandTimer.Stop();
+        _expandTimer.Cancel();
         _selection = null;
         _selectedItemHasContent = false;
         _selectionPending = false;
@@ -1237,16 +1236,14 @@ internal sealed class SqlStructurePreview
             () => BeginReconcile(session, cancelExpandIntent: true));
     }
 
-    private void OnExpandTimerTick(object sender, EventArgs eventArgs)
+    private void ExpandAfterDelay()
     {
-        _expandTimer.Stop();
-
         var settings = SqlAssistSettingsStore.Current;
         if (_expandGeneration == _selectionGeneration &&
             settings.Enabled &&
             settings.PreviewMode == SqlPreviewMode.Delay)
         {
-            SqlAssistPlatformGuard.Run("結構預覽操作", () => Expand(PreviewTrigger.CompletionDelay));
+            Expand(PreviewTrigger.CompletionDelay);
         }
     }
 
@@ -1637,8 +1634,7 @@ internal sealed class SqlStructurePreview
         _view.Caret.PositionChanged -= OnCaretPositionChanged;
         _view.TextBuffer.Changed -= OnTextBufferChanged;
         SqlLanguageSwitch.Changed -= OnLanguageChanged;
-        _expandTimer.Stop();
-        _expandTimer.Tick -= OnExpandTimerTick;
+        _expandTimer.Cancel();
 
         // 名冊抓著那個版本的整份文字，視窗都關了不必再留著。
         _declarationsSnapshot = null;

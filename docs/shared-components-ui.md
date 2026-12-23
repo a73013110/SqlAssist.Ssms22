@@ -27,7 +27,7 @@
 | 選取驅動的去彈跳、取消與 stale guard | `Ssms22/UI/SqlSelectionLoader.cs` |
 | 載入、空、失敗、權限不足、不完整與行內忙碌狀態 | `Ssms22/UI/SqlStateSurface.cs`、`SqlSurfaceState.cs`、`SqlBusyNotice.cs` |
 | 清單上方的進度條、說明與停止 | `Ssms22/UI/SqlProgressStrip.cs`（進度條沿用 `SqlUsageMeter`） |
-| 搜尋、預覽與估算的去彈跳長度 | `Ssms22/UI/SqlAssistChrome.Delays.cs` |
+| 停手一段時間才做一次（去彈跳、進退場收尾）；停頓的長度 | `Ssms22/UI/DelayedAction.cs`；`SqlAssistChrome.Delays.cs` |
 | 對話框元件與殼層 | `Ssms22/UI/SqlAssistChrome.Dialogs.cs`、`SqlAssistDialogs.cs` |
 | SQL 唯讀／著色編輯、分類、選取映射與主題 | `Ssms22/UI/SqlReadOnlyViewer.cs`、`SqlTextEditor.cs`、`Ssms22/Preview/SqlScriptDocument.cs`、`SqlScriptTheme.cs` |
 | 命中與區塊端點配色 | `Ssms22/UI/TextMarkColors.cs`、`MatchPalette.cs`；大面積分類色見[文字標記](text-marks.md) |

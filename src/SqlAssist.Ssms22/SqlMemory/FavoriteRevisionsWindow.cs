@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Microsoft.VisualStudio.PlatformUI;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
@@ -52,8 +51,8 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
     private readonly Grid _body = new();
     private readonly FrameworkElement _timelinePane;
     private readonly FrameworkElement _detailPane;
-    private readonly DispatcherTimer _delay;
-    private readonly DispatcherTimer _settle;
+    private readonly DelayedAction _delay;
+    private readonly DelayedAction _settle;
     private readonly Dictionary<string, SqlContent> _contents = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly int _retainedLimit;
@@ -97,17 +96,12 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
         root.Children.Add(_body);
         Content = root;
 
-        _delay = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(220) };
-        _delay.Tick += (_, _) => { _delay.Stop(); _ = SqlMemoryActions.RunAsync(ReadSelectionAsync, Report); };
-        _settle = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        _delay = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.Preview, "讀取收藏版本",
+            () => _ = SqlMemoryActions.RunAsync(ReadSelectionAsync, Report));
+        _settle = new DelayedAction(Dispatcher, SqlAssistChrome.CardEnterDuration + TimeSpan.FromMilliseconds(60), "結束收藏版本進場", () =>
         {
-            Interval = SqlAssistChrome.CardEnterDuration + TimeSpan.FromMilliseconds(60)
-        };
-        _settle.Tick += (_, _) => SqlMemoryActions.Run(() =>
-        {
-            _settle.Stop();
             foreach (var row in _rows) row.IsNew = false;
-        }, Report);
+        });
 
         _list.SelectionChanged += (_, _) => SqlMemoryActions.Run(() => Select(_list.SelectedItem as SqlFavoriteRevisionRow), Report);
         _list.RowActionRequested += action => SqlMemoryActions.Run(() => Run(action), Report);
@@ -316,7 +310,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
     private void Select(SqlFavoriteRevisionRow? row)
     {
         if (_closed) return;
-        _delay.Stop(); _read.Cancel(); _read.Dispose(); _read = new CancellationTokenSource();
+        _delay.Cancel(); _read.Cancel(); _read.Dispose(); _read = new CancellationTokenSource();
         _selected = row; _selectedSql = null;
         _diff.Clear(); _viewer.SetSql("");
         _comparison.Text = ""; ShowNotice("");
@@ -324,7 +318,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
         _placeholder.Text = row is null ? FavoriteText.SelectRevisionHint : "";
         _placeholder.Visibility = SqlAssistChrome.VisibleWhen(row is null);
         _contentLoading.IsLoading = row is not null;
-        if (row is not null) _delay.Start();
+        if (row is not null) _delay.Restart();
     }
 
     private async Task ReadSelectionAsync()
@@ -467,7 +461,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
     private void Settle(bool start)
     {
         if (!start) return;
-        _settle.Stop(); _settle.Start();
+        _settle.Restart();
     }
 
     /// <summary>目前版本會被反覆拿來比較；只快取讀到的內容，已清理（null）不快取，下一次仍會重讀確認。</summary>
@@ -496,7 +490,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
     {
         if (_closed) return;
         _closed = true;
-        _delay.Stop(); _settle.Stop();
+        _delay.Cancel(); _settle.Cancel();
         _read.Cancel(); _read.Dispose();
         // 只取消不處置：已派送的隔離呼叫可能還握著這個 token 的註冊。
         _lifetime.Cancel();

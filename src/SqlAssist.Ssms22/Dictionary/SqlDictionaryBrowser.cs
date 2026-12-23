@@ -12,7 +12,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Threading;
 using Microsoft.Win32;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Notifications;
@@ -71,7 +70,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
     private readonly Button _export = SqlAssistChrome.CreateButton(DictionaryText.ExportButton, SqlAssistChrome.DefaultMetrics);
     private readonly Button _revert = SqlAssistChrome.CreateButton(DictionaryText.Revert, SqlAssistChrome.DefaultMetrics);
     private readonly Button _apply = SqlAssistChrome.CreateButton(DictionaryText.Apply, SqlAssistChrome.DefaultMetrics, primary: true);
-    private readonly DispatcherTimer _filterTimer;
+    private readonly DelayedAction _filterTimer;
     private IReadOnlyList<SqlDictionaryObjectRow> _objectRows = Array.Empty<SqlDictionaryObjectRow>();
     private IReadOnlyList<SqlDictionaryColumnRow> _detailRows = Array.Empty<SqlDictionaryColumnRow>();
     private IReadOnlyList<SqlDictionaryColumnRow> _columnRows = Array.Empty<SqlDictionaryColumnRow>();
@@ -147,8 +146,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         root.Children.Add(_surface);
         Content = root;
 
-        _filterTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = SqlAssistChrome.Debounce.Search };
-        _filterTimer.Tick += (_, _) => Run(() => { _filterTimer.Stop(); FilterChanged(); });
+        _filterTimer = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.Search, "過濾資料字典", () => Run(FilterChanged));
 
         PreviewKeyDown += (_, e) => Run(() =>
         {
@@ -180,7 +178,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         if (_disposed) return;
         _disposed = true;
         _model.EditsChanged -= OnEditsChanged;
-        _filterTimer.Stop();
+        _filterTimer.Cancel();
         _exporting?.Cancel();
         _load.Cancel();
         _load.Dispose();
@@ -211,11 +209,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         _conditions.OptionsRequested += (_, _) => Run(FillConditions);
         UpdateConditionSummary();
 
-        _filter.TextChanged += (_, _) => Run(() =>
-        {
-            _filterTimer.Stop();
-            _filterTimer.Start();
-        });
+        _filter.TextChanged += (_, _) => _filterTimer.Restart();
         _matchToggles.Changed += (_, _) => Run(FilterChanged);
         _targets.ValueChanged += (_, _) => Run(FilterChanged);
         _refresh.Click += (_, _) => Run(() =>
@@ -249,7 +243,7 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         _kindColumn.Visibility = SqlAssistChrome.VisibleWhen(_includeViews);
         _matchToggles.Options = filter.Options;
         _filter.Text = filter.Text;
-        _filterTimer.Stop();
+        _filterTimer.Cancel();
         _views.SelectedIndex = _model.View == SqlDictionaryView.Columns ? 1 : 0;
         UpdateConditionSummary();
     }

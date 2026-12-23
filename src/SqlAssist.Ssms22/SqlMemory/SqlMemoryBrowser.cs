@@ -64,9 +64,9 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
     private readonly Button _connection;
     private readonly Button _refresh = SqlAssistChrome.CreateIconButton(
         SqlIcon.Refresh, SqlMemoryUiText.RefreshTooltip);
-    private readonly DispatcherTimer _searchTimer;
+    private readonly DelayedAction _searchTimer;
     private readonly DispatcherTimer _clockTimer;
-    private readonly DispatcherTimer _settleTimer;
+    private readonly DelayedAction _settleTimer;
     private readonly SqlMemoryPreview _detail;
     private readonly MasterDetailView _splitView;
     private readonly SqlMemoryRecoveryView _recoveryView = new();
@@ -187,15 +187,12 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
             if (e.Key != Key.F || e.KeyboardDevice.Modifiers != ModifierKeys.Control || IsUsageSelected) return;
             _search.Focus(); e.Handled = true;
         }, Report);
-        _searchTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = SqlAssistChrome.Debounce.MemorySearch };
-        _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); Load(); };
+        _searchTimer = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.MemorySearch, "重讀 SQL Memory 清單", () => Load());
         // 只刷新相對時間；宿主狀態由事件推過來，不輪詢。
         _clockTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMinutes(1) };
         _clockTimer.Tick += (_, _) => SqlAssistPlatformGuard.Run("更新 SQL Memory 時間", () => { foreach (var row in _rows) row.RefreshTime(); });
-        _settleTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = NewRowSettle };
-        _settleTimer.Tick += (_, _) => SqlAssistPlatformGuard.Run("結束 SQL Memory 進場", () =>
+        _settleTimer = new DelayedAction(Dispatcher, NewRowSettle, "結束 SQL Memory 進場", () =>
         {
-            _settleTimer.Stop();
             foreach (var row in _rows) row.IsNew = false;
         });
         _tabs.SelectionChanged += (_, e) =>
@@ -330,7 +327,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         SqlMemoryHost.Runtime.StatusChanged -= OnRuntimeStatusChanged;
         SqlMemoryHost.Runtime.CapacityChanged -= OnCapacityChanged;
         _usagePanel.Dispose();
-        _clockTimer.Stop(); _searchTimer.Stop(); _settleTimer.Stop();
+        _clockTimer.Stop(); _searchTimer.Cancel(); _settleTimer.Cancel();
         CancelBulk();
         _request.Cancel(); _request.Dispose(); _facets.Cancel(); _facets.Dispose(); _detail.Dispose();
     }
@@ -782,13 +779,13 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
             // 搜尋或篩選換了，勾起來的那幾筆可能已經不在新的結果裡；清空比留著看不到的勾好。
             _selection.Clear();
             Invalidate();
-            _searchTimer.Start();
+            _searchTimer.Restart();
         }, Report);
     }
 
     private void Invalidate()
     {
-        _searchTimer.Stop(); _settleTimer.Stop();
+        _searchTimer.Cancel(); _settleTimer.Cancel();
         _request.Cancel(); _request.Dispose(); _request = new CancellationTokenSource();
         _model.Invalidate(DateTimeOffset.Now);
         // 世代換了，背景讀到一半的「全部符合」不再屬於這一份清單。
@@ -837,7 +834,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
             var motion = SqlAssistChrome.MotionEnabled;
             foreach (var row in rows) { row.IsNew = motion; _rows.Add(row); }
             if (_pruneAfterRefresh) { _pruneAfterRefresh = false; _selection.RetainLoaded(); }
-            if (motion && rows.Length > 0) { _settleTimer.Stop(); _settleTimer.Start(); }
+            if (motion && rows.Length > 0) _settleTimer.Restart();
             if (_model.ResolveSelection(_rows.Select(row => row.Id).ToArray(), _list.SelectedItem is not null) is { } index)
                 _list.SelectedIndex = index;
         }
@@ -862,13 +859,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         // 已經不在儲存裡（或移出了這份篩選）：不能還算在勾選裡被複製出去。
         _selection.Remove(row.Id);
         if (!SqlAssistChrome.MotionEnabled) { CompleteRemoval(row); return; }
-        var exit = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = SqlAssistChrome.CardExitDuration };
-        exit.Tick += (_, _) =>
-        {
-            exit.Stop();
-            SqlAssistPlatformGuard.Run("移除 SQL Memory 列", () => CompleteRemoval(row));
-        };
-        exit.Start();
+        new DelayedAction(Dispatcher, SqlAssistChrome.CardExitDuration, "移除 SQL Memory 列", () => CompleteRemoval(row)).Restart();
     }
 
     private void CompleteRemoval(SqlMemoryRow row)

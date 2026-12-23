@@ -107,7 +107,7 @@ internal sealed class PreviewSurface : UserControl, IDisposable
     private readonly ToggleButton _pin;
 
     /// <summary>等內容的計時：停夠了或到了上限就攤開。</summary>
-    private readonly DispatcherTimer _holdTimer;
+    private readonly DelayedAction _holdTimer;
 
     private readonly Stopwatch _holdClock = new();
 
@@ -245,8 +245,7 @@ internal sealed class PreviewSurface : UserControl, IDisposable
         _frame.Children.Add(_shadow);
         _frame.Children.Add(_root);
 
-        _holdTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher);
-        _holdTimer.Tick += (_, _) => SqlAssistPlatformGuard.Run("展開結構預覽", Expand);
+        _holdTimer = new DelayedAction(Dispatcher, PreviewReveal.Ceiling, "展開結構預覽", Expand, DispatcherPriority.Normal);
 
         Content = _frame;
         Focusable = false;
@@ -476,22 +475,20 @@ internal sealed class PreviewSurface : UserControl, IDisposable
         _content.BeginAnimation(OpacityProperty, null);
         _content.Opacity = 0;
         ShowCapsule(spin: true);
-        _holdTimer.Interval = PreviewReveal.Ceiling;
-        _holdTimer.Start();
+        _holdTimer.Restart(PreviewReveal.Ceiling);
     }
 
     private void ScheduleExpand()
     {
         var wait = PreviewReveal.HoldAfterReady(_holdClock.Elapsed);
-        _holdTimer.Stop();
+        _holdTimer.Cancel();
         if (wait <= TimeSpan.Zero)
         {
             Expand();
             return;
         }
 
-        _holdTimer.Interval = wait;
-        _holdTimer.Start();
+        _holdTimer.Restart(wait);
     }
 
     /// <summary>從膠囊攤開成整個表面；內容晚一步淡入並微微放大，膠囊上的字同時淡掉。</summary>
@@ -514,7 +511,7 @@ internal sealed class PreviewSurface : UserControl, IDisposable
     private void StopHold()
     {
         _holding = false;
-        _holdTimer.Stop();
+        _holdTimer.Cancel();
         _holdClock.Reset();
     }
 

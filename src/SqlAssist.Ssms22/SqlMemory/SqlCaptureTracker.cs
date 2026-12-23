@@ -8,6 +8,7 @@ using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Completion;
 using SqlAssist.Ssms22.Editor;
+using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.SqlMemory;
 
@@ -32,7 +33,7 @@ internal sealed class SqlCaptureTracker
     private readonly IWpfTextView _textView;
     private readonly IServiceProvider _serviceProvider;
     private readonly SqlDocumentIdentity _identity;
-    private readonly DispatcherTimer _idle;
+    private readonly DelayedAction _idle;
     private readonly ITextDocument? _document;
     private int _closed;
     private int _fileFlushQueued;
@@ -44,8 +45,8 @@ internal sealed class SqlCaptureTracker
         _serviceProvider = serviceProvider;
         _identity = identity;
         _document = document;
-        _idle = new DispatcherTimer(DispatcherPriority.Background, textView.VisualElement.Dispatcher);
-        _idle.Tick += OnIdle;
+        _idle = new DelayedAction(textView.VisualElement.Dispatcher, Runtime.IdleDebounce, "記下查詢草稿",
+            () => Capture(SqlCaptureKind.DraftIdle, selection: null));
     }
 
     private static SqlMemoryRuntime Runtime => SqlMemoryHost.Runtime;
@@ -87,16 +88,7 @@ internal sealed class SqlCaptureTracker
         if (!Runtime.IsCapturing) return;
 
         Runtime.NoteEdit();
-        _idle.Stop();
-        _idle.Interval = Runtime.IdleDebounce;
-        _idle.Start();
-    }
-
-    private void OnIdle(object sender, EventArgs eventArgs)
-    {
-        _idle.Stop();
-        // 不走 Guard 之外的路：這是派送佇列上的工作，沒有人接它的結果。
-        SqlAssistPlatformGuard.Run("記下查詢草稿", () => Capture(SqlCaptureKind.DraftIdle, selection: null));
+        _idle.Restart(Runtime.IdleDebounce);
     }
 
     private void CaptureExecute() => SqlAssistPlatformGuard.Run("記下執行的查詢", () =>
@@ -108,8 +100,8 @@ internal sealed class SqlCaptureTracker
     /// <summary>離開視窗時去彈跳還沒到期：現在就記下，不讓切去別的程式之後的異常終止吃掉最後一段輸入。</summary>
     private void OnLostFocus(object sender, EventArgs eventArgs)
     {
-        if (!_idle.IsEnabled) return;
-        _idle.Stop();
+        if (!_idle.IsPending) return;
+        _idle.Cancel();
         SqlAssistPlatformGuard.Run("離開查詢視窗時記下草稿", () => Capture(SqlCaptureKind.DraftIdle, selection: null));
     }
 
@@ -142,10 +134,10 @@ internal sealed class SqlCaptureTracker
     {
         if (Volatile.Read(ref _closed) != 0 || _textView.IsClosed) return;
         var buffer = _textView.TextBuffer;
-        var pending = _idle.IsEnabled;
+        var pending = _idle.IsPending;
         if (!pending && !(_identity.HasCaptures && _identity.IsStale(ActiveSqlEditor.GetDocumentName(buffer), FilePath(buffer))))
             return;
-        _idle.Stop();
+        _idle.Cancel();
         Capture(SqlCaptureKind.DraftIdle, selection: null);
     }
 
@@ -155,8 +147,7 @@ internal sealed class SqlCaptureTracker
         _textView.LostAggregateFocus -= OnLostFocus;
         _textView.Closed -= OnClosed;
         if (_document is not null) _document.FileActionOccurred -= OnFileAction;
-        _idle.Stop();
-        _idle.Tick -= OnIdle;
+        _idle.Cancel();
 
         if (Interlocked.Exchange(ref _closed, 1) != 0) return;
 

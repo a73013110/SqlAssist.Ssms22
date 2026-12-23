@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Connections;
+using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.Preview;
 
@@ -34,13 +35,11 @@ internal sealed class SqlStructurePresenter : IDisposable
     private readonly Dispatcher _dispatcher;
     private readonly NotificationOrigin _origin;
     private readonly Func<string> _documentName;
-    private readonly DispatcherTimer _queryTimer;
+    private readonly DelayedAction _queryTimer;
     private CancellationTokenSource? _loading;
 
-    /// <summary>換內容或停下時遞增；過期的查詢與節流不得越代更新。</summary>
+    /// <summary>換內容或停下時遞增；過期的查詢不得越代更新。</summary>
     private long _generation;
-
-    private long _queryGeneration;
 
     /// <param name="origin">浮動預覽是打字途中順手看的（Typing），工具視窗是使用者要的（User）。</param>
     /// <param name="documentName">通知上寫的「在哪裡發生」：浮動預覽是查詢視窗，工具視窗是它自己。</param>
@@ -54,11 +53,8 @@ internal sealed class SqlStructurePresenter : IDisposable
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _origin = origin;
         _documentName = documentName ?? throw new ArgumentNullException(nameof(documentName));
-        _queryTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(QueryDebounceMilliseconds)
-        };
-        _queryTimer.Tick += OnQueryTimerTick;
+        _queryTimer = new DelayedAction(
+            dispatcher, TimeSpan.FromMilliseconds(QueryDebounceMilliseconds), "查詢結構預覽", BeginQuery);
     }
 
     /// <summary>畫面上正在顯示的東西。</summary>
@@ -109,7 +105,6 @@ internal sealed class SqlStructurePresenter : IDisposable
     public void Dispose()
     {
         Clear();
-        _queryTimer.Tick -= OnQueryTimerTick;
         _loading?.Dispose();
         _loading = null;
     }
@@ -117,7 +112,7 @@ internal sealed class SqlStructurePresenter : IDisposable
     private void Stop()
     {
         _generation++;
-        _queryTimer.Stop();
+        _queryTimer.Cancel();
         _loading?.Cancel();
     }
 
@@ -181,20 +176,15 @@ internal sealed class SqlStructurePresenter : IDisposable
             _panel.PopulatePartial(detail);
         }
 
-        _queryGeneration = _generation;
-        _queryTimer.Start();
+        _queryTimer.Restart();
 
         // 第二層的欄位已經是答案的大半，索引與外來鍵由抬頭的「載入中」交代，不必讓人對著膠囊等。
         return detail is not null;
     }
 
-    private void OnQueryTimerTick(object sender, EventArgs eventArgs)
+    private void BeginQuery()
     {
-        _queryTimer.Stop();
-
-        if (_queryGeneration == _generation &&
-            Subject is { Object: { } target } &&
-            Service is { } service)
+        if (Subject is { Object: { } target } && Service is { } service)
         {
             BeginLoad(target, service);
         }

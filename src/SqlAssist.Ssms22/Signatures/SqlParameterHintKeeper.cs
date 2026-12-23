@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using System.Windows.Threading;
 using Microsoft.VisualStudio.Language.Intellisense;
 using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Editor;
@@ -49,7 +48,7 @@ internal sealed class SqlParameterHintKeeper
     private readonly IWpfTextView _textView;
     private readonly IServiceProvider _serviceProvider;
     private readonly ISignatureHelpBroker? _signatureBroker;
-    private readonly DispatcherTimer _idle;
+    private readonly DelayedAction _idle;
 
     /// <summary>上一次判斷時游標所在呼叫的左括號；離開過就是 null。</summary>
     /// <remarks>
@@ -72,11 +71,8 @@ internal sealed class SqlParameterHintKeeper
         _textView = textView;
         _serviceProvider = serviceProvider;
         _signatureBroker = signatureBroker;
-        _idle = new DispatcherTimer(DispatcherPriority.Background, textView.VisualElement.Dispatcher)
-        {
-            Interval = SqlAssistChrome.Debounce.ParameterHint,
-        };
-        _idle.Tick += OnIdle;
+        _idle = new DelayedAction(
+            textView.VisualElement.Dispatcher, SqlAssistChrome.Debounce.ParameterHint, "判斷要不要請回參數提示", Evaluate);
     }
 
     /// <summary>建立編輯器時接上；開關由每一次判斷當場讀，設定之後才打開也照樣生效。</summary>
@@ -240,14 +236,7 @@ internal sealed class SqlParameterHintKeeper
 
     private void Restart()
     {
-        _idle.Stop();
-        _idle.Start();
-    }
-
-    private void OnIdle(object sender, EventArgs args)
-    {
-        _idle.Stop();
-        SqlAssistPlatformGuard.Run("判斷要不要請回參數提示", Evaluate);
+        _idle.Restart();
     }
 
     private void Evaluate()
@@ -353,7 +342,6 @@ internal sealed class SqlParameterHintKeeper
         _textView.TextBuffer.Changed -= OnBufferChanged;
         _textView.Caret.PositionChanged -= OnCaretMoved;
         _textView.Closed -= OnClosed;
-        _idle.Stop();
-        _idle.Tick -= OnIdle;
+        _idle.Cancel();
     }
 }

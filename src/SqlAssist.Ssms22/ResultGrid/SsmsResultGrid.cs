@@ -394,7 +394,8 @@ internal sealed class SsmsResultGrid
         return candidates[0];
     }
 
-    private static object? TryGetDocView()
+    /// <summary>作用中文件視窗的 DocView；探測報告也走這一條。</summary>
+    internal static object? TryGetDocView()
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 

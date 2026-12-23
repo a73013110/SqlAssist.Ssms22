@@ -91,8 +91,8 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
     private readonly Button _refresh = SqlAssistChrome.CreateIconButton(
         SqlIcon.Refresh, SqlSearchText.Refresh);
     private readonly ContextMenu _sortMenu = new();
-    private readonly DispatcherTimer _searchTimer;
-    private readonly DispatcherTimer _settleTimer;
+    private readonly DelayedAction _searchTimer;
+    private readonly DelayedAction _settleTimer;
     private CancellationTokenSource _request = new();
     private IReadOnlyList<SearchHit> _applying = Array.Empty<SearchHit>();
     private int _applied;
@@ -201,14 +201,11 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         root.Children.Add(_splitView);
         Content = root;
 
-        _searchTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = SqlAssistChrome.Debounce.Search };
-        _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); Search(); };
+        _searchTimer = new DelayedAction(Dispatcher, SqlAssistChrome.Debounce.Search, "開始 SQL Search", Search);
         _progressTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(150) };
         _progressTimer.Tick += (_, _) => SqlAssistPlatformGuard.Run("更新 SQL Search 進度", OnProgressTick);
-        _settleTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = NewRowSettle };
-        _settleTimer.Tick += (_, _) => SqlAssistPlatformGuard.Run("結束 SQL Search 進場", () =>
+        _settleTimer = new DelayedAction(Dispatcher, NewRowSettle, "結束 SQL Search 進場", () =>
         {
-            _settleTimer.Stop();
             foreach (var row in _rows) row.IsNew = false;
         });
 
@@ -265,8 +262,8 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         _disposed = true;
         ActiveSqlEditor.Changed -= OnActiveEditorChanged;
         SqlEditorConnectionWatcher.Changed -= OnActiveEditorChanged;
-        _searchTimer.Stop();
-        _settleTimer.Stop();
+        _searchTimer.Cancel();
+        _settleTimer.Cancel();
         _progressTimer.Stop();
         _request.Cancel();
         _request.Dispose();
@@ -599,15 +596,15 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         CancelRequest();
         _model.Invalidate();
         UpdateChrome();
-        _searchTimer.Stop();
+        _searchTimer.Cancel();
         if (immediate) Search();
-        else _searchTimer.Start();
+        else _searchTimer.Restart();
     }
 
     private void CancelRequest()
     {
-        _searchTimer.Stop();
-        _settleTimer.Stop();
+        _searchTimer.Cancel();
+        _settleTimer.Cancel();
         _request.Cancel();
         _request.Dispose();
         _request = new CancellationTokenSource();
@@ -861,7 +858,7 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
     private void Apply(SqlSearchRound round, IReadOnlyList<SearchHit> hits)
     {
         _model.RememberSelection((_list.SelectedItem as SqlSearchRow)?.Key);
-        _settleTimer.Stop();
+        _settleTimer.Cancel();
         _rows.Clear();
         _round = round;
         _applying = hits;
@@ -883,7 +880,7 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
         if (_round is not { } round || _applying.Count == 0) return;
         _model.RememberSelection((_list.SelectedItem as SqlSearchRow)?.Key);
         var ordered = _model.Arrange(_applying);
-        _settleTimer.Stop();
+        _settleTimer.Cancel();
         _rows.Clear();
         _applying = ordered;
         _applied = 0;
@@ -894,7 +891,7 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
     private void ClearRows()
     {
         _selection.Clear();
-        _settleTimer.Stop();
+        _settleTimer.Cancel();
         _round = null;
         _applying = Array.Empty<SearchHit>();
         _applied = 0;
@@ -936,7 +933,7 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
 
         // 每一批都重新計時：直接 Start 對已經在跑的計時器不重新計時，第二批之後的新列會在
         // 第一批那一輪到期時被一起清掉 IsNew，進場動畫播到一半停住。
-        if (motion && _rows.Count > 0) { _settleTimer.Stop(); _settleTimer.Start(); }
+        if (motion && _rows.Count > 0) _settleTimer.Restart();
         if (_model.ResolveSelection(_rows.Select(row => row.Key).ToArray(), _list.SelectedItem is not null) is { } index)
         {
             _list.SelectedIndex = index;
