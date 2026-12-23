@@ -436,6 +436,7 @@ public static class SqlScopeAnalyzer
         var groupCloses = new HashSet<int>();
         var index = start;
         var depth = 0;
+        var readsFrom = false;
 
         // SELECT … INTO #tmp 的 INTO 接的是一張正要建立的資料表，不是這句查詢讀得到
         // 的來源。INSERT INTO 的那一個相反——它就是使用者要填資料行的目標，而兩者的
@@ -454,24 +455,30 @@ public static class SqlScopeAnalyzer
                 continue;
             }
 
+            // 聯結條件寫完之後 FROM 清單還接得下去：FROM a JOIN b ON a.Id = b.Id, c。別的逗號（選取清單、
+            // GROUP BY）前面還沒有 FROM 或 JOIN，或往回先遇到自己的子句。
+            var continuesList = readsFrom && depth == 0 && token.IsPunctuation(",") && boundaries.ContinuesDataSources(index);
+
             // ON 不在 SourceKeywords 裡，它絕大多數時候是 JOIN 條件；只有
             // CREATE INDEX ix ON t、CREATE TRIGGER tr ON t 這一族後面接的是資料表。
             // 少了這一條，索引與觸發程序的 DDL 裡完全沒有欄位建議，
             // 而清單會退化成整個資料庫的物件——見 SqlDdlTarget。
-            if (depth > 0 ||
-                token.Kind != SqlTokenKind.Identifier ||
-                token.IsQuoted ||
-                (!SourceKeywords.Contains(token.Value) &&
-                    !SqlDdlTarget.IsDataSourceOn(tokens, index)) ||
-                ((token.IsKeyword("FROM") || token.IsKeyword("INTO")) && !boundaries.IntroducesDataSource(index)) ||
-                (IsDmlVerb(token) && boundaries.FindDmlTarget(index) != index))
+            if (!continuesList &&
+                (depth > 0 ||
+                    token.Kind != SqlTokenKind.Identifier ||
+                    token.IsQuoted ||
+                    (!SourceKeywords.Contains(token.Value) &&
+                        !SqlDdlTarget.IsDataSourceOn(tokens, index)) ||
+                    ((token.IsKeyword("FROM") || token.IsKeyword("INTO")) && !boundaries.IntroducesDataSource(index)) ||
+                    (IsDmlVerb(token) && boundaries.FindDmlTarget(index) != index)))
             {
                 index++;
                 continue;
             }
 
             // FROM 與 INTO 後面可以是逗號分隔的清單，JOIN／APPLY／USING 只接一個。
-            var allowsList = token.IsKeyword("FROM") || token.IsKeyword("INTO");
+            var allowsList = continuesList || token.IsKeyword("FROM") || token.IsKeyword("INTO");
+            readsFrom |= token.IsKeyword("FROM") || token.IsKeyword("JOIN");
             var collects = !selectInto || !token.IsKeyword("INTO");
 
             // UPDATE、DELETE、MERGE 的目標寫在 TOP 子句之後（MERGE TOP (10) dbo.Loan t）；其餘的字後面不會是 TOP。

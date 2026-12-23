@@ -253,7 +253,7 @@ public sealed partial class SqlKeywordPositionAnalyzer
     /// 不接資料來源的 FROM（<see cref="IntroducesDataSource"/>）與 DELETE 自己的 FROM 不算，
     /// 見 <see cref="NamesDeleteTarget"/>。
     /// </remarks>
-    private bool OpensDataSource(int previous)
+    internal bool OpensDataSource(int previous)
     {
         var token = tokens[previous];
 
@@ -266,9 +266,8 @@ public sealed partial class SqlKeywordPositionAnalyzer
             return !token.IsKeyword("FROM") || (IntroducesDataSource(previous) && !NamesDeleteTarget(previous));
         }
 
-        // FROM a, b | 的逗號也開啟一個資料來源，但 SELECT a, b | 的不是。
-        return token.IsPunctuation(",")
-            && FindAnchorPosition(previous - 1, ListAnchors) == SqlKeywordPosition.DataSource;
+        // FROM a, b | 的逗號也開啟一個資料來源，但 SELECT a, b |、FOR XML PATH, TYPE | 的不是。
+        return token.IsPunctuation(",") && KeywordsAfter(previous) == SqlKeywordPosition.DataSource;
     }
 
     /// <summary><paramref name="from"/> 的 FROM 帶出的是 DELETE 自己的目標。</summary>

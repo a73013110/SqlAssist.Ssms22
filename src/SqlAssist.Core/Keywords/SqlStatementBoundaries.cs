@@ -61,6 +61,9 @@ internal sealed class SqlStatementBoundaries
     /// <summary><paramref name="keyword"/> 的 FROM 或 INTO 後面接資料來源，由它所屬的動詞決定。</summary>
     public bool IntroducesDataSource(int keyword) => analyzer.IntroducesDataSource(Map(keyword));
 
+    /// <summary><paramref name="comma"/> 的逗號之後是 FROM 清單的下一個資料來源。</summary>
+    public bool ContinuesDataSources(int comma) => analyzer.OpensDataSource(Map(comma));
+
     /// <summary><paramref name="last"/> 之後是 DML 動詞省略 FROM、INTO 的目標時回傳那個動詞；否則 -1。</summary>
     public int FindDmlTarget(int last)
     {

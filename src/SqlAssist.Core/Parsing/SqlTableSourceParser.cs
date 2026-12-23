@@ -125,6 +125,17 @@ internal static class SqlTableSourceParser
             derivedName = first.Value;
             isDerived = true;
             index++;
+
+            // xml 變數的方法：FROM @x.nodes('/a') AS T(c)。來源是方法轉出來的資料列而不是變數本身。
+            if (index + 2 < end &&
+                tokens[index].IsPunctuation(".") &&
+                tokens[index + 1].Kind == SqlTokenKind.Identifier &&
+                tokens[index + 2].IsPunctuation("("))
+            {
+                derivedName = tokens[index + 1].Value;
+                index = SqlTokenNavigator.SkipParenthesised(tokens, index + 2, end);
+                aliasList = AliasList.Columns;
+            }
         }
         else if (first.Kind == SqlTokenKind.Identifier && (first.IsQuoted || !ClauseKeywords.Contains(first.Value)))
         {

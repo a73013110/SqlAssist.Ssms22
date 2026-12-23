@@ -66,8 +66,7 @@ public static class SqlModuleParameterDefaults
                 continue;
             }
 
-            // 程序的參數清單以 AS 收尾，函式以 RETURNS。兩者都不可能出現在型別中間。
-            if (depth == 0 && (token.IsKeyword("AS") || token.IsKeyword("RETURNS")))
+            if (depth == 0 && EndsParameterList(tokens, index))
             {
                 break;
             }
@@ -102,6 +101,14 @@ public static class SqlModuleParameterDefaults
         }
 
         return -1;
+    }
+
+    /// <summary>程序的參數清單以 <c>AS</c> 收尾，函式以 <c>RETURNS</c>。</summary>
+    /// <remarks>緊接在參數名稱之後的 <c>AS</c> 是型別的開頭（<c>@CopyNo AS int = 0</c>），不是收尾。</remarks>
+    private static bool EndsParameterList(IReadOnlyList<SqlToken> tokens, int index)
+    {
+        return tokens[index].IsKeyword("RETURNS") ||
+            (tokens[index].IsKeyword("AS") && tokens[index - 1].Kind != SqlTokenKind.Variable);
     }
 
     /// <summary>
@@ -150,7 +157,7 @@ public static class SqlModuleParameterDefaults
                 return true;
             }
 
-            if (token.IsKeyword("AS") || token.IsKeyword("RETURNS"))
+            if (EndsParameterList(tokens, index))
             {
                 return false;
             }

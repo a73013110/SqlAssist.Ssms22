@@ -140,6 +140,8 @@ public sealed partial class SqlKeywordPositionAnalyzer
     /// <c>SET</c> 兩種都是同一格：<c>UPDATE t SET a = 1, </c> 與 <c>SET </c> 一樣是
     /// 指派清單的起點。資料行由 <c>SqlColumnOwner</c> 認出所屬的資料表，
     /// 這一格的關鍵字（<c>ROWCOUNT</c> 這些）在那裡被資料行目標換掉。
+    ///
+    /// 沒有 <c>ON</c>：聯結條件不是清單，<c>FROM a JOIN b ON a.Id = b.Id, |</c> 的逗號屬於 FROM。
     /// </remarks>
     private static readonly Dictionary<string, SqlKeywordPosition> ListAnchors =
         new(StringComparer.OrdinalIgnoreCase)
@@ -152,7 +154,6 @@ public sealed partial class SqlKeywordPositionAnalyzer
             ["APPLY"] = SqlKeywordPosition.DataSource,
 
             ["WHERE"] = SqlKeywordPosition.Predicate,
-            ["ON"] = SqlKeywordPosition.Predicate,
             ["HAVING"] = SqlKeywordPosition.Predicate,
             ["SET"] = SqlKeywordPosition.SetTarget,
 

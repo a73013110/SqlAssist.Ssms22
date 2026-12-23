@@ -63,6 +63,28 @@ public sealed class SqlScopeAnalyzerTests
         Assert.Equal("Branch", table.ObjectName);
     }
 
+    /// <remarks>聯結條件寫完之後逗號接的仍是 FROM 清單；GROUP BY、ORDER BY 的逗號不是。</remarks>
+    [Theory]
+    [InlineData("SELECT | FROM dbo.Loan l JOIN dbo.Lib_Reader r ON l.ReaderId = r.ReaderId, dbo.Branch b WHERE 1 = 1", "l,r,b")]
+    [InlineData("SELECT | FROM dbo.Loan l JOIN dbo.Lib_Reader r ON l.Id IN (1, 2), dbo.Branch b JOIN dbo.City c ON 1 = 1, dbo.Area a", "l,r,b,c,a")]
+    [InlineData("SELECT | FROM dbo.Loan l JOIN dbo.Lib_Reader r ON l.Id = r.Id GROUP BY l.Id, r.Id ORDER BY l.Id, r.Id", "l,r")]
+    [InlineData("SELECT a, | FROM dbo.Loan l", "l")]
+    [InlineData("SELECT | FROM dbo.Loan l FOR XML PATH('Loan'), ROOT('Loans'), TYPE", "l")]
+    [InlineData("SELECT | FROM dbo.Loan l OPTION (RECOMPILE, MAXDOP 1)", "l")]
+    public void 聯結條件之後的逗號仍是來源清單(string sqlWithCaret, string names)
+    {
+        Assert.Equal(names, string.Join(",", Analyze(sqlWithCaret).Tables.Select(table => table.EffectiveName)));
+    }
+
+    [Fact]
+    public void 變數的nodes方法讀得到別名與資料行()
+    {
+        var table = Assert.Single(Analyze("SELECT | FROM @doc.nodes('/loan') AS T(item) WHERE 1 = 1").Tables);
+
+        Assert.Equal("T", table.EffectiveName);
+        Assert.Equal(new[] { "item" }, table.ColumnNames);
+    }
+
     [Fact]
     public void 取得單一資料表與別名()
     {

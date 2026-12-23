@@ -1,3 +1,4 @@
+using System.Linq;
 using SqlAssist.Core.Statements;
 using Xunit;
 
@@ -101,6 +102,15 @@ END");
     public void 讀不出定義時是空的(string? definition)
     {
         Assert.Empty(SqlModuleParameterDefaults.Find(definition));
+    }
+
+    /// <remarks>名稱與型別之間可以寫 AS；當成清單收尾的話之後的參數全部讀不到。</remarks>
+    [Theory]
+    [InlineData("CREATE PROCEDURE dbo.usp_Loan_List @ReaderId AS INT = NULL, @Days AS INT, @Top INT = 10 AS SELECT 1")]
+    [InlineData("CREATE FUNCTION dbo.fn_Loan_List (@ReaderId AS INT = NULL, @Days AS INT, @Top INT = 10) RETURNS TABLE AS RETURN SELECT 1 AS a")]
+    public void 型別前面寫AS也認得(string definition)
+    {
+        Assert.Equal(new[] { "@ReaderId", "@Top" }, SqlModuleParameterDefaults.Find(definition).OrderBy(name => name));
     }
 
     [Fact]
