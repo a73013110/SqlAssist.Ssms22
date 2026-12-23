@@ -243,7 +243,8 @@ public static class SqlMetadataReader
                     ? new SqlSystemVersioning(
                         historySchema, historyTable, ReadOptionalInt32(record, 9), ReadOptionalString(record, 10))
                     : null,
-            SpecialForm = ReadOptionalString(record, 11)
+            SpecialForm = ReadOptionalString(record, 11),
+            AcceptsConstraints = ReadOptionalBoolean(record, 12, fallback: true)
         };
     }
 

@@ -535,10 +535,13 @@ SELECT
         WHEN newer.is_node = 1 THEN N'NODE'
         WHEN newer.is_edge = 1 THEN N'EDGE'
         WHEN newer.ledger_type > 0 THEN N'LEDGER'
-    END AS special_form
+    END AS special_form,
+    CONVERT(bit, CASE WHEN newer.temporal_type = 1 OR newer.ledger_type = 1 OR newer.is_external = 1 THEN 0 ELSE 1 END)
+        AS accepts_constraints
 FROM sys.tables AS t
 CROSS JOIN (
     SELECT
+        CONVERT(tinyint, NULL) AS temporal_type,
         CONVERT(int, NULL) AS history_table_id,
         CONVERT(int, NULL) AS history_retention_period,
         CONVERT(nvarchar(10), NULL) AS history_retention_period_unit_desc,
@@ -551,6 +554,7 @@ CROSS JOIN (
 ) AS no_newer_table
 OUTER APPLY (
     SELECT
+        temporal_type,
         history_table_id,
         history_retention_period,
         history_retention_period_unit_desc,

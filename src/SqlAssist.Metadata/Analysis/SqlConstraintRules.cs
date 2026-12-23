@@ -22,6 +22,7 @@ public sealed class SqlMissingPrimaryKeyRule : ISqlSchemaRule
     {
         // 資料行一列都沒有回來時不報：那是「這一輪沒有資料」，不是這張表的問題。
         if (structure.Object.Kind != SqlObjectKind.Table ||
+            !structure.Storage.AcceptsConstraints ||
             structure.Columns.Count == 0 ||
             structure.PrimaryKey is not null)
         {
@@ -135,6 +136,11 @@ public sealed class SqlEnumWithoutCheckRule : ISqlSchemaRule
 
     public IEnumerable<SqlSchemaFinding> Analyze(SqlObjectStructure structure)
     {
+        if (!structure.Storage.AcceptsConstraints)
+        {
+            yield break;
+        }
+
         var descriptions = SqlSchemaColumnFacts.DescriptionsByColumn(structure);
 
         foreach (var column in structure.Columns)
@@ -215,7 +221,7 @@ public sealed class SqlMissingForeignKeyRule : ISqlSchemaRule
 
     public IEnumerable<SqlSchemaFinding> Analyze(SqlObjectStructure structure)
     {
-        if (structure.Object.Kind != SqlObjectKind.Table)
+        if (structure.Object.Kind != SqlObjectKind.Table || !structure.Storage.AcceptsConstraints)
         {
             yield break;
         }

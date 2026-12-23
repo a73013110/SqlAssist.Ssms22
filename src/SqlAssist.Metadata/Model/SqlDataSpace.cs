@@ -90,6 +90,17 @@ public sealed class SqlTableStorage
     /// </summary>
     public string? SpecialForm { get; init; }
 
+    /// <summary>
+    /// 加得上條件約束；時態與帳本的歷程資料表、外部資料表一種都加不上去，引擎直接拒絕。
+    /// </summary>
+    /// <remarks>建議使用者補主索引鍵、<c>CHECK</c> 或外來鍵之前先問它，不然是一則照做不了的建議。</remarks>
+    public bool AcceptsConstraints { get; init; } = true;
+
+    /// <summary>
+    /// 資料列存在這個資料庫的資料頁上，才有「叢集或堆積」可言；記憶體最佳化與外部資料表都不是。
+    /// </summary>
+    public bool HasRowPages => SpecialForm is not ("MEMORY_OPTIMIZED" or "EXTERNAL");
+
     /// <summary>建立當時的 <c>SET ANSI_NULLS</c>。</summary>
     public bool UsesAnsiNulls { get; }
 

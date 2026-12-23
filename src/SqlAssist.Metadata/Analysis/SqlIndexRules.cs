@@ -169,7 +169,7 @@ public sealed class SqlHeapTableRule : ISqlSchemaRule
 
     public IEnumerable<SqlSchemaFinding> Analyze(SqlObjectStructure structure)
     {
-        if (structure.Object.Kind != SqlObjectKind.Table || structure.Columns.Count == 0)
+        if (structure.Object.Kind != SqlObjectKind.Table || structure.Columns.Count == 0 || !structure.Storage.HasRowPages)
         {
             yield break;
         }

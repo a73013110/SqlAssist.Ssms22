@@ -547,12 +547,13 @@ public sealed class SqlMetadataReaderTests
     public void 讀取時態資料表的歷程與堆積壓縮()
     {
         var storage = SqlMetadataReader.ReadTableStorage(new FakeDataRecord(
-            "PRIMARY", "FG", null, true, null, true, "PAGE", "Lib", "LoanHistory", -1, "INFINITE", null));
+            "PRIMARY", "FG", null, true, null, true, "PAGE", "Lib", "LoanHistory", -1, "INFINITE", null, true));
 
         Assert.Equal("PAGE", storage.HeapCompression);
         Assert.Equal("LoanHistory", storage.SystemVersioning!.HistoryTableName);
         Assert.Null(storage.SystemVersioning.RetentionPeriod);
         Assert.Null(storage.SpecialForm);
+        Assert.True(storage.AcceptsConstraints);
     }
 
     [Fact]

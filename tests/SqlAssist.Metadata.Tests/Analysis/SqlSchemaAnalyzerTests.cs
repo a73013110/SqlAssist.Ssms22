@@ -138,6 +138,38 @@ public sealed class SqlSchemaAnalyzerTests
         Assert.Contains("SCHEMA-004", ids);
     }
 
+    /// <remarks>歷程資料表的主索引鍵、CHECK 與外來鍵引擎一種都不收；報出來是一則照做不了的建議。</remarks>
+    [Fact]
+    public void 加不上條件約束的資料表不建議補條件約束()
+    {
+        var columns = new[] { Column("LoanId", "int"), Column("BranchNo", "varchar(10)"), Column("Status", "tinyint") };
+        var described = new[]
+        {
+            new SqlExtendedProperty(SqlExtendedPropertyLevel.Column, "MS_Description", "1=借出, 2=歸還", "Status")
+        };
+        SqlObjectStructure History(bool accepts) => new(
+            new SqlObjectDetail(new SqlObjectInfo(1, "dbo", "LoanHistory", SqlObjectKind.Table), columns),
+            extendedProperties: described,
+            storage: new SqlTableStorage { AcceptsConstraints = accepts });
+
+        Assert.Equal(new[] { "SCHEMA-003" }, IdsFor(History(accepts: false)).Distinct());
+        Assert.Superset(
+            new HashSet<string> { "SCHEMA-004", "SCHEMA-006", "SCHEMA-007" }, IdsFor(History(accepts: true)).ToHashSet());
+    }
+
+    [Theory]
+    [InlineData("MEMORY_OPTIMIZED")]
+    [InlineData("EXTERNAL")]
+    public void 沒有資料頁的資料表不算堆積(string form)
+    {
+        var structure = new SqlObjectStructure(
+            new SqlObjectDetail(
+                new SqlObjectInfo(1, "dbo", "Lib_Tag", SqlObjectKind.Table), new[] { Column("TagId", "int") }),
+            storage: new SqlTableStorage { SpecialForm = form });
+
+        Assert.DoesNotContain("SCHEMA-003", IdsFor(structure));
+    }
+
     /// <remarks>
     /// 資料行一列都沒有回來是「這一輪沒有資料」，不是這張表沒有主索引鍵。
     /// 報出來的話，每一次權限不足或物件剛被卸除都會多出兩則假的發現。
