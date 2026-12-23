@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Text;
@@ -158,17 +159,15 @@ internal sealed class SqlWildcardExpander
     {
         await _metadataService.ConfirmConnectionAsync().ConfigureAwait(false);
 
+        // 各來源同時問：一張一張等的話，聯結幾張表就是幾趟往返，而使用者正看著那個 * 等。
+        var resolved = await Task.WhenAll(target.Sources.Select(GetNamesAsync)).ConfigureAwait(false);
         var columns = new List<string>();
 
-        foreach (var source in target.Sources)
+        for (var index = 0; index < resolved.Length; index++)
         {
-            var names = source.Kind == SqlColumnSourceKind.Names
-                ? source.Names
-                : await _metadataService
-                    .GetColumnNamesAsync(source.Table!, CancellationToken.None)
-                    .ConfigureAwait(false);
+            var source = target.Sources[index];
 
-            if (names is null)
+            if (resolved[index] is not { } names)
             {
                 SqlAssistDiagnostics.WriteAlways(
                     $"取不到 {Describe(source)} 的欄位，維持原本的 *");
@@ -183,6 +182,11 @@ internal sealed class SqlWildcardExpander
             Replace(span, columns, settings);
         }
     }
+
+    private Task<IReadOnlyList<string>?> GetNamesAsync(SqlColumnSource source) =>
+        source.Kind == SqlColumnSourceKind.Names
+            ? Task.FromResult<IReadOnlyList<string>?>(source.Names)
+            : _metadataService.GetColumnNamesAsync(source.Table!, CancellationToken.None);
 
     private static void Append(
         List<string> columns,

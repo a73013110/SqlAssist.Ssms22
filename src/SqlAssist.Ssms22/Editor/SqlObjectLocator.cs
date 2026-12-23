@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SqlAssist.Core.Notifications;
@@ -45,10 +46,8 @@ internal static class SqlObjectLocator
         // 敘述裡指名別的資料庫時，那個目錄的第一層也要載齊：使用者主動按下的路徑
         // 等得起查詢，而少了這一輪，跨庫來源的欄位答不答得出來只取決於快取剛好
         // 有沒有載過——同一個 c.CopyNo 有時有 F12，有時說不是可辨識的物件。
-        foreach (var external in lookup.FindExternalSources())
-        {
-            await metadataService.GetSnapshotAsync(external, cancellationToken).ConfigureAwait(false);
-        }
+        await Task.WhenAll(lookup.FindExternalSources()
+            .Select(external => metadataService.GetSnapshotAsync(external, cancellationToken))).ConfigureAwait(false);
 
         // 第一輪只用現成的明細：絕大多數的位置根本不必看欄位，看得到的那些多半也
         // 已經在快取裡（建議清單載過同一份）。
@@ -104,14 +103,18 @@ internal static class SqlObjectLocator
             return null;
         }
 
+        // 一次一張的話，聯結五張表就要等五趟往返。
+        var loaded = await Task.WhenAll(sources
+            .Select(source => metadataService.GetDetailAsync(source, cancellationToken, origin))).ConfigureAwait(false);
+
         // 物件實例來自同一份快照，比對用參考相等就夠。
         var details = new Dictionary<SqlObjectInfo, SqlObjectDetail>();
 
-        foreach (var source in sources)
+        for (var index = 0; index < sources.Count; index++)
         {
-            if (await metadataService.GetDetailAsync(source, cancellationToken, origin).ConfigureAwait(false) is { } detail)
+            if (loaded[index] is { } detail)
             {
-                details[source] = detail;
+                details[sources[index]] = detail;
             }
         }
 
