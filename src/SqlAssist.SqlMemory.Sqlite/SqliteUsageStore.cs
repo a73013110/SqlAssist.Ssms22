@@ -156,7 +156,7 @@ internal sealed class SqliteUsageStore
 
     /// <remarks>
     /// <c>VACUUM INTO</c> 在一個讀取交易內寫出完整且壓縮過的副本；WAL 讓擷取照常提交，不必先排空 writer。
-    /// 目的檔已存在時 SQLite 會拒絕，覆寫與否由呼叫端先決定，這裡不刪使用者的檔案。
+    /// 目的檔已存在時 SQLite 會拒絕，要覆寫由呼叫端寫完再換上，這裡不刪使用者的檔案。
     /// </remarks>
     public long Backup(string destinationPath, CancellationToken cancellationToken)
     {

@@ -7,6 +7,7 @@ using Microsoft.Win32;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.SqlMemory;
+using SqlAssist.Core.Storage;
 using SqlAssist.SqlMemory.Isolation;
 using SqlAssist.Ssms22.Settings;
 using SqlAssist.Ssms22.UI;
@@ -123,7 +124,10 @@ internal sealed class SqlMemoryUsagePanel : IDisposable
                     deletes: false, async _ =>
                 {
                     // 位置只寫在分頁狀態列：通知文案不放路徑，而使用者要知道檔案落在哪裡。
-                    var length = await SqlMemoryHost.Runtime.BackupAsync(path, _operation.Token);
+                    // 儲存層只寫不存在的檔案；先刪再備份的話，備份失敗那一次連上一份都沒了。
+                    var length = await AtomicFile.WriteAsync(path,
+                        temporary => SqlMemoryHost.Runtime.BackupAsync(temporary, _operation.Token),
+                        failure => SqlAssistDiagnostics.WriteAlways("備份的暫存檔刪不掉：" + failure.Message));
                     return (SqlMemoryUsageText.BackupFile(SqlMemoryUsageSummary.Bytes(length)), SqlMemoryUsageUiText.BackupStatus(path));
                 });
                 break;
@@ -239,7 +243,6 @@ internal sealed class SqlMemoryUsagePanel : IDisposable
             _report(SqlMemoryUsageUiText.BackupOverwritesActiveDatabase);
             return null;
         }
-        if (File.Exists(path)) File.Delete(path);
         return path;
     }
 

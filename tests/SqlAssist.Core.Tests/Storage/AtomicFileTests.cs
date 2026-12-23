@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using SqlAssist.Core.Storage;
 using Xunit;
 
@@ -39,6 +40,31 @@ public sealed class AtomicFileTests : IDisposable
         }));
 
         Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Target));
+        Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public async Task 別人寫檔失敗時原檔也不動()
+    {
+        AtomicFile.Write(Target, stream => stream.WriteByte(1));
+
+        await Assert.ThrowsAsync<IOException>(() => AtomicFile.WriteAsync<int>(Target, async temporary =>
+        {
+            Assert.False(File.Exists(temporary));
+            File.WriteAllBytes(temporary, new byte[] { 9 });
+            await Task.Yield();
+            throw new IOException();
+        }));
+
+        Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Target));
+        Assert.Single(Directory.GetFiles(_folder));
+
+        Assert.Equal(2, await AtomicFile.WriteAsync(Target, temporary =>
+        {
+            File.WriteAllBytes(temporary, new byte[] { 2 });
+            return Task.FromResult(2);
+        }));
+        Assert.Equal(new byte[] { 2 }, File.ReadAllBytes(Target));
         Assert.Single(Directory.GetFiles(_folder));
     }
 

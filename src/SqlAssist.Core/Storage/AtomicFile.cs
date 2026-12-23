@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace SqlAssist.Core.Storage;
 
@@ -22,30 +23,67 @@ public static class AtomicFile
     /// </param>
     public static void Write(string path, Action<Stream> write, Action<Exception>? cleanupFailed = null)
     {
-        if (string.IsNullOrEmpty(path)) throw new ArgumentNullException(nameof(path));
         if (write is null) throw new ArgumentNullException(nameof(write));
 
-        if (Path.GetDirectoryName(path) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
-
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = Prepare(path);
 
         try
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) write(stream);
 
-            if (File.Exists(path)) File.Replace(temporary, path, destinationBackupFileName: null);
-            else File.Move(temporary, path);
+            Swap(temporary, path);
         }
         finally
         {
-            try
-            {
-                if (File.Exists(temporary)) File.Delete(temporary);
-            }
-            catch (Exception exception) when (IsFailure(exception))
-            {
-                cleanupFailed?.Invoke(exception);
-            }
+            Discard(temporary, cleanupFailed);
+        }
+    }
+
+    /// <summary>內容由別人直接寫成檔案（例如資料庫引擎）時用這一條；交出去的是還不存在的暫存檔路徑。</summary>
+    /// <param name="write"><inheritdoc cref="Write" path="/param[@name='write']"/></param>
+    /// <param name="cleanupFailed"><inheritdoc cref="Write" path="/param[@name='cleanupFailed']"/></param>
+    public static async Task<T> WriteAsync<T>(
+        string path, Func<string, Task<T>> write, Action<Exception>? cleanupFailed = null)
+    {
+        if (write is null) throw new ArgumentNullException(nameof(write));
+
+        var temporary = Prepare(path);
+
+        try
+        {
+            var result = await write(temporary).ConfigureAwait(false);
+            Swap(temporary, path);
+            return result;
+        }
+        finally
+        {
+            Discard(temporary, cleanupFailed);
+        }
+    }
+
+    private static string Prepare(string path)
+    {
+        if (string.IsNullOrEmpty(path)) throw new ArgumentNullException(nameof(path));
+        if (Path.GetDirectoryName(path) is { Length: > 0 } directory) Directory.CreateDirectory(directory);
+
+        return path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+    }
+
+    private static void Swap(string temporary, string path)
+    {
+        if (File.Exists(path)) File.Replace(temporary, path, destinationBackupFileName: null);
+        else File.Move(temporary, path);
+    }
+
+    private static void Discard(string temporary, Action<Exception>? cleanupFailed)
+    {
+        try
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+        catch (Exception exception) when (IsFailure(exception))
+        {
+            cleanupFailed?.Invoke(exception);
         }
     }
 
