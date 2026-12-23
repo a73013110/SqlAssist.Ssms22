@@ -230,7 +230,7 @@ public static class SqlScriptTableCollector
                 continue;
             }
 
-            if (!SqlScopeAnalyzer.TryParseTableReference(tokens, name.Start, name.End, out var defined, out _) ||
+            if (!SqlTableSourceParser.TryParseTableReference(tokens, name.Start, name.End, out var defined, out _) ||
                 !IsSameTable(defined, target))
             {
                 return null;
@@ -318,9 +318,7 @@ public static class SqlScriptTableCollector
         if (token.IsKeyword("CREATE") &&
             index + 3 < tokens.Count &&
             tokens[index + 1].IsKeyword("TABLE") &&
-            tokens[index + 2].Kind == SqlTokenKind.Identifier &&
-            tokens[index + 2].Value.Length > 1 &&
-            tokens[index + 2].Value[0] == '#' &&
+            tokens[index + 2].IsTemporaryName &&
             tokens[index + 3].IsPunctuation("("))
         {
             listStart = index + 3;

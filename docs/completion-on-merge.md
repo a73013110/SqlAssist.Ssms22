@@ -38,7 +38,7 @@ CREATE TRIGGER tr ON t AFTER DELETE | → 不是資料表；ON 之後只跳過�
 
 `WHEN MATCHED THEN UPDATE SET …`、`WHEN NOT MATCHED THEN INSERT …` 裡的
 `UPDATE`／`INSERT`／`DELETE` 屬於同一個 MERGE，不是新敘述的開頭
-（`SqlScopeAnalyzer.IsMergeAction`）。把它們當成邊界的話，游標一進到 `WHEN` 之後，
+（`SqlStatementBoundaries.IsStatementHead`）。把它們當成邊界的話，游標一進到 `WHEN` 之後，
 `target` 與 `source` 兩個別名就全部解析不出來——症狀是 `target.` 與 `source.`
 都不再列欄位，而 `INSERT (` 連一個候選都沒有。
 

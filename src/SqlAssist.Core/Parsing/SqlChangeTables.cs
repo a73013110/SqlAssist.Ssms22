@@ -65,7 +65,7 @@ internal static class SqlChangeTables
                 !SqlDdlTarget.IsDataSourceOn(tokens, on) ||
                 tokens[on + 1].IsKeyword("DATABASE") ||
                 tokens[on + 1].IsKeyword("ALL") ||
-                !SqlScopeAnalyzer.TryParseTableReference(tokens, on + 1, tokens.Count, out var table, out _) ||
+                !SqlTableSourceParser.TryParseTableReference(tokens, on + 1, tokens.Count, out var table, out _) ||
                 table.Path is null)
             {
                 return null;
@@ -150,6 +150,6 @@ internal static class SqlChangeTables
             index++;
         }
 
-        return SqlScopeAnalyzer.TryParseTableReference(tokens, index, tokens.Count, out var target, out _) ? target : null;
+        return SqlTableSourceParser.TryParseTableReference(tokens, index, tokens.Count, out var target, out _) ? target : null;
     }
 }

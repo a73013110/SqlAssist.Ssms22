@@ -376,7 +376,7 @@ internal static class SqlColumnOwner
 
     private static SqlTableReference? Read(IReadOnlyList<SqlToken> tokens, int start, int end)
     {
-        return start >= 0 && SqlScopeAnalyzer.TryParseTableReference(tokens, start, end, out var reference, out _)
+        return start >= 0 && SqlTableSourceParser.TryParseTableReference(tokens, start, end, out var reference, out _)
             ? reference
             : null;
     }

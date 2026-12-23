@@ -91,7 +91,7 @@ public static class SqlScriptObjectSuggestions
 
         foreach (var token in tokens)
         {
-            if (IsTemporaryName(token) && seen.Add(token.Value))
+            if (token.IsTemporaryName && seen.Add(token.Value))
             {
                 (suggestions ??= new List<SqlSuggestion>()).Add(
                     DataSource(token.Value, SqlKindText.TemporaryTable, resolver.FindScriptTable(token.Value, caretPosition)));
@@ -201,7 +201,7 @@ public static class SqlScriptObjectSuggestions
     /// </remarks>
     private static IReadOnlyCollection<string> CollectTemporaryProcedures(IReadOnlyList<SqlToken> tokens) =>
         SqlTokenNavigator.CollectDistinctNames(tokens, static (all, index) =>
-            index >= 1 && IsTemporaryName(all[index]) && NamesProcedure(all, index) ? index : -1);
+            index >= 1 && all[index].IsTemporaryName && NamesProcedure(all, index) ? index : -1);
 
     private static bool NamesProcedure(IReadOnlyList<SqlToken> tokens, int name)
     {
@@ -220,19 +220,6 @@ public static class SqlScriptObjectSuggestions
     }
 
     private static bool IsExecute(SqlToken token) => token.IsKeyword("EXEC") || token.IsKeyword("EXECUTE");
-
-    /// <summary>
-    /// 井號開頭、至少還有一個字元的識別字。
-    /// </summary>
-    /// <remarks>
-    /// 單獨一個井號是使用者剛打出來、還沒打完的那一個，不是任何東西的名稱。
-    /// </remarks>
-    private static bool IsTemporaryName(SqlToken token)
-    {
-        return token.Kind == SqlTokenKind.Identifier &&
-               token.Value.Length >= 2 &&
-               token.Value[0] == '#';
-    }
 
     private static SqlSuggestion DataSource(string name, string description, SqlScriptTable? table = null)
     {

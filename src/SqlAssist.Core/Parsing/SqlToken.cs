@@ -54,5 +54,9 @@ public readonly struct SqlToken
         return Kind == SqlTokenKind.Punctuation && string.Equals(Value, text, StringComparison.Ordinal);
     }
 
+    /// <summary>暫存資料表或暫存程序的名稱：井號開頭、至少還有一個字元的識別字。</summary>
+    /// <remarks>單獨一個井號是使用者剛打出來、還沒打完的那一個，不是任何東西的名稱。</remarks>
+    public bool IsTemporaryName => Kind == SqlTokenKind.Identifier && Value.Length > 1 && Value[0] == '#';
+
     public override string ToString() => $"{Kind}@{Start}:{Text}";
 }
