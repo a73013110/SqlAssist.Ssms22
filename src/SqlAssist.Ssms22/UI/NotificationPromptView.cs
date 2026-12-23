@@ -130,8 +130,7 @@ internal sealed class NotificationPromptView : Grid
             _ => SqlIcon.Information,
         };
         _title.Text = item.Title; _title.ToolTip = item.Title;
-        _message.Text = item.Message; _message.ToolTip = item.Message.Length > 0 ? item.Message : null;
-        _message.Visibility = item.Message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SqlAssistChrome.SetOptionalText(_message, item.Message, toolTip: true);
         _position.Text = NotificationCatalog.PromptPosition(item.Position, item.Count);
         _position.Visibility = item.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(_position, _position.Text);

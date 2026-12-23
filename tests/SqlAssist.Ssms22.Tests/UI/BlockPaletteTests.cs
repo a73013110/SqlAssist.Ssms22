@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -209,8 +208,6 @@ public sealed class BlockPaletteTests
             panel.Children.Add(range);
             var root = new Border { Child = panel }.WithTheme(Border.BackgroundProperty, ThemeBrush.ListBackground);
             root.Resources.MergedDictionaries.Add(resources.Resources);
-            var directory = Path.Combine(ThemeVisualTests.FindOutputDirectory() ?? AppContext.BaseDirectory, "block-qa");
-            Directory.CreateDirectory(directory);
             foreach (var mode in new[] { "light", "dark", "mango", "plum", "high-contrast", "light" })
             {
                 var shell = ThemePaletteTests.ColorsFor(mode);
@@ -246,10 +243,7 @@ public sealed class BlockPaletteTests
                     var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
                     bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
                     Assert.Contains(Enumerable.Range(0, bitmap.PixelWidth * bitmap.PixelHeight), i => pixels[i * 4 + 3] != 0);
-                    var encoder = new PngBitmapEncoder();
-                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                    using var file = File.Create(Path.Combine(directory, $"{mode}-{width}-{dpi}.png"));
-                    encoder.Save(file);
+                    VisualOutput.Save(bitmap, $"block-qa/{mode}-{width}-{dpi}");
                 }
             }
         });

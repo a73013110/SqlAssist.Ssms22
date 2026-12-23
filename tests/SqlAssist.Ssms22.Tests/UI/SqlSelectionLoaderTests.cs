@@ -4,6 +4,7 @@ using System.Threading;
 using System.Windows.Threading;
 using SqlAssist.Ssms22.UI;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.WpfTest;
 
 namespace SqlAssist.Ssms22.Tests.UI;
 
@@ -125,13 +126,4 @@ public sealed class SqlSelectionLoaderTests
 
     private static SqlSelectionLoader<string> Loader(ICollection<string> read) =>
         new(Dispatcher.CurrentDispatcher, TimeSpan.FromMilliseconds(Delay), (row, _) => read.Add(row));
-
-    private static void Pump(int milliseconds)
-    {
-        var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
-        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
-        timer.Start();
-        Dispatcher.PushFrame(frame);
-    }
 }

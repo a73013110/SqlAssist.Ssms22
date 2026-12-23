@@ -1,8 +1,8 @@
 using System;
-using System.IO;
 using System.Linq;
 using SqlAssist.Ssms22.UI;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.RepositorySource;
 
 namespace SqlAssist.Ssms22.Tests.Search;
 
@@ -25,12 +25,12 @@ public sealed class SqlSearchNotificationWiringTests
     {
         foreach (var path in new[] { Browser, Preview })
         {
-            var source = ReadProductSource(path);
+            var source = ReadProduct(path);
             Assert.DoesNotContain("CreateStatusText", source, StringComparison.Ordinal);
             Assert.DoesNotContain("void Report(", source, StringComparison.Ordinal);
         }
 
-        var browser = ReadProductSource(Browser);
+        var browser = ReadProduct(Browser);
         Assert.Contains("_list.SetRowsSource(_rows, _footer);", browser, StringComparison.Ordinal);
         Assert.Contains("_footer.Update(_model.Footer(_rows.Count));", browser, StringComparison.Ordinal);
     }
@@ -39,7 +39,7 @@ public sealed class SqlSearchNotificationWiringTests
     [Fact]
     public void 按下去的結果走通知()
     {
-        var browser = ReadProductSource(Browser);
+        var browser = ReadProduct(Browser);
         Assert.Contains("NotificationCenter.Default.Post(title, NotificationKind.Search, NotificationOrigin.User, NotificationLevel.Info,",
             browser, StringComparison.Ordinal);
         foreach (var title in new[]
@@ -52,17 +52,17 @@ public sealed class SqlSearchNotificationWiringTests
 
         // 套用查詢視窗連線在共用的範圍列，種類由呼叫端給；SQL Search 給的是自己那一種。
         Assert.Contains("NotificationCenter.Default.Post(NotificationCatalog.ApplyingEditorConnection, _options.NotificationKind,",
-            ReadProductSource("Connections/SqlCatalogScopeBar.cs"), StringComparison.Ordinal);
+            ReadProduct("Connections/SqlCatalogScopeBar.cs"), StringComparison.Ordinal);
         Assert.Contains("NotificationKind.Search)", browser, StringComparison.Ordinal);
 
-        var preview = ReadProductSource(Preview);
+        var preview = ReadProduct(Preview);
         Assert.Contains("NotificationCatalog.HighlightingMatches", preview, StringComparison.Ordinal);
         // 複製定義成功也要說一句：按下去畫面上沒有變化。
         Assert.Contains("SqlSearchBrowser.Notify(NotificationCatalog.CopyingDefinition,", preview, StringComparison.Ordinal);
         Assert.Contains("failure is null ? NotificationStatus.Succeeded : NotificationStatus.Failed, subject,", preview, StringComparison.Ordinal);
 
         // 被擋下的那幾種也有一則通知，與進行中的那一則同一個標題。
-        var activation = ReadProductSource(Activation);
+        var activation = ReadProduct(Activation);
         Assert.Contains("Reject(NotificationCatalog.GoingToDefinition,", activation, StringComparison.Ordinal);
         Assert.Contains("var title = NotificationCatalog.SelectingInObjectExplorer;", activation, StringComparison.Ordinal);
     }
@@ -71,11 +71,11 @@ public sealed class SqlSearchNotificationWiringTests
     [Fact]
     public void 預覽的列操作與清單同一份()
     {
-        var preview = ReadProductSource(Preview);
+        var preview = ReadProduct(Preview);
         Assert.Contains("foreach (var command in SqlSearchRowCommand.Preview) _tools.Children.Add(CreateRowAction(command, runAction));",
             preview, StringComparison.Ordinal);
         Assert.Contains("new SqlSearchPreview(_catalogs, action => Run(() => RunRowAction(action)))",
-            ReadProductSource(Browser), StringComparison.Ordinal);
+            ReadProduct(Browser), StringComparison.Ordinal);
     }
 
     /// <summary>左鍵點一下就是預覽，列操作裡沒有同義的「在預覽中顯示」；順序即三處的呈現順序。</summary>
@@ -95,19 +95,5 @@ public sealed class SqlSearchNotificationWiringTests
         Assert.Equal(
             new[] { SqlSearchRowAction.Activate, SqlSearchRowAction.SelectInExplorer },
             SqlSearchRowCommand.Preview.Select(command => command.Action).ToArray());
-    }
-
-    private static string ReadProductSource(string relativePath) =>
-        File.ReadAllText(Path.Combine(ProductRoot(), relativePath.Replace('/', Path.DirectorySeparatorChar)));
-
-    private static string ProductRoot()
-    {
-        for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
-        {
-            var candidate = Path.Combine(current.FullName, "src", "SqlAssist.Ssms22");
-            if (Directory.Exists(candidate)) return candidate;
-        }
-
-        throw new DirectoryNotFoundException("src/SqlAssist.Ssms22");
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.RepositorySource;
 
 namespace SqlAssist.Ssms22.Tests.SqlMemory;
 
@@ -37,14 +38,14 @@ public sealed class SqlMemoryNotificationWiringTests
                      "Commands/SqlAssistSqlMemoryCompactCommand.cs",
                      "Commands/SqlAssistSqlMemorySelfTestCommand.cs",
                  })
-            Assert.False(File.Exists(Path.Combine(ProductRoot(), removed.Replace('/', Path.DirectorySeparatorChar))), removed);
+            Assert.False(File.Exists(Path.Combine(ProductDirectory, removed.Replace('/', Path.DirectorySeparatorChar))), removed);
 
-        var usage = ReadProductSource(UsagePanel);
+        var usage = ReadProduct(UsagePanel);
         Assert.Contains("NotificationCatalog.TestingSqlMemoryStorage", usage, StringComparison.Ordinal);
         Assert.Contains("SqlMemoryStorageSelfTest.RunAsync(", usage, StringComparison.Ordinal);
 
         // 動作的成敗都在通知上；唯一剩下的訊息框是「工具窗開不起來」，那是使用者按了之後的直接回應。
-        foreach (var file in ProductSources().Where(file => file.Contains(Path.DirectorySeparatorChar + "SqlMemory" + Path.DirectorySeparatorChar)))
+        foreach (var file in Files(ProductDirectory, ".cs").Where(file => file.Contains(Path.DirectorySeparatorChar + "SqlMemory" + Path.DirectorySeparatorChar)))
         {
             if (file.EndsWith(ToolWindow.Replace('/', Path.DirectorySeparatorChar), StringComparison.Ordinal)) continue;
             Assert.DoesNotContain("ShowMessageBox", File.ReadAllText(file), StringComparison.Ordinal);
@@ -61,7 +62,7 @@ public sealed class SqlMemoryNotificationWiringTests
     [Fact]
     public void 事件型通知帶著正確的三軸與狀態()
     {
-        var source = ReadProductSource(Host);
+        var source = ReadProduct(Host);
         var dropped = Section(source, "private static void OnCaptureDropped", "private static void OnCapacityChanged");
         Assert.Contains("if (!drop.ShouldNotify) return;", dropped, StringComparison.Ordinal);
         Assert.Contains("NotificationCenter.Default.Post(NotificationCatalog.DroppingSqlCapture,", dropped, StringComparison.Ordinal);
@@ -90,9 +91,9 @@ public sealed class SqlMemoryNotificationWiringTests
     public void SqlMemory不再使用狀態列()
     {
         foreach (var file in new[] { Host, UsagePanel, Browser, RevisionCommands })
-            Assert.DoesNotContain("SqlAssistStatusBar", ReadProductSource(file), StringComparison.Ordinal);
+            Assert.DoesNotContain("SqlAssistStatusBar", ReadProduct(file), StringComparison.Ordinal);
 
-        foreach (var file in ProductSources().Where(file => file.Contains(Path.DirectorySeparatorChar + "SqlMemory" + Path.DirectorySeparatorChar)))
+        foreach (var file in Files(ProductDirectory, ".cs").Where(file => file.Contains(Path.DirectorySeparatorChar + "SqlMemory" + Path.DirectorySeparatorChar)))
             Assert.DoesNotContain("SqlAssistStatusBar", File.ReadAllText(file), StringComparison.Ordinal);
     }
 
@@ -106,7 +107,7 @@ public sealed class SqlMemoryNotificationWiringTests
     [Fact]
     public void 長操作以通知追蹤且不重複寫視窗狀態()
     {
-        var usage = ReadProductSource(UsagePanel);
+        var usage = ReadProduct(UsagePanel);
         foreach (var title in new[]
                  {
                      "NotificationCatalog.MaintainingSqlMemory", "NotificationCatalog.ClearingSqlMemoryHistory",
@@ -122,11 +123,11 @@ public sealed class SqlMemoryNotificationWiringTests
         Assert.Contains("await _gate.RunAsync(_operation.Token, Failed, verb,", start, StringComparison.Ordinal);
         Assert.Contains("notification.Fail();", start, StringComparison.Ordinal);
 
-        var browser = ReadProductSource(Browser);
+        var browser = ReadProduct(Browser);
         Assert.Contains("NotificationCatalog.RebuildingSqlMemory", browser, StringComparison.Ordinal);
         Assert.DoesNotContain("正在備份並重新建立", browser, StringComparison.Ordinal);
 
-        var revert = ReadProductSource(RevisionCommands);
+        var revert = ReadProduct(RevisionCommands);
         Assert.Contains("NotificationCatalog.RestoringFavoriteRevision", revert, StringComparison.Ordinal);
         Assert.DoesNotContain("已回溯：以", revert, StringComparison.Ordinal);
         // 衝突與「不確定有沒有成功」要當場讀完，留在視窗裡。
@@ -144,10 +145,10 @@ public sealed class SqlMemoryNotificationWiringTests
     [Fact]
     public void 列操作與多選動作的結果走通知()
     {
-        var actions = ReadProductSource("SqlMemory/SqlMemoryActions.cs");
+        var actions = ReadProduct("SqlMemory/SqlMemoryActions.cs");
         Assert.Contains("NotificationCenter.Default.Post(title, NotificationKind.SqlMemory, NotificationOrigin.User, NotificationLevel.Info,", actions, StringComparison.Ordinal);
 
-        var commands = ReadProductSource(ItemCommands);
+        var commands = ReadProduct(ItemCommands);
         foreach (var title in new[]
                  {
                      "NotificationCatalog.CopyingSql,", "NotificationCatalog.OpeningQueryWindow", "NotificationCatalog.AddingFavorite",
@@ -157,7 +158,7 @@ public sealed class SqlMemoryNotificationWiringTests
         Assert.DoesNotContain("Action<string> report", commands, StringComparison.Ordinal);
         Assert.Contains("SqlMemoryHost.Runtime.DeleteAsync(deletion,", commands, StringComparison.Ordinal);
 
-        var browser = ReadProductSource(Browser);
+        var browser = ReadProduct(Browser);
         Assert.Contains("NotificationCatalog.CopyingSqlList", browser, StringComparison.Ordinal);
         Assert.DoesNotContain("SqlClipboard.CopiedMessage", browser, StringComparison.Ordinal);
         // 多選刪除沿用列操作那一份確認與刪除，而且沒有快捷鍵。
@@ -165,36 +166,7 @@ public sealed class SqlMemoryNotificationWiringTests
         Assert.Contains("_commands.DeleteAsync(deletion, null, progress,", browser, StringComparison.Ordinal);
         Assert.Contains("canExecute: () => _model.IsAvailable && !_commands.IsBusy, separated: true));", browser, StringComparison.Ordinal);
 
-        var favorite = ReadProductSource("SqlMemory/SqlMemoryFavoriteAction.cs");
+        var favorite = ReadProduct("SqlMemory/SqlMemoryFavoriteAction.cs");
         Assert.Contains("SqlMemoryActions.Notify(NotificationCatalog.AddingFavorite,", favorite, StringComparison.Ordinal);
-    }
-
-    private static string Section(string source, string start, string end)
-    {
-        var from = source.IndexOf(start, StringComparison.Ordinal);
-        Assert.InRange(from, 0, int.MaxValue);
-        var to = source.IndexOf(end, from + start.Length, StringComparison.Ordinal);
-        Assert.InRange(to, from, int.MaxValue);
-        return source.Substring(from, to - from);
-    }
-
-    private static string ReadProductSource(string relativePath) =>
-        File.ReadAllText(Path.Combine(ProductRoot(), relativePath.Replace('/', Path.DirectorySeparatorChar)));
-
-    private static string[] ProductSources() =>
-        Directory.GetFiles(ProductRoot(), "*.cs", SearchOption.AllDirectories)
-            .Where(file => !file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) &&
-                           !file.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
-            .ToArray();
-
-    private static string ProductRoot()
-    {
-        for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
-        {
-            var candidate = Path.Combine(current.FullName, "src", "SqlAssist.Ssms22");
-            if (Directory.Exists(candidate)) return candidate;
-        }
-
-        throw new DirectoryNotFoundException("src/SqlAssist.Ssms22");
     }
 }

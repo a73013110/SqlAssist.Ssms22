@@ -159,11 +159,7 @@ internal static partial class SqlAssistChrome
         template.Triggers.Add(isCurrent);
         foreach (var property in new[] { "IsMouseOver", "IsKeyboardFocusWithin", "IsSelected" })
         {
-            var reveal = new DataTrigger
-            {
-                Binding = new Binding(property) { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) },
-                Value = true
-            };
+            var reveal = RowStateTrigger(property);
             reveal.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "actions"));
             if (property != "IsKeyboardFocusWithin")
                 reveal.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.SelectedForeground, "detail"));

@@ -153,9 +153,7 @@ internal sealed class SqlSelectionBar
         var note = progress is null && _selection.IsAllMatching && _selection.HasMore
             ? ChromeText.SelectionLoadedNote(_selection.LoadedCount)
             : "";
-        _note.Text = note;
-        _note.ToolTip = note.Length == 0 ? null : note;
-        _note.Visibility = note.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        SqlAssistChrome.SetOptionalText(_note, note, toolTip: true);
 
         var busy = progress is not null;
         if (!busy && _cancel.IsKeyboardFocusWithin) ReturnFocus?.Invoke();

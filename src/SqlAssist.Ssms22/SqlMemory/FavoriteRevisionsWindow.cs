@@ -412,11 +412,7 @@ internal sealed class FavoriteRevisionsWindow : DialogWindow
         UpdateActions();
     }
 
-    private void ShowNotice(string message)
-    {
-        _notice.Text = message;
-        _notice.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
+    private void ShowNotice(string message) => SqlAssistChrome.SetOptionalText(_notice, message);
 
     private void Run(SqlFavoriteRevisionAction action)
     {

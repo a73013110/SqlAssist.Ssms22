@@ -193,8 +193,6 @@ internal sealed class SqlMemoryPreview : UserControl, IDisposable
 
     private void Report(string message)
     {
-        if (_disposed) return;
-        _status.Text = message; _status.ToolTip = message;
-        _status.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (!_disposed) SqlAssistChrome.SetOptionalText(_status, message, toolTip: true);
     }
 }

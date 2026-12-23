@@ -118,8 +118,7 @@ internal sealed class SqlStateSurface : Grid
         var hasMessage = _state.Title.Length != 0;
         _message.Visibility = hasMessage ? Visibility.Visible : Visibility.Collapsed;
         _title.Text = _state.Title;
-        _detail.Text = _state.Detail;
-        _detail.Visibility = _state.Detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        SqlAssistChrome.SetOptionalText(_detail, _state.Detail);
         // 讀不到、無權限與不完整共用同一顆警示圖示；空狀態不掛圖示，那一句本來就不是警告。
         _icon.Icon = _state.IsWarning ? SqlIcon.Warning : null;
         _icon.Visibility = _state.IsWarning ? Visibility.Visible : Visibility.Collapsed;

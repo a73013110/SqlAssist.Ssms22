@@ -9,6 +9,7 @@ using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.UI;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.WpfTest;
 
 namespace SqlAssist.Ssms22.Tests.UI;
 
@@ -123,7 +124,6 @@ public sealed class SqlMemoryCleanupViewTests
         WpfTest.Run(() =>
         {
             var (host, view, _, palette) = Host();
-            var directory = ThemeVisualTests.FindOutputDirectory();
             host.Measure(new Size(560, 700)); host.Arrange(new Rect(0, 0, 560, 700));
             Target(view, "收藏的舊版本").IsChecked = true;
             foreach (var mode in new[] { "light", "dark", "high-contrast" })
@@ -144,10 +144,7 @@ public sealed class SqlMemoryCleanupViewTests
                 {
                     var bitmap = new RenderTargetBitmap(width * dpi / 96, (int)(height * dpi / 96), dpi, dpi, PixelFormats.Pbgra32);
                     bitmap.Render(host);
-                    if (directory is null) continue;
-                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                    using var file = System.IO.File.Create(System.IO.Path.Combine(directory, $"sql-memory-cleanup-{mode}-{width}-{dpi}.png"));
-                    encoder.Save(file);
+                    VisualOutput.Save(bitmap, $"sql-memory-cleanup-{mode}-{width}-{dpi}");
                 }
             }
         });
@@ -179,14 +176,4 @@ public sealed class SqlMemoryCleanupViewTests
 
     private static MouseButtonEventArgs Click(UIElement source) =>
         new(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = source };
-
-    private static System.Collections.Generic.IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T match) yield return match;
-            foreach (var nested in Descendants<T>(child)) yield return nested;
-        }
-    }
 }

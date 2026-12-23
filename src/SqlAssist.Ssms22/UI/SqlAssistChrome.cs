@@ -668,6 +668,15 @@ internal static partial class SqlAssistChrome
         return root;
     }
 
+    /// <summary>換掉一行可有可無的字：沒有內容就連同它的外距整行收起，不留空白也不留空的 Tooltip。</summary>
+    /// <param name="toolTip">那一行會被裁切時才給；換行顯示全文的字再浮一份一樣的只是擋住畫面。</param>
+    internal static void SetOptionalText(TextBlock line, string text, bool toolTip = false)
+    {
+        line.Text = text;
+        if (toolTip) line.ToolTip = text.Length == 0 ? null : text;
+        line.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>底部那一條回饋訊息；平常是空的，所以永遠比內容淡。</summary>
     public static TextBlock CreateStatusText(Metrics metrics)
     {

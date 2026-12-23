@@ -10,6 +10,7 @@ using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.SqlMemory;
 using SqlAssist.Ssms22.UI;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.WpfTest;
 
 namespace SqlAssist.Ssms22.Tests.UI;
 
@@ -156,15 +157,5 @@ public sealed class SqlFavoriteRevisionVisualTests
             view.Clear();
             Assert.Null(view.Result);
         });
-    }
-
-    private static System.Collections.Generic.IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T value) yield return value;
-            foreach (var nested in Descendants<T>(child)) yield return nested;
-        }
     }
 }

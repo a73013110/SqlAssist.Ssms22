@@ -326,16 +326,9 @@ internal static partial class SqlAssistChrome
         // 多選模式才出現的勾選欄在整列左邊，跨過兩列內容；平常收起，版面與沒有多選時相同。
         var template = new DataTemplate { VisualTree = WrapWithRowCheck(panel, "Name") };
         template.Triggers.Add(favorite); template.Triggers.Add(history);
-        CollapseEmptyConnectionBadges(template);
-        CollapseSingleExecution(template);
-        var executed = new DataTrigger { Binding = new Binding("IsExecuted"), Value = true };
-        executed.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, MemoryStatusBackground(true), "state"));
-        executed.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, MemoryStatusBorder(true), "state")); template.Triggers.Add(executed);
-        foreach (var property in new[] { "IsSelected", "IsMouseOver" })
-        {
-            var selected = new DataTrigger { Binding = new Binding(property) { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) }, Value = true };
-            selected.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.SelectedForeground, "time")); template.Triggers.Add(selected);
-        }
+        CollapseEmptyBadges(template);
+        AccentExecutedStatus(template);
+        FollowRowForeground(template, "time");
         // 掛上左半、補 overflow、疊上操作層，並接上底色鏡射與揭露；與 SQL Search 的結果列同一份。
         row.Complete(template, motion);
         RevealRowCheck(template);
@@ -352,14 +345,24 @@ internal static partial class SqlAssistChrome
         panel.AppendChild(CreateBadge("Database", "database", SqlIcon.Database));
     }
 
-    /// <summary>沒有標註的收藏不畫空膠囊；History 沒有連線時列上仍有「無伺服器」這類說明文字，不受影響。</summary>
-    private static void CollapseEmptyConnectionBadges(DataTemplate template)
+    /// <summary>執行過的那一筆狀態膠囊用強調色；清單列與預覽資訊列同一條規則。</summary>
+    private static void AccentExecutedStatus(DataTemplate template)
     {
-        foreach (var (property, name) in new[] { ("Server", "server"), ("Database", "database") })
-        {
-            var empty = new DataTrigger { Binding = new Binding(property), Value = "" };
-            empty.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, name)); template.Triggers.Add(empty);
-        }
+        var executed = new DataTrigger { Binding = new Binding("IsExecuted"), Value = true };
+        executed.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, MemoryStatusBackground(true), "state"));
+        executed.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, MemoryStatusBorder(true), "state"));
+        template.Triggers.Add(executed);
+    }
+
+    /// <summary>
+    /// 沒有標註的收藏不畫空膠囊，只執行過一次的也不留「×1」；History 沒有連線時列上仍有
+    /// 「無伺服器」這類說明文字，不受影響。
+    /// </summary>
+    private static void CollapseEmptyBadges(DataTemplate template)
+    {
+        CollapseWhenEmpty(template, "Server", "server");
+        CollapseWhenEmpty(template, "Database", "database");
+        CollapseWhenEmpty(template, "ExecutionCountText", "count");
     }
 
     /// <summary>
@@ -368,12 +371,6 @@ internal static partial class SqlAssistChrome
     /// </summary>
     private static FrameworkElementFactory CountBadge() =>
         CreateTextBadge("ExecutionCountText", "count", "ExecutionCountToolTip");
-
-    private static void CollapseSingleExecution(DataTemplate template)
-    {
-        var single = new DataTrigger { Binding = new Binding("ExecutionCountText"), Value = "" };
-        single.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "count")); template.Triggers.Add(single);
-    }
 
     public static DataTemplate CreateMemoryMetadataTemplate()
     {
@@ -391,15 +388,11 @@ internal static partial class SqlAssistChrome
         time.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
         time.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.DimForeground); panel.AppendChild(time);
         var template = new DataTemplate { VisualTree = panel };
-        var noTime = new DataTrigger { Binding = new Binding("TimeSummary"), Value = "" };
-        noTime.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "Timestamp")); template.Triggers.Add(noTime);
-        CollapseEmptyConnectionBadges(template);
-        CollapseSingleExecution(template);
+        CollapseWhenEmpty(template, "TimeSummary", "Timestamp");
+        CollapseEmptyBadges(template);
         var favorite = new DataTrigger { Binding = new Binding("IsFavorite"), Value = true };
         CollapseFavoriteStatus(favorite); template.Triggers.Add(favorite);
-        var executed = new DataTrigger { Binding = new Binding("IsExecuted"), Value = true };
-        executed.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, MemoryStatusBackground(true), "state"));
-        executed.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, MemoryStatusBorder(true), "state")); template.Triggers.Add(executed);
+        AccentExecutedStatus(template);
         return template;
     }
 }

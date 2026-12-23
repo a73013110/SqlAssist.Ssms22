@@ -51,15 +51,9 @@ internal static partial class SqlAssistChrome
 
         // 命中部位<b>可以有好幾顆</b>：同一個物件被名稱、資料行與定義本文一起命中時，
         // 那是使用者要從這一列讀到的事，而聚合器已經把它們併成一列了。
-        var targets = new FrameworkElementFactory(typeof(ItemsControl)) { Name = "targets" };
+        var targets = CreateBadgeStrip("TargetLabels", "targets", CreateSearchTargetTemplate());
         targets.SetValue(DockPanel.DockProperty, Dock.Right);
         targets.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 0, 0));
-        targets.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        var targetPanel = new FrameworkElementFactory(typeof(StackPanel));
-        targetPanel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        targets.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(targetPanel));
-        targets.SetValue(ItemsControl.ItemTemplateProperty, CreateSearchTargetTemplate());
-        targets.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("TargetLabels"));
         identity.AppendChild(targets);
 
         // 物件類型是看得見的 icon＋文字膠囊。同一顆原生圖示會落在好幾種目錄物件上，而
@@ -96,15 +90,9 @@ internal static partial class SqlAssistChrome
         }
 
         // 連線膠囊靠右並固定在自己的寬度上；與名稱之間的彈性空白由 DockPanel 留著。
-        var badges = new FrameworkElementFactory(typeof(ItemsControl)) { Name = "badges" };
+        var badges = CreateBadgeStrip("Badges", "badges", CreateSearchBadgeTemplate());
         badges.SetValue(DockPanel.DockProperty, Dock.Right);
         badges.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
-        badges.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        var badgePanel = new FrameworkElementFactory(typeof(StackPanel));
-        badgePanel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        badges.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(badgePanel));
-        badges.SetValue(ItemsControl.ItemTemplateProperty, CreateSearchBadgeTemplate());
-        badges.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("Badges"));
         row.Heading.AppendChild(badges);
 
         // 內容列只剩限定名稱；窄窗先省略的是名稱中段。
@@ -155,39 +143,16 @@ internal static partial class SqlAssistChrome
         // 有本文片段才多一行；名稱與資料行命中的片段就是名稱本體，再畫一次是同一句話說兩遍。
         // 條件讀的是片段本身而不是代表那一筆的命中部位：併過的一列可能由資料行命中當代表，
         // 而唯一有程式碼可看的是被併進來的那一筆本文命中。
-        var body = new DataTrigger { Binding = new Binding("Snippet"), Value = "" };
-        body.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "code"));
-        template.Triggers.Add(body);
+        CollapseWhenEmpty(template, "Snippet", "code");
 
         // 沒有路徑概念的來源（片段、設定）不留一條空白列。
-        var noPath = new DataTrigger { Binding = new Binding("Path"), Value = "" };
-        noPath.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "path"));
-        template.Triggers.Add(noPath);
+        CollapseWhenEmpty(template, "Path", "path");
 
         // 沒有資料行命中時整列收起，不留一條空白；只有一處命中時也不畫那顆次數膠囊。
-        var noColumns = new DataTrigger { Binding = new Binding("Columns"), Value = "" };
-        noColumns.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "columns"));
-        template.Triggers.Add(noColumns);
+        CollapseWhenEmpty(template, "Columns", "columns");
+        CollapseWhenEmpty(template, "MatchCountLabel", "count");
 
-        var single = new DataTrigger { Binding = new Binding("MatchCountLabel"), Value = "" };
-        single.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "count"));
-        template.Triggers.Add(single);
-
-        // 停駐與選取時淡色那一行跟著卡片的配對前景，否則深色選取底上那一行會掉到讀不出來。
-        foreach (var property in new[] { "IsSelected", "IsMouseOver" })
-        {
-            var selected = new DataTrigger
-            {
-                Binding = new Binding(property)
-                {
-                    RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1)
-                },
-                Value = true
-            };
-            selected.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.SelectedForeground, "path"));
-            selected.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.SelectedForeground, "columns"));
-            template.Triggers.Add(selected);
-        }
+        FollowRowForeground(template, "path", "columns");
 
         // 掛上左半、補 overflow、疊上操作層，並接上底色鏡射與揭露；與 SQL Memory 的卡片同一份。
         row.Complete(template, motion);
@@ -222,26 +187,9 @@ internal static partial class SqlAssistChrome
 
         // 與結果列同一份樣板、同一個順序：兩邊各排各的話，使用者在清單上選一筆、
         // 眼睛移到這一列，同一組膠囊卻換了位置。
-        var targets = new FrameworkElementFactory(typeof(ItemsControl)) { Name = "targets" };
-        var targetPanel = new FrameworkElementFactory(typeof(StackPanel));
-        targetPanel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        targets.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(targetPanel));
-        targets.SetValue(ItemsControl.ItemTemplateProperty, CreateSearchTargetTemplate());
-        targets.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        targets.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("TargetLabels"));
-        panel.AppendChild(targets);
-
-        var count = CreateTextBadge("MatchCountLabel", "count");
-        panel.AppendChild(count);
-
-        var badges = new FrameworkElementFactory(typeof(ItemsControl)) { Name = "badges" };
-        var badgePanel = new FrameworkElementFactory(typeof(StackPanel));
-        badgePanel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        badges.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(badgePanel));
-        badges.SetValue(ItemsControl.ItemTemplateProperty, CreateSearchBadgeTemplate());
-        badges.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        badges.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("Badges"));
-        panel.AppendChild(badges);
+        panel.AppendChild(CreateBadgeStrip("TargetLabels", "targets", CreateSearchTargetTemplate()));
+        panel.AppendChild(CreateTextBadge("MatchCountLabel", "count"));
+        panel.AppendChild(CreateBadgeStrip("Badges", "badges", CreateSearchBadgeTemplate()));
 
         var path = BoundText("Path"); path.Name = "path";
         path.SetValue(TextBlock.FontSizeProperty, DefaultMetrics.Caption);
@@ -251,13 +199,9 @@ internal static partial class SqlAssistChrome
 
         var template = new DataTemplate { VisualTree = panel };
         // 沒有路徑概念的來源不留一個空的插槽；缺值直接收起是清單列與資訊列同一條規矩。
-        var noPath = new DataTrigger { Binding = new Binding("Path"), Value = "" };
-        noPath.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "path"));
-        template.Triggers.Add(noPath);
+        CollapseWhenEmpty(template, "Path", "path");
 
-        var single = new DataTrigger { Binding = new Binding("MatchCountLabel"), Value = "" };
-        single.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "count"));
-        template.Triggers.Add(single);
+        CollapseWhenEmpty(template, "MatchCountLabel", "count");
         return template;
     }
 

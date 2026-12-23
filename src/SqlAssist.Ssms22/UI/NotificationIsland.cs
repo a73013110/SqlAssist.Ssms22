@@ -514,8 +514,7 @@ internal sealed class NotificationIsland : Grid
         AutomationProperties.SetName(_failureChip, failure);
         _failureChip.Visibility = content.Failed > 0 ? Visibility.Visible : Visibility.Collapsed;
         var document = NotificationRow.CommonDocument(items);
-        _listDocument.Text = document; _listDocument.ToolTip = document;
-        _listDocument.Visibility = document.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SqlAssistChrome.SetOptionalText(_listDocument, document, toolTip: true);
         UpdateProgress(items.Count == 0 ? 0 : (double)content.Completed / items.Count, motion);
         Settle(content.Running == 0 && items.Count > 0, visible);
 

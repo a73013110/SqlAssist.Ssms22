@@ -1,15 +1,14 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Ssms22.Notifications;
 using SqlAssist.Ssms22.UI;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.WpfTest;
 
 namespace SqlAssist.Ssms22.Tests.UI;
 
@@ -48,8 +47,6 @@ public sealed class NotificationMotionTests
     {
         WpfTest.Run(() =>
         {
-            var directory = System.IO.Path.Combine(ThemeVisualTests.FindOutputDirectory() ?? AppContext.BaseDirectory, "notification-qa");
-            Directory.CreateDirectory(directory);
             foreach (var theme in new[] { "light", "dark" })
             {
                 var colors = ThemePaletteTests.ColorsFor(theme);
@@ -89,9 +86,7 @@ public sealed class NotificationMotionTests
                 comparison.Measure(new Size(760, 210)); comparison.Arrange(new Rect(0, 0, 760, 210)); comparison.UpdateLayout();
                 var output = new RenderTargetBitmap(760, 210, 96, 96, PixelFormats.Pbgra32);
                 output.Render(comparison);
-                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(output));
-                using var file = File.Create(System.IO.Path.Combine(directory, $"island-material-{theme}.png"));
-                encoder.Save(file);
+                VisualOutput.Save(output, $"notification-qa/island-material-{theme}");
             }
         });
     }
@@ -302,13 +297,4 @@ public sealed class NotificationMotionTests
 
     private static void Feed(NotificationIslandState state, NotificationIslandContent content) =>
         state.Update(new NotificationIslandInput(content.Activities.Count, content.Running, content.Failed, content.Prompts.Count), Now);
-
-    private static void Pump(int milliseconds)
-    {
-        var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
-        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
-        timer.Start();
-        Dispatcher.PushFrame(frame);
-    }
 }

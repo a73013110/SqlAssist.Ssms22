@@ -230,11 +230,7 @@ internal sealed class SqlMemoryUsageView : DockPanel
         SetMessage("");
     }
 
-    public void SetMessage(string message)
-    {
-        _message.Text = message;
-        _message.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
+    public void SetMessage(string message) => SqlAssistChrome.SetOptionalText(_message, message);
 
     /// <summary>長時間操作進行中：顯示進度文字、停用所有動作；null 結束。</summary>
     public void SetBusy(string? text)

@@ -425,7 +425,7 @@ internal sealed class SsmsResultGrid
             return;
         }
 
-        if (InheritsFrom(control.GetType(), GridControlTypeName))
+        if (GridReflection.InheritsFrom(control.GetType(), GridControlTypeName))
         {
             found.Add(control);
 
@@ -445,18 +445,5 @@ internal sealed class SsmsResultGrid
                 Collect(child, depth + 1, found);
             }
         }
-    }
-
-    private static bool InheritsFrom(Type type, string baseTypeFullName)
-    {
-        for (Type? current = type; current is not null; current = current.BaseType)
-        {
-            if (string.Equals(current.FullName, baseTypeFullName, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

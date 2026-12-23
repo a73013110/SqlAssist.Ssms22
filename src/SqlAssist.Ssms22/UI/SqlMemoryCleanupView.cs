@@ -181,11 +181,7 @@ internal sealed class SqlMemoryCleanupView : DockPanel
     }
 
     /// <summary>名稱建議這類附屬操作的失敗；空字串收起。</summary>
-    public void Report(string message)
-    {
-        _status.Text = message;
-        _status.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
+    public void Report(string message) => SqlAssistChrome.SetOptionalText(_status, message);
 
     private void OnChanged()
     {

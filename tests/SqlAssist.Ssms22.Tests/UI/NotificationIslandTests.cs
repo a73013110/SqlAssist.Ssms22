@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -304,8 +303,6 @@ public sealed class NotificationIslandTests
             var pixel = new byte[4];
             sample.CopyPixels(pixel, 4, 0);
             Assert.SkipWhen(pixel[3] == 0, "目前工作階段無法渲染 WPF 像素；通知島仍需 SSMS 多 DPI 視覺驗收。");
-            var directory = Path.Combine(ThemeVisualTests.FindOutputDirectory() ?? AppContext.BaseDirectory, "notification-qa");
-            Directory.CreateDirectory(directory);
             var resources = new ThemeResourceSet();
             foreach (var scenario in Enum.GetValues(typeof(Scenario)).Cast<Scenario>().Where(x => x != Scenario.Hidden))
             {
@@ -326,11 +323,7 @@ public sealed class NotificationIslandTests
                     {
                         var bitmap = new RenderTargetBitmap(440 * dpi / 96, 400 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
                         bitmap.Render(frame);
-                        var encoder = new PngBitmapEncoder();
-                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                        var name = $"island-{scenario.ToString().ToLowerInvariant()}-{theme}-{dpi}.png";
-                        using var file = File.Create(Path.Combine(directory, name));
-                        encoder.Save(file);
+                        VisualOutput.Save(bitmap, $"notification-qa/island-{scenario.ToString().ToLowerInvariant()}-{theme}-{dpi}");
                     }
                 }
             }

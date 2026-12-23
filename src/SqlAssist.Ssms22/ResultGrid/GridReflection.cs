@@ -31,6 +31,20 @@ internal static class GridReflection
 
     private static readonly Dictionary<(Type Type, string Name), Delegate?> Cache = new();
 
+    /// <summary>型別本身或任何一層基底的全名相符；沒有參照那個組件，只能比名字。</summary>
+    public static bool InheritsFrom(Type type, string baseTypeFullName)
+    {
+        for (Type? current = type; current is not null; current = current.BaseType)
+        {
+            if (string.Equals(current.FullName, baseTypeFullName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>讀一個屬性；沒有這個屬性時回傳 <c>null</c>。</summary>
     public static object? Property(object instance, string name) =>
         instance.GetType().GetProperty(name, Any)?.GetValue(instance);

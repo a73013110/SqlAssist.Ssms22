@@ -102,6 +102,46 @@ internal static partial class SqlAssistChrome
         return new SqlRowHeading(heading, layers, RowIdentityGroup(), NarrowRowTrigger());
     }
 
+    /// <summary>列容器的狀態（停駐、選取、鍵盤焦點）成立時套用的觸發；樣板裡的元素只看得到自己那一列。</summary>
+    private static DataTrigger RowStateTrigger(string property) => new()
+    {
+        Binding = new Binding(property) { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) },
+        Value = true
+    };
+
+    /// <summary>停駐與選取時淡色的那幾行跟著卡片的配對前景，否則深色選取底上會掉到讀不出來。</summary>
+    private static void FollowRowForeground(DataTemplate template, params string[] names)
+    {
+        foreach (var property in new[] { nameof(ListBoxItem.IsSelected), nameof(UIElement.IsMouseOver) })
+        {
+            var state = RowStateTrigger(property);
+            foreach (var name in names)
+                state.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.SelectedForeground, name));
+            template.Triggers.Add(state);
+        }
+    }
+
+    /// <summary>那一格沒有值時整個收起；清單列與預覽資訊列都不留空的插槽。</summary>
+    private static void CollapseWhenEmpty(DataTemplate template, string property, string name)
+    {
+        var empty = new DataTrigger { Binding = new Binding(property), Value = "" };
+        empty.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, name));
+        template.Triggers.Add(empty);
+    }
+
+    /// <summary>一格裡顆數不定的膠囊：橫向排開、垂直置中，外距與停駐由呼叫端決定。</summary>
+    internal static FrameworkElementFactory CreateBadgeStrip(string itemsProperty, string name, DataTemplate badge)
+    {
+        var panel = new FrameworkElementFactory(typeof(StackPanel));
+        panel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        var strip = new FrameworkElementFactory(typeof(ItemsControl)) { Name = name };
+        strip.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(panel));
+        strip.SetValue(ItemsControl.ItemTemplateProperty, badge);
+        strip.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        strip.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(itemsProperty));
+        return strip;
+    }
+
     private static FrameworkElementFactory BoundText(string property)
     {
         var text = new FrameworkElementFactory(typeof(TextBlock));
@@ -329,14 +369,7 @@ internal static partial class SqlAssistChrome
 
         foreach (var property in new[] { nameof(UIElement.IsMouseOver), nameof(UIElement.IsKeyboardFocusWithin) })
         {
-            var reveal = new DataTrigger
-            {
-                Binding = new Binding(property)
-                {
-                    RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1)
-                },
-                Value = true
-            };
+            var reveal = RowStateTrigger(property);
             reveal.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, name));
             if (animate)
             {
@@ -378,14 +411,7 @@ internal static partial class SqlAssistChrome
                      (nameof(ListBoxItem.IsSelected), ThemeBrush.RowSelected)
                  })
         {
-            var trigger = new DataTrigger
-            {
-                Binding = new Binding(property)
-                {
-                    RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1)
-                },
-                Value = true
-            };
+            var trigger = RowStateTrigger(property);
             trigger.Setters.Add(ThemeResourceSet.Setter(Border.BackgroundProperty, brush, name + "Tint"));
             template.Triggers.Add(trigger);
         }

@@ -18,6 +18,7 @@ using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Search;
 using SqlAssist.Ssms22.UI;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.WpfTest;
 
 namespace SqlAssist.Ssms22.Tests.UI;
 
@@ -1514,15 +1515,5 @@ public sealed class SqlSearchVisualTests
             server.PopupSurface.Arrange(new Rect(0, 0, 320, server.PopupSurface.DesiredSize.Height));
             Assert.DoesNotContain(Descendants<TextBlock>(server.PopupSurface), text => text.Text == "全選");
         });
-    }
-
-    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T value) yield return value;
-            foreach (var nested in Descendants<T>(child)) yield return nested;
-        }
     }
 }

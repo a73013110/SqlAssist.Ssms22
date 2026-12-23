@@ -12,7 +12,7 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-namespace SqlAssist.Ssms22;
+namespace SqlAssist.Ssms22.ResultGrid;
 
 /// <summary>
 /// 一次性的可行性探測：問清楚 SqlAssist 能不能從 SSMS 的結果格線拿到<b>型別化</b>的資料
@@ -241,7 +241,7 @@ internal static class SqlAssistResultGridProbe
 
                     mapped++;
 
-                    if (InheritsFrom(control.GetType(), GridControlTypeName) && !AlreadyFound(found, control))
+                    if (GridReflection.InheritsFrom(control.GetType(), GridControlTypeName) && !AlreadyFound(found, control))
                     {
                         found.Add(("HWND 0x" + window.ToInt64().ToString("X"), control));
                     }
@@ -275,7 +275,7 @@ internal static class SqlAssistResultGridProbe
             return;
         }
 
-        if (InheritsFrom(control.GetType(), GridControlTypeName))
+        if (GridReflection.InheritsFrom(control.GetType(), GridControlTypeName))
         {
             if (!AlreadyFound(found, control))
             {
@@ -302,19 +302,6 @@ internal static class SqlAssistResultGridProbe
 
             index++;
         }
-    }
-
-    private static bool InheritsFrom(Type type, string baseTypeFullName)
-    {
-        for (Type? current = type; current is not null; current = current.BaseType)
-        {
-            if (string.Equals(current.FullName, baseTypeFullName, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static string BaseChainOf(Type type)

@@ -1,4 +1,3 @@
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -122,7 +121,6 @@ public sealed class SqlSnippetSurroundPanelTests
             var root = new Border { Child = panel }
                 .WithTheme(Border.BackgroundProperty, ThemeBrush.ListBackground);
             root.Resources.MergedDictionaries.Add(palette.Resources);
-            var directory = ThemeVisualTests.FindOutputDirectory();
             foreach (var mode in new[] { "light", "dark", "high-contrast", "light-again" })
             {
                 var colors = ThemePaletteTests.ColorsFor(mode);
@@ -143,13 +141,7 @@ public sealed class SqlSnippetSurroundPanelTests
                     {
                         var bitmap = new RenderTargetBitmap(width * dpi / 96, 440 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
                         bitmap.Render(root);
-                        if (directory is not null)
-                        {
-                            var encoder = new PngBitmapEncoder();
-                            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                            using var file = File.Create(Path.Combine(directory, $"surround-{state}-{mode}-{width}-{dpi}.png"));
-                            encoder.Save(file);
-                        }
+                        VisualOutput.Save(bitmap, $"surround-{state}-{mode}-{width}-{dpi}");
                     }
                 }
             }

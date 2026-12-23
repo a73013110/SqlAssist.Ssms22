@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.RepositorySource;
 
 namespace SqlAssist.Ssms22.Tests.Notifications;
 
@@ -29,7 +30,7 @@ public sealed class NotificationIslandControllerTests
     [Fact]
     public void 控制器是唯一的計時器與全域訂閱且套件初始化就接上()
     {
-        var controller = ReadProductSource(Controller);
+        var controller = ReadProduct(Controller);
         Assert.Single(Regex.Matches(controller, @"new DispatcherTimer\(").Cast<Match>());
         var start = Section(controller, "public void Start(", "public void Shutdown(");
         foreach (var subscription in new[]
@@ -41,14 +42,14 @@ public sealed class NotificationIslandControllerTests
                  })
             Assert.Contains(subscription, start, StringComparison.Ordinal);
 
-        var overlay = ReadProductSource(Overlay);
+        var overlay = ReadProduct(Overlay);
         foreach (var forbidden in new[] { "DispatcherTimer(", "ThemeRefreshQueue", "NotificationPresenter", "SqlAssistSettingsStore" })
             Assert.DoesNotContain(forbidden, overlay, StringComparison.Ordinal);
 
-        foreach (var file in ProductSources().Where(file => !file.EndsWith("NotificationIslandController.cs", StringComparison.Ordinal)))
+        foreach (var file in Files(ProductDirectory, ".cs").Where(file => !file.EndsWith("NotificationIslandController.cs", StringComparison.Ordinal)))
             Assert.DoesNotContain("NotificationPresenter.Default.Changed +=", File.ReadAllText(file), StringComparison.Ordinal);
 
-        var package = ReadProductSource(Package);
+        var package = ReadProduct(Package);
         Assert.Contains("NotificationIslandController.Default.Start(", package, StringComparison.Ordinal);
         Assert.Contains("NotificationIslandController.Default.Shutdown", package, StringComparison.Ordinal);
         // 控制器先接上，啟動時的更新檢查才送得出提醒。
@@ -60,7 +61,7 @@ public sealed class NotificationIslandControllerTests
     [Fact]
     public void 浮層不在畫面上時主題與焦點不排程刷新()
     {
-        var controller = ReadProductSource(Controller);
+        var controller = ReadProduct(Controller);
         foreach (var (start, end) in new[]
                  {
                      ("private void OnFocusMoved", "private void OnSettings"),
@@ -84,18 +85,18 @@ public sealed class NotificationIslandControllerTests
     [Fact]
     public void 錨點跟著作用中框架而不是編輯區()
     {
-        var controller = ReadProductSource(Controller);
+        var controller = ReadProduct(Controller);
         Assert.DoesNotContain("ActiveSqlEditor", controller, StringComparison.Ordinal);
         Assert.Contains("NotificationAnchor.Choose(SsmsWindows.ActiveFrame, _overlay?.Anchor, SsmsWindows.Main, SsmsWindows.IsShowing)",
             Section(controller, "private void Refresh()", "private void Render("), StringComparison.Ordinal);
 
         // 框架用白名單認：排除對話框的黑名單漏掉了 SSMS 連線對話框自己那一套 DialogWindow。
-        var windows = ReadProductSource("UI/SsmsWindows.cs");
+        var windows = ReadProduct("UI/SsmsWindows.cs");
         Assert.Contains("public static bool IsFrame(Window window) => window is FloatingWindow || ReferenceEquals(window, Main);",
             windows, StringComparison.Ordinal);
 
         // 對話框的擁有者只有一個出處。
-        foreach (var file in ProductSources().Where(file => !file.EndsWith("SsmsWindows.cs", StringComparison.Ordinal)))
+        foreach (var file in Files(ProductDirectory, ".cs").Where(file => !file.EndsWith("SsmsWindows.cs", StringComparison.Ordinal)))
             Assert.DoesNotMatch(@"Window\.GetWindow\([^)]*\)\s*\?\?\s*Application\.Current", File.ReadAllText(file));
     }
 
@@ -109,7 +110,7 @@ public sealed class NotificationIslandControllerTests
     [Fact]
     public void 浮層是不啟用的透明附屬視窗且島嶼以外穿透()
     {
-        var overlay = ReadProductSource(Overlay);
+        var overlay = ReadProduct(Overlay);
         foreach (var required in new[]
                  {
                      "WindowStyle = WindowStyle.None;", "AllowsTransparency = true;", "ShowActivated = false;",
@@ -133,12 +134,12 @@ public sealed class NotificationIslandControllerTests
     [Fact]
     public void 按鈕先收掉提醒再派送()
     {
-        var router = ReadProductSource(Router);
+        var router = ReadProduct(Router);
         var invoke = Section(router, "public static void Invoke(", "\n}");
         AssertReturnsBefore(invoke, "TryResolve(promptId, actionId, out var action)", "handler(action.Argument)");
         Assert.Contains("SqlAssistPlatformGuard.Run(", invoke, StringComparison.Ordinal);
 
-        var package = ReadProductSource(Package);
+        var package = ReadProduct(Package);
         foreach (var id in new[] { "UpdateSkip", "UpdateDownload", "SqlMemoryOpenMaintenance", "SqlMemoryOpen" })
             Assert.Contains($"NotificationActionRouter.Register(NotificationActionIds.{id},", package, StringComparison.Ordinal);
     }
@@ -149,7 +150,7 @@ public sealed class NotificationIslandControllerTests
     [Fact]
     public void 更新檢查以提醒回報新版()
     {
-        var source = ReadProductSource(UpdateCheck);
+        var source = ReadProduct(UpdateCheck);
         Assert.DoesNotContain("OpenReleasePage()", source, StringComparison.Ordinal);
         var automatic = Section(source, "private static void AnnounceAutomatic(", "private static void Prompt(");
         Assert.Contains("SqlAssistState.SkippedUpdateTag", automatic, StringComparison.Ordinal);
@@ -171,7 +172,8 @@ public sealed class NotificationIslandControllerTests
             "INotificationSurfaceHost", "NotificationEditorHost", "NotificationWindowHost", "NotificationHostPriority",
             "NotificationHandover", "NotificationSurfaceController", "NotificationCard.xaml", "CreateNotificationCard",
         };
-        foreach (var file in ProductSources().Concat(TestSources()))
+        var extensions = new[] { ".cs", ".csproj", ".xaml" };
+        foreach (var file in Files(ProductDirectory, extensions).Concat(Files(TestsDirectory, extensions)))
         {
             if (file.EndsWith(nameof(NotificationIslandControllerTests) + ".cs", StringComparison.Ordinal)) continue;
             var text = File.ReadAllText(file);
@@ -180,7 +182,7 @@ public sealed class NotificationIslandControllerTests
         }
 
         foreach (var window in new[] { "SqlMemory/SqlMemoryToolWindow.cs", "Search/SqlSearchToolWindow.cs" })
-            Assert.DoesNotContain("AdornerDecorator", ReadProductSource(window), StringComparison.Ordinal);
+            Assert.DoesNotContain("AdornerDecorator", ReadProduct(window), StringComparison.Ordinal);
     }
 
     private static void AssertReturnsBefore(string handler, string guard, string work)
@@ -188,38 +190,5 @@ public sealed class NotificationIslandControllerTests
         var at = handler.IndexOf(guard, StringComparison.Ordinal);
         Assert.InRange(at, 0, int.MaxValue);
         Assert.True(at < handler.IndexOf(work, StringComparison.Ordinal));
-    }
-
-    private static string Section(string source, string start, string end)
-    {
-        var from = source.IndexOf(start, StringComparison.Ordinal);
-        Assert.InRange(from, 0, int.MaxValue);
-        var to = source.IndexOf(end, from + start.Length, StringComparison.Ordinal);
-        Assert.InRange(to, from, int.MaxValue);
-        return source.Substring(from, to - from);
-    }
-
-    private static string ReadProductSource(string relativePath) =>
-        File.ReadAllText(Path.Combine(ProductRoot(), relativePath.Replace('/', Path.DirectorySeparatorChar)));
-
-    private static string[] ProductSources() => Sources(ProductRoot());
-
-    private static string[] TestSources() => Sources(Path.Combine(RepositoryRoot(), "tests"));
-
-    private static string[] Sources(string root) =>
-        Directory.GetFiles(root, "*.*", SearchOption.AllDirectories)
-            .Where(file => file.EndsWith(".cs", StringComparison.Ordinal) || file.EndsWith(".csproj", StringComparison.Ordinal) ||
-                           file.EndsWith(".xaml", StringComparison.Ordinal))
-            .Where(file => !file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) &&
-                           !file.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
-            .ToArray();
-
-    private static string ProductRoot() => Path.Combine(RepositoryRoot(), "src", "SqlAssist.Ssms22");
-
-    private static string RepositoryRoot()
-    {
-        for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
-            if (Directory.Exists(Path.Combine(current.FullName, "src", "SqlAssist.Ssms22"))) return current.FullName;
-        throw new DirectoryNotFoundException("src/SqlAssist.Ssms22");
     }
 }

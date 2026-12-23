@@ -443,8 +443,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
         {
             _recoveryView.Visibility = Visibility.Collapsed;
             _splitView.Visibility = IsUsageSelected ? Visibility.Collapsed : Visibility.Visible;
-            _hostStatus.Text = status.Message;
-            _hostStatus.Visibility = _hostStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            SqlAssistChrome.SetOptionalText(_hostStatus, status.Message);
             return;
         }
 
@@ -1114,9 +1113,7 @@ internal sealed class SqlMemoryBrowser : UserControl, IDisposable
 
     private void Report(string message)
     {
-        if (_disposed) return;
-        _status.Text = message; _status.ToolTip = message;
-        _status.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (!_disposed) SqlAssistChrome.SetOptionalText(_status, message, toolTip: true);
     }
 
     private Button Button(string label, Action action)

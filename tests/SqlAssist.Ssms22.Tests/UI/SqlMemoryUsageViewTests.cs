@@ -9,6 +9,7 @@ using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.UI;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.WpfTest;
 
 namespace SqlAssist.Ssms22.Tests.UI;
 
@@ -188,7 +189,6 @@ public sealed class SqlMemoryUsageViewTests
         WpfTest.Run(() =>
         {
             var (host, view, palette) = Host();
-            var directory = ThemeVisualTests.FindOutputDirectory();
             // 沒有自己的頁首：分頁與工具列已經是抬頭，第一個元素就是內容。
             Assert.DoesNotContain(Descendants<TextBlock>(view), text => text.Text is "Usage" or "清單" or "重新整理" or "保留設定");
             foreach (var mode in new[] { "light", "dark", "high-contrast" })
@@ -212,10 +212,7 @@ public sealed class SqlMemoryUsageViewTests
                 {
                     var bitmap = new RenderTargetBitmap(width * dpi / 96, 900 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
                     bitmap.Render(host);
-                    if (directory is null) continue;
-                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                    using var file = System.IO.File.Create(System.IO.Path.Combine(directory, $"sql-memory-usage-{name}-{mode}-{width}-{dpi}.png"));
-                    encoder.Save(file);
+                    VisualOutput.Save(bitmap, $"sql-memory-usage-{name}-{mode}-{width}-{dpi}");
                 }
             }
         });
@@ -320,15 +317,5 @@ public sealed class SqlMemoryUsageViewTests
         for (var current = element; current is not null && !ReferenceEquals(current, root); current = VisualTreeHelper.GetParent(current))
             if (current is UIElement { Visibility: not Visibility.Visible }) return false;
         return true;
-    }
-
-    private static System.Collections.Generic.IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T match) yield return match;
-            foreach (var nested in Descendants<T>(child)) yield return nested;
-        }
     }
 }

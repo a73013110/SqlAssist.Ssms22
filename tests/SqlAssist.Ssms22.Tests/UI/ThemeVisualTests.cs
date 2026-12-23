@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -27,7 +26,6 @@ public sealed class ThemeVisualTests
             var body = (StackPanel)((ScrollViewer)content.Children[0]).Content;
             var message = (TextBlock)body.Children[0];
             var hint = (TextBlock)body.Children[1];
-            var directory = FindOutputDirectory();
 
             foreach (var mode in new[] { "light", "dark", "mango", "plum", "high-contrast", "light-again" })
             {
@@ -47,13 +45,7 @@ public sealed class ThemeVisualTests
                 {
                     var bitmap = new RenderTargetBitmap(440 * dpi / 96, (int)Math.Ceiling(height * dpi / 96), dpi, dpi, PixelFormats.Pbgra32);
                     bitmap.Render(root);
-                    if (directory is not null)
-                    {
-                        var encoder = new PngBitmapEncoder();
-                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                        using var file = File.Create(Path.Combine(directory, $"confirmation-{mode}-{dpi}.png"));
-                        encoder.Save(file);
-                    }
+                    VisualOutput.Save(bitmap, $"confirmation-{mode}-{dpi}");
                 }
             }
         });
@@ -115,7 +107,6 @@ public sealed class ThemeVisualTests
             var root = new Border { Child = content }
                 .WithTheme(Border.BackgroundProperty, ThemeBrush.WindowBackground);
             root.Resources.MergedDictionaries.Add(palette.Resources);
-            var directory = FindOutputDirectory();
             foreach (var mode in new[] { "light", "mango", "cool-breeze", "dark", "plum", "forest", "high-contrast", "light-again" })
             {
                 palette.Update(ThemePaletteTests.ColorsFor(mode));
@@ -128,30 +119,9 @@ public sealed class ThemeVisualTests
                     var bitmap = new RenderTargetBitmap(720 * dpi / 96, 460 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
                     bitmap.Render(root);
                     Assert.Equal(720 * dpi / 96, bitmap.PixelWidth);
-                    if (directory is not null)
-                    {
-                        var encoder = new PngBitmapEncoder();
-                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                        using var file = File.Create(Path.Combine(directory, $"{mode}-{dpi}.png"));
-                        encoder.Save(file);
-                    }
+                    VisualOutput.Save(bitmap, $"{mode}-{dpi}");
                 }
             }
         });
-    }
-
-    internal static string? FindOutputDirectory()
-    {
-        for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
-        {
-            if (File.Exists(Path.Combine(current.FullName, "SqlAssist.Ssms22.sln")))
-            {
-                var directory = Path.Combine(current.FullName, "artifacts", "theme-qa");
-                Directory.CreateDirectory(directory);
-                return directory;
-            }
-        }
-
-        return null;
     }
 }

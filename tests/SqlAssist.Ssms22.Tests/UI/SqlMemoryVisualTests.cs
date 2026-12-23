@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,6 +15,7 @@ using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.SqlMemory;
 using Xunit;
 using SqlAssist.Core.Lists;
+using static SqlAssist.Ssms22.Tests.WpfTest;
 
 namespace SqlAssist.Ssms22.Tests.UI;
 
@@ -128,7 +128,6 @@ public sealed class SqlMemoryVisualTests
             root.Children.Add(split);
             var surface = new Border { Child = root }.WithTheme(Border.BackgroundProperty, ThemeBrush.WindowBackground);
             surface.Resources.MergedDictionaries.Add(palette.Resources);
-            var directory = ThemeVisualTests.FindOutputDirectory();
             foreach (var mode in new[] { "light", "dark", "high-contrast", "mango", "forest", "light-again" })
             foreach (var favorites in new[] { false, true })
             {
@@ -200,10 +199,7 @@ public sealed class SqlMemoryVisualTests
                     {
                         var bitmap = new RenderTargetBitmap(width * dpi / 96, 600 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
                         bitmap.Render(surface);
-                        if (directory is null) continue;
-                        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                        using var file = File.Create(Path.Combine(directory, $"sql-memory-{(favorites ? "favorites" : "history")}-{mode}-{width}-{dpi}-{(compact ? "compact" : "filters")}.png"));
-                        encoder.Save(file);
+                        VisualOutput.Save(bitmap, $"sql-memory-{(favorites ? "favorites" : "history")}-{mode}-{width}-{dpi}-{(compact ? "compact" : "filters")}");
                     }
                     AssertInkCenters(toolbarActions);
                     // 兩顆下拉並排一列；窄版收完字仍留在同一列，不把工具列撐成兩列。
@@ -600,16 +596,6 @@ public sealed class SqlMemoryVisualTests
         });
     }
 
-    private static System.Collections.Generic.IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T value) yield return value;
-            foreach (var nested in Descendants<T>(child)) yield return nested;
-        }
-    }
-
     // 讀取 WPF 已產生的字形／向量繪圖 bounds，不把相同 Height 當作視覺置中的證據。
     private static double InkCenter(FrameworkElement element, Visual relativeTo)
     {
@@ -1002,9 +988,7 @@ public sealed class SqlMemoryVisualTests
 
     private static void SaveVisual(Visual surface, int width, int height, string name)
     {
-        if (ThemeVisualTests.FindOutputDirectory() is not { } directory) return;
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(surface);
-        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var file = File.Create(Path.Combine(directory, name + ".png")); encoder.Save(file);
+        VisualOutput.Save(bitmap, name);
     }
 }

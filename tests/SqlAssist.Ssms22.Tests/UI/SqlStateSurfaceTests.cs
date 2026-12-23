@@ -8,6 +8,7 @@ using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.SqlMemory;
 using SqlAssist.Ssms22.UI;
 using Xunit;
+using static SqlAssist.Ssms22.Tests.WpfTest;
 
 namespace SqlAssist.Ssms22.Tests.UI;
 
@@ -175,7 +176,6 @@ public sealed class SqlStateSurfaceTests
             var palette = new ThemeResourceSet();
             var host = new Border { Child = surface }.WithTheme(Border.BackgroundProperty, ThemeBrush.WindowBackground);
             host.Resources.MergedDictionaries.Add(palette.Resources);
-            var directory = ThemeVisualTests.FindOutputDirectory();
             var states = new (string Name, SqlSurfaceState State)[]
             {
                 ("loading", SqlSurfaceState.Loading),
@@ -193,13 +193,9 @@ public sealed class SqlStateSurfaceTests
                     host.Measure(new Size(320, 180)); host.Arrange(new Rect(0, 0, 320, 180)); host.UpdateLayout();
                     foreach (var text in Visible<TextBlock>(surface))
                         Assert.InRange(text.TranslatePoint(new Point(text.ActualWidth, 0), host).X, 0, 320.5);
-                    if (directory is null) continue;
                     var bitmap = new RenderTargetBitmap(320, 180, 96, 96, PixelFormats.Pbgra32);
                     bitmap.Render(host);
-                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                    using var file = System.IO.File.Create(
-                        System.IO.Path.Combine(directory, "sql-state-surface-" + name + "-" + mode + ".png"));
-                    encoder.Save(file);
+                    VisualOutput.Save(bitmap, "sql-state-surface-" + name + "-" + mode);
                 }
             }
         });
@@ -250,15 +246,5 @@ public sealed class SqlStateSurfaceTests
         }
 
         return true;
-    }
-
-    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T match) yield return match;
-            foreach (var nested in Descendants<T>(child)) yield return nested;
-        }
     }
 }

@@ -70,15 +70,8 @@ internal static class PreviewChrome
         primaryKey.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.ListForeground, "chipText"));
         chipTemplate.Triggers.Add(primaryKey);
 
-        var panel = new FrameworkElementFactory(typeof(StackPanel));
-        panel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-
-        var items = new FrameworkElementFactory(typeof(ItemsControl));
-        items.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(path));
-        items.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(panel));
-        items.SetValue(ItemsControl.ItemTemplateProperty, chipTemplate);
+        var items = SqlAssistChrome.CreateBadgeStrip(path, "flags", chipTemplate);
         items.SetValue(FrameworkElement.MarginProperty, new Thickness(10, 0, 6, 0));
-        items.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
 
         return new DataTemplate { VisualTree = items };
     }
