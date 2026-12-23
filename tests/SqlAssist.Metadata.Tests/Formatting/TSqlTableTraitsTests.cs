@@ -158,7 +158,7 @@ public sealed class TSqlTableTraitsTests
             Detail(Column("LoanId", "int", new SqlColumnScriptDetail("int", 4, 10, 0))),
             storage: new SqlTableStorage { SpecialForm = "MEMORY_OPTIMIZED" }), SqlScriptOptions.Fidelity);
 
-        Assert.StartsWith("-- 資料表 [dbo].[Loan] 是 MEMORY_OPTIMIZED", script);
+        Assert.StartsWith("-- [dbo].[Loan] 是 MEMORY_OPTIMIZED", script);
     }
 
     private static SqlColumnInfo Period(string name, SqlPeriodColumn period, bool hidden) =>

@@ -8,7 +8,7 @@
 |---|---|
 | 預存程序、函式、觸發程序、檢視 | `OBJECT_DEFINITION` 的原文，開頭的 `CREATE` 改寫成 `ALTER` |
 | 資料表 | 重建的 `CREATE TABLE`，後面接索引、條件約束、外來鍵與擴充屬性 |
-| 資料表型別 | 重建的 `CREATE TYPE ... AS TABLE`，主索引鍵寫成不具名的內嵌條件約束 |
+| 資料表型別 | 重建的 `CREATE TYPE ... AS TABLE`，不具名的條件約束與索引都寫在括號裡 |
 | 取不到定義的模組 | 整段註解，寫明兩個可能的原因與查得到的欄位、參數 |
 | 取不到欄位的資料表、資料表型別 | 整段註解，寫明兩個可能的原因 |
 | 同義字、序列 | `CREATE SYNONYM`、`CREATE SEQUENCE`（維持 CREATE，這兩種沒有整體的 ALTER 寫法） |

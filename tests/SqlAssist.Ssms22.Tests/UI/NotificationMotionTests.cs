@@ -251,7 +251,7 @@ public sealed class NotificationMotionTests
             NotificationChromeTests.Expand(island, NotificationChromeTests.Content(center), motion: true);
             Assert.True(island.Progress.HasAnimatedProperties);
             Assert.Equal(0.5, (double)island.Progress.GetAnimationBaseValue(ScaleTransform.ScaleXProperty));
-            Pump(450);
+            PumpUntil(() => island.Progress.ScaleX == 0.5);
             Assert.Equal(0.5, island.Progress.ScaleX);
             next.Dispose();
             NotificationChromeTests.Expand(island, NotificationChromeTests.Content(center), motion: false);

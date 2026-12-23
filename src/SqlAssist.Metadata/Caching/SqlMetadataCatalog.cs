@@ -826,12 +826,21 @@ public sealed class SqlMetadataCatalog
         var protections = new List<SqlColumnProtection>();
         var triggers = new List<SqlTriggerInfo>();
 
-        // 檢視與資料表型別沒有外來鍵、CHECK、檔案群組，也掛不住觸發程序；問了只會拿到空的。
+        if (detail.Object.Kind is SqlObjectKind.Table or SqlObjectKind.TableType)
+        {
+            checkConstraints = batch.Add(SqlMetadataQueries.CheckConstraints, SqlMetadataReader.ReadCheckConstraint);
+        }
+
+        if (detail.Object.Kind == SqlObjectKind.TableType)
+        {
+            storage = batch.Add(SqlMetadataQueries.TableTypeForm, SqlMetadataReader.ReadTableTypeForm);
+        }
+
+        // 只有資料表有外來鍵、檔案群組與觸發程序；別的種類問了只會拿到空的。
         // 觸發程序只有指令碼要它，結構面板不列。
         if (detail.Object.Kind == SqlObjectKind.Table)
         {
             foreignKeyRows = batch.Add(SqlMetadataQueries.ForeignKeys, SqlMetadataReader.ReadForeignKeyRow);
-            checkConstraints = batch.Add(SqlMetadataQueries.CheckConstraints, SqlMetadataReader.ReadCheckConstraint);
             storage = batch.Add(SqlMetadataQueries.TableStorage, SqlMetadataReader.ReadTableStorage);
             triggers = batch.Add(SqlMetadataQueries.Triggers, SqlMetadataReader.ReadTrigger);
 

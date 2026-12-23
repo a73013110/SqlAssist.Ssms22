@@ -1093,8 +1093,8 @@ public sealed class TSqlScriptRendererTests
 
     /// <remarks>
     /// 主索引鍵要寫成不具名的內嵌條件約束——CREATE TYPE 的括號裡不收
-    /// <c>CONSTRAINT 名稱</c>，照資料表那一支搬過來會語法錯誤；而其餘索引的
-    /// CREATE INDEX 與 ALTER TABLE 對型別都不合法，整組不能跟在後面。
+    /// <c>CONSTRAINT 名稱</c>（資料行的 DEFAULT 也一樣），照資料表那一支搬過來會語法錯誤；
+    /// 而 CREATE INDEX 與 ALTER TABLE 對型別都不合法，全部只能寫在括號裡。
     /// </remarks>
     [Fact]
     public void 資料表型別寫成CREATE_TYPE()
@@ -1105,32 +1105,58 @@ public sealed class TSqlScriptRendererTests
                 new[]
                 {
                     new SqlColumnInfo(1, "LoanId", "int", false, isPrimaryKey: true),
-                    new SqlColumnInfo(2, "CopyNo", "varchar(10)", true)
+                    new SqlColumnInfo(2, "CopyNo", "varchar(10)", true, defaultDefinition: "('A')",
+                        script: new SqlColumnScriptDetail("varchar", 10, 0, 0, defaultConstraintName: "DF__TT_Loan"))
                 }),
             new[]
             {
                 // 型別的條件約束一律命名不得，這個名字是引擎自己配的。
                 new SqlIndexInfo(1, "PK__LoanIdLi__6E1F6D1A", new[] { new SqlIndexColumn("LoanId") },
-                    isPrimaryKey: true, isUnique: true, typeDescription: "CLUSTERED"),
+                    isPrimaryKey: true, isUnique: true, typeDescription: "CLUSTERED",
+                    options: new SqlIndexOptions(ignoreDuplicateKey: true), dataSpace: new SqlDataSpace("PRIMARY", "FG")),
                 new SqlIndexInfo(2, "IX_CopyNo", new[] { new SqlIndexColumn("CopyNo") },
-                    typeDescription: "NONCLUSTERED")
-            });
+                    typeDescription: "NONCLUSTERED"),
+                new SqlIndexInfo(3, "UQ__LoanIdLi__1", new[] { new SqlIndexColumn("CopyNo") },
+                    isUnique: true, isUniqueConstraint: true, typeDescription: "NONCLUSTERED")
+            },
+            checkConstraints: new[] { new SqlCheckConstraint("CK__LoanIdLi__1", "([LoanId]>(0))", false, false, true) });
 
         var script = TSqlScriptRenderer.Default.Render(structure, Context(SqlScriptOptions.Fidelity));
 
         Assert.Contains("CREATE TYPE [dbo].[LoanIdList] AS TABLE", script);
         Assert.Contains("[LoanId] int NOT NULL,", script);
-        Assert.Contains("PRIMARY KEY CLUSTERED ([LoanId])", script);
+        Assert.Contains("PRIMARY KEY CLUSTERED ([LoanId]) WITH (IGNORE_DUP_KEY = ON),", script);
+        Assert.Contains("[CopyNo] [varchar] (10) NULL DEFAULT ('A'),", script);
+        Assert.Contains("INDEX [IX_CopyNo] NONCLUSTERED ([CopyNo]),", script);
+        Assert.Contains("UNIQUE NONCLUSTERED ([CopyNo]),", script);
+        Assert.Contains("CHECK ([LoanId]>(0))\n)", script);
         Assert.DoesNotContain("CREATE TABLE", script);
         Assert.DoesNotContain("CONSTRAINT", script);
 
         // 這兩個寫法對型別都不合法；跟在 CREATE TYPE 後面就是一段執行到一半才失敗的指令碼。
-        // 比對整句而不是只比關鍵字：結尾那一行交代用的註解裡就有這兩個字。
-        Assert.DoesNotContain("CREATE NONCLUSTERED INDEX [IX_CopyNo]", script);
-        Assert.DoesNotContain("ALTER TABLE [dbo].[LoanIdList]", script);
+        Assert.DoesNotContain("CREATE NONCLUSTERED INDEX", script);
+        Assert.DoesNotContain("ALTER TABLE", script);
+    }
 
-        // 省略掉的索引要留一行交代，否則這份文字看起來就像那個型別只有主索引鍵。
-        Assert.Contains("-- 另有 1 個索引沒有寫進來", script);
+    /// <remarks>雜湊索引的定義讀不齊；不留一行的話，那份文字看起來就像那個型別沒有這個索引。</remarks>
+    [Fact]
+    public void 資料表型別寫不出來的索引留一行註解()
+    {
+        var structure = new SqlObjectStructure(
+            new SqlObjectDetail(
+                new SqlObjectInfo(5, "dbo", "LoanIdList", SqlObjectKind.TableType),
+                new[] { new SqlColumnInfo(1, "LoanId", "int", false) }),
+            new[]
+            {
+                new SqlIndexInfo(2, "IX_Hash", new[] { new SqlIndexColumn("LoanId") }, typeDescription: "NONCLUSTERED HASH")
+            },
+            storage: new SqlTableStorage { SpecialForm = "MEMORY_OPTIMIZED" });
+
+        var script = TSqlScriptRenderer.Default.Render(structure, Context(SqlScriptOptions.Fidelity));
+
+        Assert.Contains("-- 未輸出索引 [IX_Hash]", script);
+        Assert.Contains("-- [dbo].[LoanIdList] 是 MEMORY_OPTIMIZED", script);
+        Assert.DoesNotContain("INDEX [IX_Hash] NONCLUSTERED", script);
     }
 
     [Fact]
@@ -1144,7 +1170,7 @@ public sealed class TSqlScriptRendererTests
         var script = TSqlScriptRenderer.Default.Render(structure, Context(SqlScriptOptions.Fidelity));
 
         Assert.Contains("[TagId] int NOT NULL\n)", script);
-        Assert.DoesNotContain("另有", script);
+        Assert.DoesNotContain("--", script);
     }
 
     [Fact]

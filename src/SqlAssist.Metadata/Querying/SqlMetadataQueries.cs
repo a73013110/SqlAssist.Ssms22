@@ -579,6 +579,21 @@ LEFT JOIN sys.columns AS pc
     ON pc.object_id = pic.object_id AND pc.column_id = pic.column_id
 WHERE t.object_id = @objectId;";
 
+    /// <summary>第四層：資料表型別只問得到種類；它沒有檔案群組，也沒有 SET 選項。</summary>
+    /// <remarks>記憶體最佳化的旗標要 SQL Server 2014 才有，讀法見 <see cref="NoVector"/>。</remarks>
+    public const string TableTypeForm = @"
+SELECT CASE WHEN newer.is_memory_optimized = 1 THEN N'MEMORY_OPTIMIZED' END AS special_form
+FROM sys.table_types AS t
+CROSS JOIN (
+    SELECT CONVERT(bit, NULL) AS is_memory_optimized
+) AS no_newer_table
+OUTER APPLY (
+    SELECT is_memory_optimized
+    FROM sys.table_types AS v
+    WHERE v.user_type_id = t.user_type_id
+) AS newer
+WHERE t.type_table_object_id = @objectId;";
+
     /// <summary>第四層：資料行上的動態資料遮罩與 Always Encrypted。</summary>
     /// <remarks>
     /// <c>sys.masked_columns</c> 與 <c>sys.column_encryption_keys</c> 都從 SQL Server 2016 起才有，

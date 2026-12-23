@@ -102,11 +102,9 @@ NULL；它們的定義就是目錄檢視上的那幾個欄位，由 `SqlCatalogS
 到了指令碼分頁與 F12 之後，它們與模組拿到定義原文走的是同一條路。
 
 資料表型別走自己的一支，寫成 `CREATE TYPE ... AS TABLE`。它也有欄位，不接走
-就是同一個謊。主索引鍵寫成**不具名**的內嵌條件約束——`CREATE TYPE` 的括號裡
-不收 `CONSTRAINT 名稱`，型別的條件約束一律命名不得，而查到的那個名字本來就是
-引擎自己配的。其餘索引整組不寫，並在結尾註明省略了幾個：`CREATE INDEX` 與
-`ALTER TABLE` 對型別都不合法，括號裡的內嵌 `INDEX` 又收不下 INCLUDE 與篩選條件。
-一行都不交代的話，那份文字看起來就像那個型別只有主索引鍵。
+就是同一個謊。條件約束與索引全部寫在括號裡：`CREATE INDEX` 與 `ALTER TABLE` 對型別都
+不合法。條件約束（含資料行的 `DEFAULT`）**不具名**，那裡不收 `CONSTRAINT 名稱`，
+而查到的名字本來就是引擎自己配的。
 
 條件約束（`CHECK`、`DEFAULT`、主索引鍵與唯一鍵、外來鍵）寫成父物件上的
 `ALTER TABLE … ADD CONSTRAINT`，材料整份來自 `SqlObjectStructure.Parent`，排版仍然

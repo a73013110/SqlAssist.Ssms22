@@ -202,7 +202,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
 
         if (structure.Object.Kind == SqlObjectKind.TableType)
         {
-            statements.Add(new Statement(BuildCreateType(structure, context), batched: true));
+            AppendTableType(statements, structure, context);
             return;
         }
 
@@ -244,10 +244,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
 
                 if (index.Form == SqlIndexForm.Other)
                 {
-                    var skipped = new StringBuilder();
-                    SqlScriptComment.AppendLine(skipped,
-                        ScriptText.IndexUnsupported(Identifier(index.Name, options), index.TypeDescription), context.NewLine);
-                    statements.Add(new Statement(skipped.ToString(), batched: false));
+                    AppendUnsupportedIndex(statements, index, context);
                     continue;
                 }
 
@@ -829,41 +826,70 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
     }
 
     /// <remarks>
-    /// 資料表型別的主索引鍵寫成<b>不具名</b>的內嵌條件約束：<c>CREATE TYPE</c> 的
-    /// 括號裡不收 <c>CONSTRAINT 名稱</c>，查到的那個名字本來就是引擎自己配的。
-    /// 其餘索引整組寫不進去，數量寫在結尾的註解裡——否則這份文字看起來就像
-    /// 那個型別只有主索引鍵。
+    /// 型別建好之後不能再改，所以全部寫在括號裡：<c>ALTER TABLE</c> 與 <c>CREATE INDEX</c>
+    /// 對型別都不合法。括號裡不收 <c>CONSTRAINT 名稱</c>（資料行的 <c>DEFAULT</c> 也一樣），
+    /// 查到的那些名字本來就是引擎自己配的；索引選項只收 <c>IGNORE_DUP_KEY</c>，
+    /// 其餘的在型別上也設不了。
     /// </remarks>
-    private static string BuildCreateType(SqlObjectStructure structure, SqlScriptContext context)
+    private static void AppendTableType(List<Statement> statements, SqlObjectStructure structure, SqlScriptContext context)
     {
-        var options = context.Options;
+        var inline = context.WithOptions(context.Options with
+        {
+            ConstraintNaming = SqlConstraintNaming.Never,
+            IncludeFilegroup = false,
+            IncludeNonDefaultIndexOptions = true
+        });
+        var options = inline.Options;
+        var name = QualifiedName(structure.Object, options);
+        var trailing = new List<string>();
+
+        foreach (var index in structure.Indexes)
+        {
+            if (index.IsPrimaryKey || (index.IsUniqueConstraint && options.IncludeIndexes))
+            {
+                trailing.Add(KeyConstraintBody(index, options));
+            }
+            else if (options.IncludeIndexes && index.Form == SqlIndexForm.Rowstore)
+            {
+                var body = new StringBuilder();
+                body.Append("INDEX ").Append(Identifier(index.Name, options)).Append(' ')
+                    .Append(index.IsUnique ? "UNIQUE " : "").Append(index.TypeDescription);
+                AppendIndexColumns(body, index, options);
+                AppendIndexOptions(body, index, options);
+                trailing.Add(body.ToString());
+            }
+            else if (options.IncludeIndexes)
+            {
+                AppendUnsupportedIndex(statements, index, inline);
+            }
+        }
+
+        if (options.IncludeCheckConstraints)
+        {
+            foreach (var check in structure.CheckConstraints)
+            {
+                trailing.Add("CHECK " + check.Definition);
+            }
+        }
+
+        AppendUnscriptedTraits(statements, structure, name, inline);
+
         var builder = new StringBuilder(EstimateCapacity(structure));
-        builder.Append("CREATE TYPE ").Append(QualifiedName(structure.Object, options)).Append(" AS TABLE");
-        AppendOpenBrace(builder, context);
-
-        var constraints = new List<string>();
-
-        if (structure.PrimaryKey is { } primaryKey)
-        {
-            constraints.Add("PRIMARY KEY " + primaryKey.TypeDescription +
-                            " (" + KeyColumns(primaryKey, options) + ")");
-        }
-
-        AppendColumns(builder, structure, context, constraints);
+        builder.Append("CREATE TYPE ").Append(name).Append(" AS TABLE");
+        AppendOpenBrace(builder, inline);
+        AppendColumns(builder, structure, inline, trailing);
         builder.Append(')');
-        Terminate(builder, options);
+        statements.Add(new Statement(Terminate(builder, options).ToString(), batched: true));
+    }
 
-        var skipped = CountSecondaryIndexes(structure);
-
-        if (skipped > 0)
-        {
-            builder.Append(context.NewLine).Append(context.NewLine);
-            SqlScriptComment.AppendLine(builder, ScriptText.TypeIndexesSkipped(skipped), context.NewLine);
-            // 這一段是整份的結尾，不留最後那個換行。
-            builder.Length -= context.NewLine.Length;
-        }
-
-        return builder.ToString();
+    private static void AppendUnsupportedIndex(List<Statement> statements, SqlIndexInfo index, SqlScriptContext context)
+    {
+        var builder = new StringBuilder();
+        SqlScriptComment.AppendLine(
+            builder,
+            ScriptText.IndexUnsupported(Identifier(index.Name, context.Options), index.TypeDescription),
+            context.NewLine);
+        statements.Add(new Statement(builder.ToString(), batched: false));
     }
 
     private static void AppendOpenBrace(StringBuilder builder, SqlScriptContext context)
@@ -1043,7 +1069,21 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
 
         builder.Append(index.TypeDescription).Append(" INDEX ").Append(Identifier(index.Name, options))
             .Append(" ON ").Append(tableName);
+        AppendIndexColumns(builder, index, options);
 
+        if (!string.IsNullOrWhiteSpace(index.FilterDefinition))
+        {
+            builder.Append(" WHERE ").Append(index.FilterDefinition);
+        }
+
+        AppendIndexOptions(builder, index, options);
+        AppendDataSpace(builder, index.DataSpace, options);
+        return Complete(builder, IndexMissing(index.Name, tableName), context);
+    }
+
+    /// <summary>索引鍵與 <c>INCLUDE</c>，連同前面的空格。</summary>
+    private static void AppendIndexColumns(StringBuilder builder, SqlIndexInfo index, SqlScriptOptions options)
+    {
         if (index.Form == SqlIndexForm.Rowstore)
         {
             builder.Append(" (").Append(KeyColumns(index, options)).Append(')');
@@ -1056,15 +1096,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         {
             builder.Append(index.Form == SqlIndexForm.Rowstore ? " INCLUDE (" : " (").Append(included).Append(')');
         }
-
-        if (!string.IsNullOrWhiteSpace(index.FilterDefinition))
-        {
-            builder.Append(" WHERE ").Append(index.FilterDefinition);
-        }
-
-        AppendIndexOptions(builder, index, options);
-        AppendDataSpace(builder, index.DataSpace, options);
-        return Complete(builder, IndexMissing(index.Name, tableName), context);
     }
 
     /// <summary>把索引停回去。</summary>
@@ -1229,25 +1260,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         return builder.ToString();
     }
 
-    private static int CountSecondaryIndexes(SqlObjectStructure structure)
-    {
-        var count = 0;
-
-        foreach (var index in structure.Indexes)
-        {
-            if (!index.IsPrimaryKey)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
-
-    /// <remarks>
-    /// 預估容量而不是讓 StringBuilder 自己長：一張百來個資料行的資料表會讓它
-    /// 重新配置七、八次，而每一次都要複製整份已經組好的文字。
-    /// </remarks>
     private static int EstimateCapacity(SqlObjectStructure structure) =>
         64 + (structure.Columns.Count * 96);
 }

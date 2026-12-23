@@ -246,6 +246,16 @@ public static class SqlMetadataReader
         };
     }
 
+    public static SqlTableStorage ReadTableTypeForm(IDataRecord record)
+    {
+        if (record is null)
+        {
+            throw new ArgumentNullException(nameof(record));
+        }
+
+        return new SqlTableStorage { SpecialForm = ReadOptionalString(record, 0) };
+    }
+
     public static SqlColumnProtection ReadColumnProtection(IDataRecord record)
     {
         if (record is null)

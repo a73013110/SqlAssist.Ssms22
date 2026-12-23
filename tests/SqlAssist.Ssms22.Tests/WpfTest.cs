@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -67,5 +68,19 @@ internal static class WpfTest
         timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
         timer.Start();
         Dispatcher.PushFrame(frame);
+    }
+
+    /// <summary>讓 Dispatcher 跑到條件成立；一直不成立時停在上限，由呼叫端的斷言說出差在哪裡。</summary>
+    /// <remarks>
+    /// 動畫的時鐘跟著算繪走。機器忙的時候等一段固定時間會停在半路，那不是動畫錯了。
+    /// </remarks>
+    public static void PumpUntil(Func<bool> condition, int limitMilliseconds = 5000)
+    {
+        var watch = Stopwatch.StartNew();
+
+        while (!condition() && watch.ElapsedMilliseconds < limitMilliseconds)
+        {
+            Pump(20);
+        }
     }
 }
