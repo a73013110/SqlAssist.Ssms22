@@ -14,11 +14,10 @@ public sealed class SqlDatabaseSnapshot
         Array.Empty<string>(),
         DateTimeOffset.MinValue);
 
-    /// <summary>依名稱查物件的索引；<see cref="Find"/> 在每一次按鍵上，不逐一掃過清單。</summary>
-    private readonly Dictionary<string, IReadOnlyList<SqlObjectInfo>> _index;
+    private readonly NamedObjects _objects;
 
-    /// <summary>系統物件的索引；那一份還沒載入時是空的。</summary>
-    private readonly Dictionary<string, IReadOnlyList<SqlObjectInfo>> _systemIndex;
+    /// <summary>系統物件；那一份還沒載入時是空的。</summary>
+    private readonly NamedObjects _systemObjects;
 
     /// <summary><see cref="SchemasWithObjects"/> 的結果；第一次被問到才算。</summary>
     private IReadOnlyList<string>? _schemasWithObjects;
@@ -32,34 +31,31 @@ public sealed class SqlDatabaseSnapshot
         IReadOnlyList<string>? linkedServers = null)
         : this(
             databaseName,
-            SortByName(objects),
+            new NamedObjects(SortByName(objects)),
             schemas,
             databases,
             loadedAt,
             linkedServers,
-            Array.Empty<SqlObjectInfo>())
+            NamedObjects.Empty)
     {
     }
 
-    /// <param name="objects">已經排序過的物件清單。</param>
     private SqlDatabaseSnapshot(
         string databaseName,
-        IReadOnlyList<SqlObjectInfo> objects,
+        NamedObjects objects,
         IReadOnlyList<string> schemas,
         IReadOnlyList<string> databases,
         DateTimeOffset loadedAt,
         IReadOnlyList<string>? linkedServers,
-        IReadOnlyList<SqlObjectInfo> systemObjects)
+        NamedObjects systemObjects)
     {
         DatabaseName = databaseName ?? string.Empty;
-        Objects = objects;
+        _objects = objects;
+        _systemObjects = systemObjects;
         Schemas = schemas ?? Array.Empty<string>();
         Databases = databases ?? Array.Empty<string>();
         LinkedServers = linkedServers ?? Array.Empty<string>();
         LoadedAt = loadedAt;
-        SystemObjects = systemObjects;
-        _index = BuildIndex(Objects);
-        _systemIndex = BuildIndex(SystemObjects);
     }
 
     /// <summary>
@@ -84,12 +80,12 @@ public sealed class SqlDatabaseSnapshot
 
         return new SqlDatabaseSnapshot(
             DatabaseName,
-            Objects,
+            _objects,
             Schemas,
             Databases,
             LoadedAt,
             LinkedServers,
-            systemObjects);
+            new NamedObjects(systemObjects));
     }
 
     public string DatabaseName { get; }
@@ -101,7 +97,7 @@ public sealed class SqlDatabaseSnapshot
     /// 所以「原始順序」必須自己先弄成有意義的：這裡排一次，
     /// 之後每一次按鍵都不必再排。
     /// </remarks>
-    public IReadOnlyList<SqlObjectInfo> Objects { get; }
+    public IReadOnlyList<SqlObjectInfo> Objects => _objects.All;
 
     /// <summary>這個資料庫的每一個結構描述，包括底下沒有任何物件的。</summary>
     /// <remarks>
@@ -151,7 +147,7 @@ public sealed class SqlDatabaseSnapshot
     /// <c>sys</c> 與 <c>INFORMATION_SCHEMA</c> 底下的物件；那一份還沒載入時是空的。
     /// </summary>
     /// <remarks>與 <see cref="Objects"/> 分開放，理由見 <see cref="WithSystemObjects"/>。</remarks>
-    public IReadOnlyList<SqlObjectInfo> SystemObjects { get; }
+    public IReadOnlyList<SqlObjectInfo> SystemObjects => _systemObjects.All;
 
     public DateTimeOffset LoadedAt { get; }
 
@@ -180,9 +176,9 @@ public sealed class SqlDatabaseSnapshot
             return Array.Empty<SqlObjectInfo>();
         }
 
-        var index = SqlSystemSchemas.IsSystem(schemaName) ? _systemIndex : _index;
+        var objects = SqlSystemSchemas.IsSystem(schemaName) ? _systemObjects : _objects;
 
-        if (!index.TryGetValue(name, out var candidates))
+        if (!objects.TryGet(name, out var candidates))
         {
             return Array.Empty<SqlObjectInfo>();
         }
@@ -240,43 +236,6 @@ public sealed class SqlDatabaseSnapshot
         string.IsNullOrEmpty(schemaName) ||
         string.Equals(info.SchemaName, schemaName, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// 依名稱分組，同名的多筆把 dbo 排在前面。
-    /// </summary>
-    /// <remarks>
-    /// 建索引的成本付在載入那一次，而 <see cref="Find"/> 在每一次按鍵上——一條敘述有
-    /// 幾個資料來源就問幾次。掃過幾千個物件的原本是每一次按鍵，現在是每一次載入。
-    /// </remarks>
-    private static Dictionary<string, IReadOnlyList<SqlObjectInfo>> BuildIndex(
-        IReadOnlyList<SqlObjectInfo> objects)
-    {
-        var index = new Dictionary<string, IReadOnlyList<SqlObjectInfo>>(
-            objects.Count,
-            StringComparer.OrdinalIgnoreCase);
-
-        foreach (var info in objects)
-        {
-            if (index.TryGetValue(info.Name, out var existing))
-            {
-                ((List<SqlObjectInfo>)existing).Add(info);
-                continue;
-            }
-
-            index[info.Name] = new List<SqlObjectInfo> { info };
-        }
-
-        foreach (var bucket in index.Values)
-        {
-            if (bucket.Count > 1)
-            {
-                ((List<SqlObjectInfo>)bucket).Sort(
-                    (left, right) => Rank(left).CompareTo(Rank(right)));
-            }
-        }
-
-        return index;
-    }
-
     private static IReadOnlyList<string> FilterSchemasWithObjects(
         IReadOnlyList<string> schemas,
         IReadOnlyList<SqlObjectInfo> objects)
@@ -333,8 +292,53 @@ public sealed class SqlDatabaseSnapshot
         return sorted;
     }
 
-    private static int Rank(SqlObjectInfo info)
+    /// <summary>一份物件清單與依名稱分組的索引；同名的多筆把 dbo 排在前面。</summary>
+    /// <remarks>
+    /// 建索引的成本付在載入那一次，而 <see cref="Find"/> 在每一次按鍵上——一條敘述有
+    /// 幾個資料來源就問幾次。清單與索引綁在一起，接上系統物件時才不必把使用者物件再索引一次。
+    /// </remarks>
+    private sealed class NamedObjects
     {
-        return string.Equals(info.SchemaName, "dbo", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+        public static readonly NamedObjects Empty = new(Array.Empty<SqlObjectInfo>());
+
+        private readonly Dictionary<string, List<SqlObjectInfo>> _byName;
+
+        public NamedObjects(IReadOnlyList<SqlObjectInfo> all)
+        {
+            All = all;
+            _byName = new Dictionary<string, List<SqlObjectInfo>>(all.Count, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var info in all)
+            {
+                if (_byName.TryGetValue(info.Name, out var bucket))
+                {
+                    bucket.Add(info);
+                }
+                else
+                {
+                    _byName[info.Name] = new List<SqlObjectInfo>(1) { info };
+                }
+            }
+
+            foreach (var bucket in _byName.Values)
+            {
+                if (bucket.Count > 1)
+                {
+                    bucket.Sort((left, right) => Rank(left).CompareTo(Rank(right)));
+                }
+            }
+        }
+
+        public IReadOnlyList<SqlObjectInfo> All { get; }
+
+        public bool TryGet(string name, out IReadOnlyList<SqlObjectInfo> candidates)
+        {
+            var found = _byName.TryGetValue(name, out var bucket);
+            candidates = bucket ?? (IReadOnlyList<SqlObjectInfo>)Array.Empty<SqlObjectInfo>();
+            return found;
+        }
+
+        private static int Rank(SqlObjectInfo info) =>
+            string.Equals(info.SchemaName, "dbo", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
     }
 }
