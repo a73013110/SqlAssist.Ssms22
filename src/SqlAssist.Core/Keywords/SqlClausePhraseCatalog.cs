@@ -507,98 +507,34 @@ public static class SqlClausePhraseCatalog
         return phrases;
     }
 
-    private static Dictionary<string, SqlClausePhrase[]> IndexByLastWord()
+    private static Dictionary<string, SqlClausePhrase[]> IndexByLastWord() => IndexBy(phrase => phrase.LastWord);
+
+    private static SqlClausePhrase[] FindEndingWithPlaceholder() =>
+        LongestFirst(Phrases.Where(phrase => phrase.LastWord is null && phrase.Length > 0 && !phrase.IsList));
+
+    /// <remarks>錨點是字面字：執行期拿游標前那個詞元的文字找桶。名稱另列，見 ListsAfterName。</remarks>
+    private static Dictionary<string, SqlClausePhrase[]> IndexListsByAnchor() => IndexBy(phrase =>
     {
-        var buckets = new Dictionary<string, List<SqlClausePhrase>>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var phrase in Phrases)
+        if (!phrase.IsList || ListAnchor(phrase) is not { } anchor || anchor == "{name}")
         {
-            if (phrase.LastWord is not { } word)
-            {
-                continue;
-            }
-
-            if (!buckets.TryGetValue(word, out var bucket))
-            {
-                bucket = new List<SqlClausePhrase>();
-                buckets[word] = bucket;
-            }
-
-            bucket.Add(phrase);
+            return null;
         }
 
-        var index = new Dictionary<string, SqlClausePhrase[]>(buckets.Count, StringComparer.OrdinalIgnoreCase);
+        return char.IsLetter(anchor[0]) || anchor[0] == '_'
+            ? anchor
+            : throw new FormatException($"Phrase '{phrase.Pattern}': a list head must end with a word or a name.");
+    });
 
-        foreach (var pair in buckets)
-        {
-            index[pair.Key] = LongestFirst(pair.Value);
-        }
+    /// <summary>照鍵分桶，每一桶長的在前；鍵是 null 的不收。</summary>
+    private static Dictionary<string, SqlClausePhrase[]> IndexBy(Func<SqlClausePhrase, string?> keyOf) =>
+        Phrases
+            .Select(phrase => (Key: keyOf(phrase), Phrase: phrase))
+            .Where(entry => entry.Key is not null)
+            .GroupBy(entry => entry.Key!, entry => entry.Phrase, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, LongestFirst, StringComparer.OrdinalIgnoreCase);
 
-        return index;
-    }
-
-    private static SqlClausePhrase[] FindEndingWithPlaceholder()
-    {
-        var phrases = new List<SqlClausePhrase>();
-
-        foreach (var phrase in Phrases)
-        {
-            if (phrase.LastWord is null && phrase.Length > 0 && !phrase.IsList)
-            {
-                phrases.Add(phrase);
-            }
-        }
-
-        return LongestFirst(phrases);
-    }
-
-    private static Dictionary<string, SqlClausePhrase[]> IndexListsByAnchor()
-    {
-        var buckets = new Dictionary<string, List<SqlClausePhrase>>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var phrase in Phrases)
-        {
-            if (!phrase.IsList)
-            {
-                continue;
-            }
-
-            // 錨點是字面字：執行期拿游標前那個詞元的文字找桶。名稱另列，見 ListsAfterName。
-            var anchor = ListAnchor(phrase);
-
-            if (anchor == "{name}")
-            {
-                continue;
-            }
-
-            if (!(char.IsLetter(anchor[0]) || anchor[0] == '_'))
-            {
-                throw new FormatException($"Phrase '{phrase.Pattern}': a list head must end with a word or a name.");
-            }
-
-            if (!buckets.TryGetValue(anchor, out var bucket))
-            {
-                bucket = new List<SqlClausePhrase>();
-                buckets[anchor] = bucket;
-            }
-
-            bucket.Add(phrase);
-        }
-
-        var index = new Dictionary<string, SqlClausePhrase[]>(buckets.Count, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var pair in buckets)
-        {
-            index[pair.Key] = LongestFirst(pair.Value);
-        }
-
-        return index;
-    }
-
-    private static SqlClausePhrase[] FindListsAfterName()
-    {
-        return LongestFirst(Phrases.Where(phrase => phrase.IsList && ListAnchor(phrase) == "{name}").ToList());
-    }
+    private static SqlClausePhrase[] FindListsAfterName() =>
+        LongestFirst(Phrases.Where(phrase => phrase.IsList && ListAnchor(phrase) == "{name}"));
 
     /// <summary>清單片語標頭的最後一項。</summary>
     private static string ListAnchor(SqlClausePhrase phrase)
@@ -610,7 +546,7 @@ public static class SqlClausePhraseCatalog
     /// <remarks>
     /// 項數相同時字多的在前，見 <see cref="Match"/>。OrderBy 是穩定排序，其餘保留產生器的順序。
     /// </remarks>
-    private static SqlClausePhrase[] LongestFirst(List<SqlClausePhrase> phrases)
+    private static SqlClausePhrase[] LongestFirst(IEnumerable<SqlClausePhrase> phrases)
     {
         return phrases
             .OrderByDescending(phrase => phrase.Length)

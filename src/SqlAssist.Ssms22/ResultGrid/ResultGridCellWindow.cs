@@ -41,10 +41,7 @@ internal sealed class ResultGridCellWindow : DialogWindow
 
     private Grid BuildLayout()
     {
-        var root = new Grid { Margin = SqlAssistChrome.DialogPadding };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var root = SqlAssistChrome.CreateDialogGrid(rows: 3, fill: 1);
 
         var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         var wrap = new CheckBox

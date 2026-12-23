@@ -1,4 +1,5 @@
 using System;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Core.Snippets;
 
@@ -20,6 +21,6 @@ public static class SqlSnippetPreview
             throw new ArgumentNullException(nameof(snippet));
         }
 
-        return snippet.Expansion.Text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd();
+        return LineBreaks.Unify(snippet.Expansion.Text, "\n").TrimEnd();
     }
 }

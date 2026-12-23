@@ -36,8 +36,19 @@ internal sealed class SqlSearchProviders
     /// </remarks>
     public SqlSearchProviders()
     {
-        Aggregator = new SearchAggregator(
-            new ISearchProvider[] { new CatalogSource(this), new AgentJobSource(this) });
+        Aggregator = new SearchAggregator(new ISearchProvider[]
+        {
+            new ConnectedSource(
+                this, SqlCatalogSearchProvider.ProviderId, () => SearchSourceText.CatalogDisplayName,
+                SqlCatalogSearchCategories.Create(SqlCatalogSearchProvider.ProviderId),
+                (source, origin) => new SqlCatalogSearchProvider(source, origin, _indexCache)),
+
+            // 快照以 ServerCacheKey 分，不是 CacheKey：作業與目前連在哪一個資料庫無關。
+            new ConnectedSource(
+                this, SqlAgentJobSearchProvider.ProviderId, () => SearchSourceText.AgentJobDisplayName,
+                SqlAgentJobSearchCategories.Create(SqlAgentJobSearchProvider.ProviderId),
+                (source, origin) => new SqlAgentJobSearchProvider(source, origin, _jobCache)),
+        });
     }
 
     /// <summary>視窗握著的那一個；分類 pill 也由它的 <see cref="SearchAggregator.Categories"/> 產生。</summary>
@@ -121,25 +132,36 @@ internal sealed class SqlSearchProviders
     public void CancelBuilds() => _indexCache.CancelBuilds();
 
     /// <summary>
-    /// 目錄物件來源：每一輪現組一個 <see cref="SqlCatalogSearchProvider"/>，共用同一份索引快取。
+    /// 一個需要連線的來源：每一輪以目前的連線現組真正的 provider，索引與快照留在共用的快取裡。
     /// </summary>
     /// <remarks>
-    /// 現組是為了不保存連線來源（見型別註解）。代價只有一次建構——它做的事是接兩個參考
-    /// 與建一份分類清單，而索引留在共用的快取裡，不會因此重掃。
+    /// 現組是為了不保存連線來源（見型別註解），代價只有一次建構。加一個來源就是在建構子多一個這種物件，
+    /// <see cref="SearchAggregator"/>、分類 pill、清單樣板與預覽都不必改。
     /// </remarks>
-    private sealed class CatalogSource : ISearchProvider
+    private sealed class ConnectedSource : ISearchProvider
     {
         private readonly SqlSearchProviders _owner;
+        private readonly Func<string> _displayName;
+        private readonly Func<ISqlConnectionSource, SqlSearchOrigin, ISearchProvider> _create;
 
-        internal CatalogSource(SqlSearchProviders owner)
+        /// <param name="displayName">每次現問：介面語言可以在執行中換。</param>
+        internal ConnectedSource(
+            SqlSearchProviders owner,
+            string id,
+            Func<string> displayName,
+            IReadOnlyList<SearchCategory> categories,
+            Func<ISqlConnectionSource, SqlSearchOrigin, ISearchProvider> create)
         {
             _owner = owner;
-            Categories = SqlCatalogSearchCategories.Create(SqlCatalogSearchProvider.ProviderId);
+            Id = id;
+            _displayName = displayName;
+            Categories = categories;
+            _create = create;
         }
 
-        public string Id => SqlCatalogSearchProvider.ProviderId;
+        public string Id { get; }
 
-        public string DisplayName => SearchSourceText.CatalogDisplayName;
+        public string DisplayName => _displayName();
 
         public IReadOnlyList<SearchCategory> Categories { get; }
 
@@ -148,47 +170,7 @@ internal sealed class SqlSearchProviders
             // 沒有連線不是失敗：畫面上已經有「尚未連線」那一句，再記一筆例外只會蓋掉真正的錯誤。
             if (Volatile.Read(ref _owner._connection) is not { } connection) return Task.CompletedTask;
 
-            return new SqlCatalogSearchProvider(
-                    connection.Catalog.ConnectionSource, new SqlSearchOrigin(connection.ServerName), _owner._indexCache)
-                .SearchAsync(query, sink, cancellationToken);
-        }
-    }
-
-    /// <summary>
-    /// SQL Agent 作業來源：每一輪現組一個 <see cref="SqlAgentJobSearchProvider"/>，
-    /// 共用同一份快照快取。
-    /// </summary>
-    /// <remarks>
-    /// 與 <see cref="CatalogSource"/> 同一個形狀，而那正是重點——加一個來源在這一支是
-    /// 多一個十幾行的巢狀類別，<see cref="SearchAggregator"/>、分類 pill、清單樣板與
-    /// 預覽一個字都不必改。
-    ///
-    /// 快取鍵的差別藏在 <see cref="SqlAgentJobSearchSnapshotCache"/> 裡：那一份以
-    /// <c>ServerCacheKey</c> 分，不是 <c>CacheKey</c>——作業與目前連在哪一個資料庫無關。
-    /// </remarks>
-    private sealed class AgentJobSource : ISearchProvider
-    {
-        private readonly SqlSearchProviders _owner;
-
-        internal AgentJobSource(SqlSearchProviders owner)
-        {
-            _owner = owner;
-            Categories = SqlAgentJobSearchCategories.Create(SqlAgentJobSearchProvider.ProviderId);
-        }
-
-        public string Id => SqlAgentJobSearchProvider.ProviderId;
-
-        public string DisplayName => SearchSourceText.AgentJobDisplayName;
-
-        public IReadOnlyList<SearchCategory> Categories { get; }
-
-        public Task SearchAsync(SearchQuery query, ISearchSink sink, CancellationToken cancellationToken)
-        {
-            // 沒有連線不是失敗：畫面上已經有「尚未連線」那一句。
-            if (Volatile.Read(ref _owner._connection) is not { } connection) return Task.CompletedTask;
-
-            return new SqlAgentJobSearchProvider(
-                    connection.Catalog.ConnectionSource, new SqlSearchOrigin(connection.ServerName), _owner._jobCache)
+            return _create(connection.Catalog.ConnectionSource, new SqlSearchOrigin(connection.ServerName))
                 .SearchAsync(query, sink, cancellationToken);
         }
     }

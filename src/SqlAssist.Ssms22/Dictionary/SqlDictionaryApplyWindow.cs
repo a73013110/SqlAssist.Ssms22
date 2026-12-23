@@ -52,11 +52,7 @@ internal sealed class SqlDictionaryApplyWindow : DialogWindow
 
     private Grid BuildLayout(string summary)
     {
-        var root = new Grid { Margin = SqlAssistChrome.DialogPadding };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var root = SqlAssistChrome.CreateDialogGrid(rows: 4, fill: 2);
 
         var metadata = SqlAssistChrome.CreateMetadataText(summary, Metrics);
         metadata.Margin = new Thickness(0, 0, 0, 12);

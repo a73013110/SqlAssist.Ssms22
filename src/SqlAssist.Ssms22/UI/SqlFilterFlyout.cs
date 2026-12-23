@@ -145,10 +145,7 @@ internal sealed class SqlFilterFlyout : Button
         if (mode == SqlFilterMode.SearchableMultiple)
         {
             _filter = SqlAssistChrome.CreateTextBox(SqlAssistChrome.DefaultMetrics);
-            var clear = SqlAssistChrome.CreateIconButton(SqlIcon.Clear, ChromeText.ClearFilterText(name));
-            clear.Click += (_, _) => { _filter.Clear(); _filter.Focus(); };
-            AutomationProperties.SetName(_filter, ChromeText.FilterByName(name));
-            var bar = SqlAssistChrome.CreateInputBar(SqlIcon.Search, _filter, clear);
+            var bar = SqlAssistChrome.CreateSearchBar(_filter, ChromeText.FilterByName(name), clearLabel: ChromeText.ClearFilterText(name));
             bar.Margin = new Thickness(0, 0, 0, 6);
             panel.Children.Add(bar);
             _filter.TextChanged += (_, _) => ApplyFilter();

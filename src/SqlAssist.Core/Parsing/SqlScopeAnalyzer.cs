@@ -761,37 +761,7 @@ public static class SqlScopeAnalyzer
         }
         else if (first.Kind == SqlTokenKind.Identifier && (first.IsQuoted || !ClauseKeywords.Contains(first.Value)))
         {
-            var parts = new List<string>();
-
-            while (index < end)
-            {
-                if (tokens[index].Kind == SqlTokenKind.Identifier &&
-                    (tokens[index].IsQuoted || !ClauseKeywords.Contains(tokens[index].Value)))
-                {
-                    parts.Add(tokens[index].Value);
-                    index++;
-                }
-                else if (parts.Count > 0 && tokens[index].IsPunctuation("."))
-                {
-                    // 剛吃掉一個點號又碰到一個，代表中間這一段省略了：
-                    // db..object 少寫結構描述，server...object 連資料庫也少寫。
-                    // 補一個空段而不是跳過，位置才對得回去——跳過的話
-                    // server...object 會右對齊成 server.object，指到別的東西。
-                    parts.Add(string.Empty);
-                }
-                else
-                {
-                    break;
-                }
-
-                if (index < end && tokens[index].IsPunctuation("."))
-                {
-                    index++;
-                    continue;
-                }
-
-                break;
-            }
+            var parts = SqlTokenNavigator.ReadNameParts(tokens, ref index, end, ClauseKeywords.Contains);
 
             if (parts.Count == 0)
             {

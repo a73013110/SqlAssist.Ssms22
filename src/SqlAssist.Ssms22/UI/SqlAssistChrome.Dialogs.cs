@@ -18,6 +18,15 @@ namespace SqlAssist.Ssms22.UI;
 /// </remarks>
 internal static partial class SqlAssistChrome
 {
+    /// <summary>對話框的版面：由上往下幾列，其中一列吃掉剩下的高度，其餘跟著內容。</summary>
+    public static Grid CreateDialogGrid(int rows, int fill)
+    {
+        var grid = new Grid { Margin = DialogPadding };
+        for (var row = 0; row < rows; row++)
+            grid.RowDefinitions.Add(new RowDefinition { Height = row == fill ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        return grid;
+    }
+
     /// <summary>頁尾按鈕的最小寬度；「取消」與動作按鈕等寬，不因文字長短一高一低。</summary>
     public const double DialogButtonMinWidth = 80;
 

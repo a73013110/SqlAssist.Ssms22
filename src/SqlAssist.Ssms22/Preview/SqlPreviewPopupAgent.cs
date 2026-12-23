@@ -776,25 +776,24 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
     {
         var visual = _view.VisualElement;
         var editor = GetScreenBounds(visual);
-        var left = editor.Left;
-        var top = editor.Top;
-        var right = editor.Right;
-        var devicePadding = ToDeviceSize(BoundsPadding, BoundsPadding);
-        var bottom = ResolveDocumentColumnBottom(visual, editor);
+        return ClampToWorkArea(
+            editor.Left, editor.Top, editor.Right, ResolveDocumentColumnBottom(visual, editor), screenX, screenY);
+    }
 
+    /// <summary>把裝置座標的範圍收進某一點所在螢幕的工作區，四邊留下 <see cref="BoundsPadding"/>。</summary>
+    private PreviewRectangle ClampToWorkArea(
+        double left, double top, double right, double bottom, double screenX, double screenY)
+    {
         if (NativeScreen.TryGetWorkArea(new Point(screenX, screenY)) is { } workArea)
         {
-            left = Math.Max(left, workArea.Left + devicePadding.Width);
-            top = Math.Max(top, workArea.Top + devicePadding.Height);
-            right = Math.Min(right, workArea.Right - devicePadding.Width);
-            bottom = Math.Min(bottom, workArea.Bottom - devicePadding.Height);
+            var padding = ToDeviceSize(BoundsPadding, BoundsPadding);
+            left = Math.Max(left, workArea.Left + padding.Width);
+            top = Math.Max(top, workArea.Top + padding.Height);
+            right = Math.Min(right, workArea.Right - padding.Width);
+            bottom = Math.Min(bottom, workArea.Bottom - padding.Height);
         }
 
-        return new PreviewRectangle(
-            left,
-            top,
-            Math.Max(1, right - left),
-            Math.Max(1, bottom - top));
+        return new PreviewRectangle(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
     }
 
     /// <summary>
@@ -814,20 +813,7 @@ internal sealed class SqlPreviewPopupAgent : ISpaceReservationAgent, IDisposable
         }
 
         var bounds = GetScreenBounds(client);
-        var left = bounds.Left;
-        var top = bounds.Top;
-        var right = bounds.Right;
-        var bottom = bounds.Bottom;
-        if (NativeScreen.TryGetWorkArea(new Point(screenX, screenY)) is { } workArea)
-        {
-            var devicePadding = ToDeviceSize(BoundsPadding, BoundsPadding);
-            left = Math.Max(left, workArea.Left + devicePadding.Width);
-            top = Math.Max(top, workArea.Top + devicePadding.Height);
-            right = Math.Min(right, workArea.Right - devicePadding.Width);
-            bottom = Math.Min(bottom, workArea.Bottom - devicePadding.Height);
-        }
-
-        return new PreviewRectangle(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
+        return ClampToWorkArea(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom, screenX, screenY);
     }
 
     /// <summary>

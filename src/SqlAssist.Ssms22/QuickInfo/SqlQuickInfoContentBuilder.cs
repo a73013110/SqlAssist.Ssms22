@@ -12,6 +12,7 @@ using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.UI;
 using System.ComponentModel;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Ssms22.QuickInfo;
 
@@ -335,7 +336,7 @@ internal static class SqlQuickInfoContentBuilder
     private static ContainerElement BuildDefinition(SqlObjectDetail detail, Action? openStructure)
     {
         var objectInfo = detail.Object;
-        var lines = detail.Definition!.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var lines = LineBreaks.Split(detail.Definition!);
         var elements = new List<object>();
         var shown = 0;
 

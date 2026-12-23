@@ -89,36 +89,7 @@ public sealed class SqlExecutedModule
     /// </remarks>
     private static SqlExecutedModule? ParseName(IReadOnlyList<SqlToken> tokens, int start)
     {
-        var parts = new List<string>(SqlObjectPath.MaximumNameParts);
-        var index = start;
-
-        while (index < tokens.Count)
-        {
-            if (tokens[index].Kind == SqlTokenKind.Identifier &&
-                (tokens[index].IsQuoted || !SqlKeywordCatalog.IsKeyword(tokens[index].Value)))
-            {
-                parts.Add(tokens[index].Value);
-                index++;
-            }
-            else if (parts.Count > 0 && tokens[index].IsPunctuation("."))
-            {
-                // db..p 這種寫法中間那段是空的；補一個空段而不是跳過，
-                // 右對齊時位置才對得回去。
-                parts.Add(string.Empty);
-            }
-            else
-            {
-                break;
-            }
-
-            if (index < tokens.Count && tokens[index].IsPunctuation("."))
-            {
-                index++;
-                continue;
-            }
-
-            break;
-        }
+        var parts = SqlTokenNavigator.ReadNameParts(tokens, ref start, tokens.Count, SqlKeywordCatalog.IsKeyword);
 
         return SqlObjectPath.TryParseName(parts, out var path)
             ? new SqlExecutedModule(path!)

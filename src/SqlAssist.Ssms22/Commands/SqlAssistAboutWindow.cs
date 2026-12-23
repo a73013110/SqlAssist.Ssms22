@@ -59,10 +59,7 @@ internal sealed class SqlAssistAboutWindow : DialogWindow
 
     private Grid BuildLayout()
     {
-        var root = new Grid { Margin = SqlAssistChrome.DialogPadding };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var root = SqlAssistChrome.CreateDialogGrid(rows: 3, fill: 1);
 
         var header = BuildHeader();
         Grid.SetRow(header, 0);

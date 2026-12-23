@@ -73,7 +73,7 @@ public sealed class JsonWriter
     public void Member(string name, string value)
     {
         StartMember(name);
-        AppendString(value);
+        AppendString(_builder, value);
     }
 
     public void Member(string name, int value)
@@ -118,7 +118,7 @@ public sealed class JsonWriter
     }
 
     /// <summary>寫一個字串值；陣列元素用得到。</summary>
-    public void Value(string value) => AppendString(value);
+    public void Value(string value) => AppendString(_builder, value);
 
     private void StartMember(string name)
     {
@@ -133,7 +133,7 @@ public sealed class JsonWriter
         }
 
         AppendNewLineIndent();
-        AppendString(name);
+        AppendString(_builder, name);
         _builder.Append(": ");
     }
 
@@ -143,39 +143,40 @@ public sealed class JsonWriter
         _builder.Append(' ', _depth * 2);
     }
 
-    private void AppendString(string? value)
+    /// <summary>加上引號並跳脫 JSON 要求的那幾個字元。</summary>
+    public static void AppendString(StringBuilder builder, string? value)
     {
-        _builder.Append('"');
+        builder.Append('"');
 
         foreach (var current in value ?? string.Empty)
         {
             switch (current)
             {
-                case '"': _builder.Append("\\\""); break;
-                case '\\': _builder.Append("\\\\"); break;
-                case '\b': _builder.Append("\\b"); break;
-                case '\f': _builder.Append("\\f"); break;
-                case '\n': _builder.Append("\\n"); break;
-                case '\r': _builder.Append("\\r"); break;
-                case '\t': _builder.Append("\\t"); break;
+                case '"': builder.Append("\\\""); break;
+                case '\\': builder.Append("\\\\"); break;
+                case '\b': builder.Append("\\b"); break;
+                case '\f': builder.Append("\\f"); break;
+                case '\n': builder.Append("\\n"); break;
+                case '\r': builder.Append("\\r"); break;
+                case '\t': builder.Append("\\t"); break;
 
                 default:
                     // 控制字元必須跳脫；其餘一律原樣寫出，檔案是 UTF-8，
                     // 中文描述沒有理由變成一串 \uXXXX。
                     if (current < ' ')
                     {
-                        _builder.Append("\\u");
-                        _builder.Append(((int)current).ToString("x4", CultureInfo.InvariantCulture));
+                        builder.Append("\\u");
+                        builder.Append(((int)current).ToString("x4", CultureInfo.InvariantCulture));
                     }
                     else
                     {
-                        _builder.Append(current);
+                        builder.Append(current);
                     }
 
                     break;
             }
         }
 
-        _builder.Append('"');
+        builder.Append('"');
     }
 }

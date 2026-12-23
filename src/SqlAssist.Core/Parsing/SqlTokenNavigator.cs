@@ -173,6 +173,48 @@ public static class SqlTokenNavigator
         return index;
     }
 
+    /// <summary>
+    /// 從 <paramref name="index"/> 起讀一個以點號相連的名稱，讀完停在它後面；不是名稱時回傳空清單。
+    /// </summary>
+    /// <remarks>
+    /// 省略的那一段補成空字串而不是跳過：<c>db..object</c> 少寫結構描述，<c>server...object</c> 連資料庫也少寫，
+    /// 名稱由右邊對齊，跳過的話 <c>server...object</c> 會變成 <c>server.object</c>，指到別的東西。
+    /// </remarks>
+    /// <param name="isReserved">沒加引號時不能當名稱的字；要排除哪些由所在的位置決定。</param>
+    public static List<string> ReadNameParts(
+        IReadOnlyList<SqlToken> tokens, ref int index, int end, Func<string, bool> isReserved)
+    {
+        var parts = new List<string>();
+
+        while (index < end)
+        {
+            var token = tokens[index];
+
+            if (token.Kind == SqlTokenKind.Identifier && (token.IsQuoted || !isReserved(token.Value)))
+            {
+                parts.Add(token.Value);
+                index++;
+            }
+            else if (parts.Count > 0 && token.IsPunctuation("."))
+            {
+                parts.Add(string.Empty);
+            }
+            else
+            {
+                break;
+            }
+
+            if (index >= end || !tokens[index].IsPunctuation("."))
+            {
+                break;
+            }
+
+            index++;
+        }
+
+        return parts;
+    }
+
     /// <summary>寫得進多段式名稱的一段：識別字，保留字要加引號。</summary>
     public static bool IsNamePart(SqlToken token) =>
         token.Kind == SqlTokenKind.Identifier && (token.IsQuoted || !SqlKeywordCatalog.IsKeyword(token.Value));

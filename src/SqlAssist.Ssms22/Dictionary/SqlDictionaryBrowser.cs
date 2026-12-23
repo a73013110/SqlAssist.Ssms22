@@ -211,14 +211,8 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         _conditions.OptionsRequested += (_, _) => Run(FillConditions);
         UpdateConditionSummary();
 
-        var clear = SqlAssistChrome.CreateIconButton(SqlIcon.Clear, CommonText.ClearSearch);
-        clear.IsEnabled = false;
-        clear.Click += (_, _) => Run(() => { _filter.Clear(); _filter.Focus(); });
-        _filter.ToolTip = DictionaryText.FilterToolTip;
-        AutomationProperties.SetName(_filter, DictionaryText.FilterName);
         _filter.TextChanged += (_, _) => Run(() =>
         {
-            clear.IsEnabled = _filter.Text.Length > 0;
             _filterTimer.Stop();
             _filterTimer.Start();
         });
@@ -230,7 +224,8 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
             Reload();
         });
 
-        var bar = SqlAssistChrome.CreateInputBar(SqlIcon.Search, _filter, clear, _matchToggles.Buttons.ToArray());
+        var bar = SqlAssistChrome.CreateSearchBar(
+            _filter, DictionaryText.FilterName, DictionaryText.FilterToolTip, extra: _matchToggles.Buttons.ToArray());
         return new SqlScopeToolbar(
             new SqlInputRow(bar, _refresh),
             new[]

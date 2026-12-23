@@ -1,6 +1,7 @@
 using System;
 using System.Text;
 using SqlAssist.Core.Parsing;
+using SqlAssist.Core.Scripting;
 using SqlAssist.Metadata.Model;
 
 namespace SqlAssist.Metadata.Formatting;
@@ -61,7 +62,8 @@ public static class SqlObjectScript
 
         // 換行統一要在算游標位置之前做完：改寫換行會讓後面每一個字元位移，
         // 在原文上算出來的落點會掉在名稱中間。
-        var text = Rewrite(BuildBody(structure, context), lineBreak);
+        // 樣板是本擴充寫死的，本體來自 OBJECT_DEFINITION；兩種來源只在這裡接在一起。
+        var text = LineBreaks.Unify(BuildBody(structure, context), lineBreak);
 
         if (!text.EndsWith(lineBreak, StringComparison.Ordinal))
         {
@@ -175,18 +177,12 @@ public static class SqlObjectScript
         return builder.ToString();
     }
 
-    /// <remarks>
-    /// 只用 <c>\n</c> 分行並把 <c>\r</c> 修掉：這一段的來源是本擴充自己組的摘要，
-    /// 但換行統一是後面那一道的事，這裡先不要依賴它已經做過。
-    /// </remarks>
     private static string[] SplitLines(string text)
     {
-        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var lines = LineBreaks.Split(text);
 
         // 摘要以換行結尾時最後會多一個空字串，註解掉會變成一行孤零零的「--」。
-        return lines.Length > 0 && lines[lines.Length - 1].Length == 0
-            ? Trim(lines)
-            : lines;
+        return lines[lines.Length - 1].Length == 0 ? Trim(lines) : lines;
     }
 
     private static string[] Trim(string[] lines)
@@ -194,70 +190,5 @@ public static class SqlObjectScript
         var trimmed = new string[lines.Length - 1];
         Array.Copy(lines, trimmed, trimmed.Length);
         return trimmed;
-    }
-
-    /// <summary>把整份文字的換行統一成 <paramref name="lineBreak"/>。</summary>
-    /// <remarks>
-    /// 這一段是唯一會把兩種來源接在一起的地方：樣板是本擴充寫死的，本體則來自
-    /// <c>OBJECT_DEFINITION</c>，而資料庫裡存的定義用哪一種換行完全看當初是誰建的。
-    /// 混合換行不會報錯，只會讓這份指令碼存檔之後的第一次 diff 整段變紅。
-    ///
-    /// 先掃一遍再決定要不要重建：絕大多數定義本來就跟目的地一致，而這裡處理的是
-    /// 動輒數萬行的字串，白白複製一份是使用者按下 F12 之後要等的時間。
-    /// </remarks>
-    private static string Rewrite(string text, string lineBreak)
-    {
-        if (string.IsNullOrEmpty(text) || !NeedsRewrite(text, lineBreak))
-        {
-            return text;
-        }
-
-        var builder = new StringBuilder(text.Length + 16);
-
-        for (var index = 0; index < text.Length; index++)
-        {
-            var current = text[index];
-
-            if (current != '\r' && current != '\n')
-            {
-                builder.Append(current);
-                continue;
-            }
-
-            builder.Append(lineBreak);
-
-            // CRLF 是一個換行不是兩個；不跳過 LF 的話每一行都會變成兩行。
-            if (current == '\r' && index + 1 < text.Length && text[index + 1] == '\n')
-            {
-                index++;
-            }
-        }
-
-        return builder.ToString();
-    }
-
-    private static bool NeedsRewrite(string text, string lineBreak)
-    {
-        for (var index = 0; index < text.Length; index++)
-        {
-            var current = text[index];
-
-            if (current != '\r' && current != '\n')
-            {
-                continue;
-            }
-
-            var length = current == '\r' && index + 1 < text.Length && text[index + 1] == '\n' ? 2 : 1;
-
-            if (length != lineBreak.Length ||
-                string.CompareOrdinal(text, index, lineBreak, 0, length) != 0)
-            {
-                return true;
-            }
-
-            index += length - 1;
-        }
-
-        return false;
     }
 }

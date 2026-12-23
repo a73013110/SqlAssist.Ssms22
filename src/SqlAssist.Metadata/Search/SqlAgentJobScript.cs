@@ -6,6 +6,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using System.Threading;
+using SqlAssist.Core.Scripting;
 using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Querying;
@@ -146,28 +147,7 @@ public static class SqlAgentJobScript
 
         // 換行統一成目的地文件那一種：msdb 裡存的可能是 CRLF，而目的地可能是 LF，
         // 混在一起的症狀是查詢視窗裡每一行結尾多一個看不見的字元。
-        builder.Append(Normalize(command, newLine)).Append(newLine);
-    }
-
-    private static string Normalize(string text, string newLine)
-    {
-        var builder = new StringBuilder(text.Length);
-
-        for (var index = 0; index < text.Length; index++)
-        {
-            var current = text[index];
-
-            if (current != '\r' && current != '\n')
-            {
-                builder.Append(current);
-                continue;
-            }
-
-            builder.Append(newLine);
-            if (current == '\r' && index + 1 < text.Length && text[index + 1] == '\n') index++;
-        }
-
-        return builder.ToString();
+        builder.Append(LineBreaks.Unify(command, newLine)).Append(newLine);
     }
 
     /// <remarks>

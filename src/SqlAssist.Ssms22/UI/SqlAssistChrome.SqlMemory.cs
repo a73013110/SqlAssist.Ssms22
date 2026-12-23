@@ -178,6 +178,25 @@ internal static partial class SqlAssistChrome
     }
 
     /// <summary>
+    /// 搜尋或過濾用的輸入列：放大鏡、輸入欄、比對開關與清除鈕；沒有字時清除鈕不可按。
+    /// </summary>
+    /// <param name="name">輸入欄的自動化名稱。</param>
+    /// <param name="clearLabel">清除鈕的 Tooltip 與自動化名稱；null 用通用的「清除搜尋」。</param>
+    /// <param name="extra">見 <see cref="CreateInputBar"/>。</param>
+    public static Border CreateSearchBar(TextBox input, string name, string? toolTip = null, string? clearLabel = null,
+        params FrameworkElement[] extra)
+    {
+        AutomationProperties.SetName(input, name);
+        if (toolTip is not null) input.ToolTip = toolTip;
+        var clear = CreateIconButton(SqlIcon.Clear, clearLabel ?? CommonText.ClearSearch);
+        clear.IsEnabled = input.Text.Length > 0;
+        input.TextChanged += (_, _) => clear.IsEnabled = input.Text.Length > 0;
+        // 先移焦點：清空之後按鈕立刻停用，焦點還在它身上的話會掉到視窗外框。
+        clear.Click += (_, _) => { input.Focus(); input.Clear(); };
+        return CreateInputBar(SqlIcon.Search, input, clear, extra);
+    }
+
+    /// <summary>
     /// SQL Memory 的範圍列：連線、狀態與期間各一群，走共用的 <see cref="SqlFilterBar"/>，排在搜尋列上面。
     /// </summary>
     /// <remarks>

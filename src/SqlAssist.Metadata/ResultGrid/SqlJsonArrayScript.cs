@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data.SqlTypes;
 using System.Text;
+using SqlAssist.Core.Json;
 
 namespace SqlAssist.Metadata.ResultGrid;
 
@@ -209,56 +210,11 @@ public static class SqlJsonArrayScript
         return index > start;
     }
 
-    /// <remarks>
-    /// 跳脫的是 JSON 硬性要求的那幾個：引號、反斜線，以及所有 U+0020 以下的
-    /// 控制字元。非 ASCII 一律照原樣寫出去而不是轉成 <c>\uXXXX</c>——這份東西
-    /// 是給人讀的，而中文欄位值轉成六個字元一組之後就沒得讀了。
-    /// </remarks>
     private static string Quote(string value)
     {
         var builder = new StringBuilder(value.Length + 2);
-        builder.Append('"');
-
-        foreach (var character in value)
-        {
-            switch (character)
-            {
-                case '"':
-                    builder.Append("\\\"");
-                    break;
-                case '\\':
-                    builder.Append("\\\\");
-                    break;
-                case '\b':
-                    builder.Append("\\b");
-                    break;
-                case '\f':
-                    builder.Append("\\f");
-                    break;
-                case '\n':
-                    builder.Append("\\n");
-                    break;
-                case '\r':
-                    builder.Append("\\r");
-                    break;
-                case '\t':
-                    builder.Append("\\t");
-                    break;
-                default:
-                    if (character < ' ')
-                    {
-                        builder.Append("\\u").Append(((int)character).ToString("x4"));
-                    }
-                    else
-                    {
-                        builder.Append(character);
-                    }
-
-                    break;
-            }
-        }
-
-        return builder.Append('"').ToString();
+        JsonWriter.AppendString(builder, value);
+        return builder.ToString();
     }
 
     /// <remarks>

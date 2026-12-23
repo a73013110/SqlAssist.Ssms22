@@ -115,24 +115,8 @@ public static class SqlValueLiteral
             case bool flag:
                 literal = flag ? "1" : "0";
                 return true;
-            case byte number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
-            case sbyte number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
-            case short number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
-            case ushort number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
-            case int number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
-            case uint number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
-            case long number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
-            case ulong number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
-            case decimal number:
-                return TryNumber(number.ToString(CultureInfo.InvariantCulture), out literal, out reason);
+            case byte or sbyte or short or ushort or int or uint or long or ulong or decimal:
+                return TryNumber(((IFormattable)value).ToString(null, CultureInfo.InvariantCulture), out literal, out reason);
             case float number:
                 return TryNumber(number.ToString("R", CultureInfo.InvariantCulture), out literal, out reason);
             case double number:

@@ -285,21 +285,16 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
     /// </remarks>
     private SqlInputRow CreateSearchRow()
     {
-        var clear = SqlAssistChrome.CreateIconButton(SqlIcon.Clear, CommonText.ClearSearch);
-        clear.IsEnabled = false;
-        clear.Click += (_, _) => Run(() => { _search.Clear(); _search.Focus(); });
-        _search.ToolTip = SqlSearchText.SearchToolTip;
-        AutomationProperties.SetName(_search, SqlSearchText.SearchName);
         _search.TextChanged += (_, _) => Run(() =>
         {
-            clear.IsEnabled = _search.Text.Length > 0;
             _model.Text = _search.Text;
             Changed();
         });
 
         // 大小寫與全字修飾的是「這個字串怎麼比」，不是搜哪裡，所以留在搜尋框裡而不是工具列上。
         // 列距由工具列決定，搜尋列自己不帶外距——兩處各留一份的症狀是兩層之間多出半列空白。
-        var bar = SqlAssistChrome.CreateInputBar(SqlIcon.Search, _search, clear, _matchToggles.Buttons.ToArray());
+        var bar = SqlAssistChrome.CreateSearchBar(
+            _search, SqlSearchText.SearchName, SqlSearchText.SearchToolTip, extra: _matchToggles.Buttons.ToArray());
         _matchToggles.Changed += (_, _) => Run(() =>
         {
             _model.MatchOptions = _matchToggles.Options;

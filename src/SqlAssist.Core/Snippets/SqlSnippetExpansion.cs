@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using SqlAssist.Core.Parsing;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Core.Snippets;
 
@@ -154,10 +155,10 @@ public sealed class SqlSnippetExpansion
     public string GetText(string newLine, out int caretOffset)
     {
         caretOffset = PrefixLength(CaretOffset, newLine);
-        return NormalizeLineEndings(Text, newLine);
+        return LineBreaks.Unify(Text, newLine);
     }
 
-    public string GetNativeCode(string newLine) => NormalizeLineEndings(NativeCode, newLine);
+    public string GetNativeCode(string newLine) => LineBreaks.Unify(NativeCode, newLine);
 
     public string GetText(string newLine, string baseIndent, out int caretOffset)
     {
@@ -174,7 +175,7 @@ public sealed class SqlSnippetExpansion
     /// </remarks>
     public SqlSnippetRender Render(string newLine, string baseIndent)
     {
-        var text = NormalizeLineEndings(Text, newLine);
+        var text = LineBreaks.Unify(Text, newLine);
         var hasSurround = SurroundOffset >= 0;
         var offsets = new[]
         {
@@ -191,7 +192,7 @@ public sealed class SqlSnippetExpansion
     }
 
     private int PrefixLength(int offset, string newLine) =>
-        NormalizeLineEndings(Text.Substring(0, offset), newLine).Length;
+        LineBreaks.Unify(Text.Substring(0, offset), newLine).Length;
 
     /// <param name="snippet">要展開的片段。</param>
     /// <param name="surroundText">
@@ -305,41 +306,6 @@ public sealed class SqlSnippetExpansion
 
         return new SqlSnippetExpansion(
             text.ToString(), native.ToString(), caretOffset, fields, surroundOffset, surroundLength);
-    }
-
-    private static string NormalizeLineEndings(string value, string newLine)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return string.Empty;
-        }
-
-        var builder = new StringBuilder(value.Length);
-
-        for (var index = 0; index < value.Length; index++)
-        {
-            var character = value[index];
-
-            if (character == '\r')
-            {
-                if (index + 1 < value.Length && value[index + 1] == '\n')
-                {
-                    index++;
-                }
-
-                builder.Append(newLine);
-            }
-            else if (character == '\n')
-            {
-                builder.Append(newLine);
-            }
-            else
-            {
-                builder.Append(character);
-            }
-        }
-
-        return builder.ToString();
     }
 
     /// <summary>目前這一行在錨點之前的縮排；錨點不在行首時沒有縮排可言。</summary>

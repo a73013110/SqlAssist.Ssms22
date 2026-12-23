@@ -262,41 +262,7 @@ public sealed class SqlCatalogSearchProvider : ISearchProvider
     {
         foreach (var info in index.Objects)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var categoryId = SqlCatalogSearchCategories.IdFor(info.Kind);
-
-            if (categoryId is null || !query.MatchesCategory(categoryId))
-            {
-                continue;
-            }
-
-            // 一個修飾都沒開才走模糊比對；開了大小寫或全字就是字面比對，規則與本文那一段
-            // 同一份，見 SearchIdentifierMatch。
-            var match = SearchIdentifierMatch.Match(query, info.Name);
-
-            if (!match.IsMatch)
-            {
-                continue;
-            }
-
-            var hit = new SearchHit(
-                ProviderId,
-                categoryId,
-                SearchMatchTarget.Name,
-                info.QualifiedName,
-                DedupeKeyFor(info),
-                match.Score,
-                PathFor(info),
-                // 名稱命中的片段就是名稱本體：高亮區段的索引落在片段上，
-                // 沒有這一份就沒有地方放那些區段。
-                info.Name,
-                match.Spans,
-                new SqlCatalogSearchTarget(
-                    origin, index.DatabaseName, info.SchemaName, info.Name, info.Kind, info.ObjectId),
-                badges);
-
-            if (!sink.TryReport(hit))
+            if (!ReportName(index, origin, query, sink, badges, info, columnName: null, cancellationToken))
             {
                 return false;
             }
@@ -305,11 +271,6 @@ public sealed class SqlCatalogSearchProvider : ISearchProvider
         return true;
     }
 
-    /// <remarks>
-    /// 資料行命中掛在<b>它所屬物件</b>的分類上，不是自己一種分類：一個資料行講的是
-    /// 「這張資料表上有一行叫這個名字」，使用者勾「只看資料表」時要的正是它。
-    /// 它與物件命中的差別在 <see cref="SearchMatchTarget.Column"/>，那是另一條軸。
-    /// </remarks>
     private static bool SearchColumnNames(
         SqlCatalogSearchIndex index,
         SqlSearchOrigin origin,
@@ -320,49 +281,64 @@ public sealed class SqlCatalogSearchProvider : ISearchProvider
     {
         foreach (var column in index.Columns)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var owner = column.Owner;
-            var categoryId = SqlCatalogSearchCategories.IdFor(owner.Kind);
-
-            if (categoryId is null || !query.MatchesCategory(categoryId))
-            {
-                continue;
-            }
-
-            var match = SearchIdentifierMatch.Match(query, column.Name);
-
-            if (!match.IsMatch)
-            {
-                continue;
-            }
-
-            var hit = new SearchHit(
-                ProviderId,
-                categoryId,
-                SearchMatchTarget.Column,
-                // 標題是<b>物件</b>的限定名稱，不接資料行那一段：聚合器會把同一張表的幾個
-                // 資料行命中併成一列，而那一列的抬頭不該是其中隨便一行的名字。命中的是哪幾行
-                // 由片段（資料行名稱）回答，呈現那一層把它們列在第二列上。
-                owner.QualifiedName,
-                DedupeKeyFor(owner),
-                match.Score,
-                // 路徑指向<b>物件</b>，不是資料行：四段式名稱的第一段是連結伺服器，
-                // 把資料行接成第四段會讓下游把資料庫名讀成伺服器名。
-                PathFor(owner),
-                column.Name,
-                match.Spans,
-                new SqlCatalogSearchTarget(
-                    origin, index.DatabaseName, owner.SchemaName, owner.Name, owner.Kind, owner.ObjectId, column.Name),
-                badges);
-
-            if (!sink.TryReport(hit))
+            if (!ReportName(index, origin, query, sink, badges, column.Owner, column.Name, cancellationToken))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>比對一個名稱（物件自己的，或它的一個資料行），符合就回報；回報端說夠了才回傳 false。</summary>
+    /// <remarks>
+    /// 資料行命中掛在<b>它所屬物件</b>的分類上，不是自己一種分類：一個資料行講的是
+    /// 「這張資料表上有一行叫這個名字」，使用者勾「只看資料表」時要的正是它。
+    /// 它與物件命中的差別在 <see cref="SearchMatchTarget.Column"/>，那是另一條軸。
+    ///
+    /// 標題與路徑同樣指向<b>物件</b>：聚合器會把同一張表的幾個資料行命中併成一列，那一列的抬頭
+    /// 不該是其中隨便一行的名字；而四段式名稱的第一段是連結伺服器，把資料行接成第四段會讓下游
+    /// 把資料庫名讀成伺服器名。命中的是哪幾行由片段回答，呈現那一層把它們列在第二列上。
+    /// </remarks>
+    private static bool ReportName(
+        SqlCatalogSearchIndex index,
+        SqlSearchOrigin origin,
+        SearchQuery query,
+        ISearchSink sink,
+        IReadOnlyList<SearchBadge> badges,
+        SqlObjectInfo owner,
+        string? columnName,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var categoryId = SqlCatalogSearchCategories.IdFor(owner.Kind);
+
+        if (categoryId is null || !query.MatchesCategory(categoryId))
+        {
+            return true;
+        }
+
+        // 一個修飾都沒開才走模糊比對；開了大小寫或全字就是字面比對，規則與本文那一段
+        // 同一份，見 SearchIdentifierMatch。
+        var name = columnName ?? owner.Name;
+        var match = SearchIdentifierMatch.Match(query, name);
+
+        return !match.IsMatch || sink.TryReport(new SearchHit(
+            ProviderId,
+            categoryId,
+            columnName is null ? SearchMatchTarget.Name : SearchMatchTarget.Column,
+            owner.QualifiedName,
+            DedupeKeyFor(owner),
+            match.Score,
+            PathFor(owner),
+            // 名稱命中的片段就是名稱本體：高亮區段的索引落在片段上，
+            // 沒有這一份就沒有地方放那些區段。
+            name,
+            match.Spans,
+            new SqlCatalogSearchTarget(
+                origin, index.DatabaseName, owner.SchemaName, owner.Name, owner.Kind, owner.ObjectId, columnName),
+            badges));
     }
 
     /// <summary>

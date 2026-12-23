@@ -46,11 +46,7 @@ internal sealed class ResultGridProfileWindow : DialogWindow
 
     private Grid BuildLayout(ResultGridTable table)
     {
-        var root = new Grid { Margin = SqlAssistChrome.DialogPadding };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var root = SqlAssistChrome.CreateDialogGrid(rows: 4, fill: 2);
 
         var heading = SqlAssistChrome.CreateMetadataText(Describe(table), Metrics);
         Grid.SetRow(heading, 0);

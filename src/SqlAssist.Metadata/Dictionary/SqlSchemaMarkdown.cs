@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Metadata.Dictionary;
 
@@ -87,14 +88,14 @@ public static class SqlSchemaMarkdown
 
     /// <summary>表格裡的一格：直線跳脫，換行換成 <c>&lt;br&gt;</c>。</summary>
     internal static string Cell(string? text) =>
-        string.IsNullOrEmpty(text) ? "" : Escape(text!).Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "<br>");
+        string.IsNullOrEmpty(text) ? "" : LineBreaks.Unify(Escape(text!), "<br>");
 
     /// <summary>行內程式碼；內容裡有反引號時用兩個反引號包，直線照樣跳脫。</summary>
     private static string Code(string? text)
     {
         if (string.IsNullOrEmpty(text)) return "";
         var fence = text!.IndexOf('`') >= 0 ? "``" : "`";
-        var body = text.Replace("|", "\\|").Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+        var body = LineBreaks.Unify(Escape(text), " ");
         return fence + (fence.Length > 1 ? " " + body + " " : body) + fence;
     }
 

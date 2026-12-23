@@ -7,13 +7,14 @@ Ssms22 接線層見[平台共用元件](shared-components-platform.md)，SQL Mem
 | --- | --- |
 | 一個名稱有幾段、哪一段是什麼（右對齊、空的中間段、段數上限） | `Core/Parsing/SqlObjectPath.cs` |
 | 略過 SQL 註解與空白 | `Core/Parsing/SqlTrivia.cs` |
-| 括號配對、未關上的左括號、括號後是不是查詢、往回跳過限定名稱 | `Core/Parsing/SqlTokenNavigator.cs` |
+| 括號配對、未關上的左括號、括號後是不是查詢、讀出與往回跳過限定名稱 | `Core/Parsing/SqlTokenNavigator.cs` |
 | 運算式從哪裡開始 | `Core/Keywords/SqlOperand.cs` |
 | 分辨 `ON` 後面是資料表還是述詞 | `Core/Parsing/SqlDdlTarget.cs` |
 | 讀出暫存資料表與資料表變數的資料行 | `Core/Parsing/SqlScriptTableCollector.cs` |
 | 指令碼宣告的物件建議 | `Core/Completion/SqlScriptObjectSuggestions.cs` |
 | 資料指標名稱；視窗規格的左括號與 WINDOW 子句的名稱 | `Core/Parsing/SqlCursorDeclaration.cs`；`SqlWindowClause.cs` |
-| 詞法分析；字串常值讀寫 | `Core/Parsing/SqlTokenizer.cs`、`SqlStringLiteral.cs` |
+| 詞法分析；整份文字只切一次的共用詞元；字串常值讀寫 | `Core/Parsing/SqlTokenizer.cs`；`SqlScriptTokens.cs`；`SqlStringLiteral.cs` |
+| 換行統一與切行（CRLF、LF、CR） | `Core/Scripting/LineBreaks.cs` |
 | 區塊配對與祖先查詢 | `Core/Parsing/BlockMatcher.cs` |
 | 模糊比對與命中高亮 | `Core/Matching/FuzzyMatcher.cs` |
 | 建議清單開不開、軟硬選；排名、無前綴可見度、分類篩選 | `Core/Completion/SqlCompletionPolicy.cs`；`SuggestionList.cs` |
