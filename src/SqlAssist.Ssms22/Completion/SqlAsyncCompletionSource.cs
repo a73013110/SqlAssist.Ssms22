@@ -377,7 +377,7 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
     /// 建議清單來源，等 UI 執行緒空出來才回傳，等於把「清單多久出現」綁在 UI 的
     /// 忙碌程度上；而平台只要有任何一條路徑在 UI 執行緒上同步等 completion model
     /// （<c>GetComputedItems</c> 就是會阻塞的），互等就是死結。
-    /// 晚一步接管沒有代價：<see cref="SqlStructurePreview.OwnSession"/> 自己會排一次
+    /// 晚一步接管沒有代價：<see cref="SqlPreviewSelection.Own"/> 自己會排一次
     /// 對帳，就算漏掉第一次 <c>ItemsUpdated</c>，選取仍然會被讀回來。
     /// </remarks>
     private void OwnPreviewSession(IAsyncCompletionSession session)
@@ -395,7 +395,7 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
                 "接管建議清單的結構預覽",
                 () => SqlStructurePreview
                     .GetOrCreate(textView, _serviceProvider)
-                    ?.OwnSession(session, _metadataService))));
+                    ?.Selection.Own(session, _metadataService))));
     }
 
     /// <summary>
@@ -435,7 +435,7 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
         if (SqlAssistSettingsStore.Current.PreviewMode != SqlPreviewMode.Off &&
             SqlStructurePreview.Peek(session.TextView) is { } preview)
         {
-            preview.ReconcileSelection(session, _metadataService);
+            preview.Selection.Reconcile(session, _metadataService);
 
             // 預覽已經展開、而且這一項畫得出東西時整份讓給它：兩個視窗同時貼在清單旁邊
             // 會互相搶位置。畫不出東西的項目（一般關鍵字、一般變數）預覽會把視窗收起來，說明面板

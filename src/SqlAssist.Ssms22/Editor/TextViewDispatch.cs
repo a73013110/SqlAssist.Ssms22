@@ -24,6 +24,21 @@ namespace SqlAssist.Ssms22.Editor;
 /// </remarks>
 internal static class TextViewDispatch
 {
+    /// <summary>確保工作落在這個編輯器的 UI 執行緒上；已經在上面就直接執行，不多繞一圈。</summary>
+    /// <remarks>這些工作都掛在按鍵、滑鼠與平台事件上，例外冒出去就是一個錯誤對話框。</remarks>
+    public static void OnUIThread(IWpfTextView view, [Localizable(false)] string operation, Action work)
+    {
+        var dispatcher = view.VisualElement.Dispatcher;
+
+        if (dispatcher.CheckAccess())
+        {
+            SqlAssistPlatformGuard.Run(operation, work);
+            return;
+        }
+
+        dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => SqlAssistPlatformGuard.Run(operation, work)));
+    }
+
     /// <remarks>
     /// 呼叫端可能已經在背景（查完中繼資料才回頭排一件 UI 的事），所以先取派送器再問
     /// 別的：<c>textView.IsClosed</c> 那一問留給排進去之後在 UI 執行緒上做，

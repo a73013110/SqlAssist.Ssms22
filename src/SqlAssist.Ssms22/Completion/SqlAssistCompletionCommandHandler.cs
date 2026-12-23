@@ -297,7 +297,7 @@ internal sealed class SqlAssistCompletionCommandHandler :
             () =>
             {
                 var session = Broker.GetSession(textView);
-                SqlStructurePreview.Peek(textView)?.InvalidateSelection(session);
+                SqlStructurePreview.Peek(textView)?.Selection.Invalidate(session);
             });
 
         return false;
