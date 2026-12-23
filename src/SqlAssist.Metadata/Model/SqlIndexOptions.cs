@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace SqlAssist.Metadata.Model;
 
@@ -113,13 +114,19 @@ public sealed class SqlIndexOptions
             items.Add("ALLOW_PAGE_LOCKS = OFF");
         }
 
-        if (!string.IsNullOrEmpty(DataCompression) &&
-            Array.FindIndex(DefaultCompressions, name =>
-                string.Equals(DataCompression, name, StringComparison.OrdinalIgnoreCase)) < 0)
+        if (DescribeCompression(DataCompression) is { } compression)
         {
-            items.Add("DATA_COMPRESSION = " + DataCompression);
+            items.Add(compression);
         }
 
         return items;
     }
+
+    /// <summary><c>DATA_COMPRESSION = …</c>；就是預設值時為 null。堆積沒有索引，也問這一份。</summary>
+    [Localizable(false)]
+    public static string? DescribeCompression(string? compression) =>
+        string.IsNullOrEmpty(compression) ||
+        Array.Exists(DefaultCompressions, name => string.Equals(compression, name, StringComparison.OrdinalIgnoreCase))
+            ? null
+            : "DATA_COMPRESSION = " + compression;
 }

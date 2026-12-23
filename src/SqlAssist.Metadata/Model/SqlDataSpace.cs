@@ -78,6 +78,18 @@ public sealed class SqlTableStorage
     /// </remarks>
     public string? LobFilegroupName { get; }
 
+    /// <summary>堆積的 <c>DATA_COMPRESSION</c>；有叢集索引時為 null，那時壓縮屬於索引。</summary>
+    public string? HeapCompression { get; init; }
+
+    /// <summary>時態資料表的系統設定版本；不是時態資料表時為 null。</summary>
+    public SqlSystemVersioning? SystemVersioning { get; init; }
+
+    /// <summary>
+    /// 一般 <c>CREATE TABLE</c> 重建不出來的種類（<c>MEMORY_OPTIMIZED</c>、<c>LEDGER</c>…）；
+    /// 一般資料表為 null。
+    /// </summary>
+    public string? SpecialForm { get; init; }
+
     /// <summary>建立當時的 <c>SET ANSI_NULLS</c>。</summary>
     public bool UsesAnsiNulls { get; }
 

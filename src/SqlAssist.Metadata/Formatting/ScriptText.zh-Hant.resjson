@@ -11,6 +11,9 @@
   "ExtendedPropertySkipped": "未輸出擴充屬性 {property}：目標 {target} 未包含於本次指令碼，或其名稱已省略。",
   // {kind} 是目錄檢視上的種類原文，例如 XML、SPATIAL。
   "IndexUnsupported": "未輸出索引 {index}：{kind} 索引的定義有一部分不在這裡讀的目錄檢視上，請另外從來源編寫。",
+  // {form} 是種類的 T-SQL 原文，例如 MEMORY_OPTIMIZED、LEDGER。
+  "TableFormUnsupported": "資料表 {table} 是 {form} 資料表，下面只寫得出一般資料表的定義；照著執行會建出行為不同的資料表，請另外從來源編寫。",
+  "ColumnProtectionUnknown": "資料行 {column} 有動態資料遮罩或 Always Encrypted，但讀不到內容，下面沒有寫出；照著執行的話這個資料行不受保護。",
   // 資料表型別的指令碼結尾；換行處各自成為一行註解。
   "TypeIndexesSkipped": "另有 {count} 個索引沒有寫進來：CREATE INDEX 與 ALTER TABLE 對型別都不合法，\n而 CREATE TYPE 的括號裡只放得下不具名的條件約束。",
   // 認不出種類的物件：{kind} 是物件種類的顯示名稱。

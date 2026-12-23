@@ -22,6 +22,7 @@ public sealed class SqlObjectStructure
     private static readonly SqlExtendedProperty[] NoExtendedProperties = Array.Empty<SqlExtendedProperty>();
     private static readonly SqlCheckConstraint[] NoCheckConstraints = Array.Empty<SqlCheckConstraint>();
     private static readonly SqlTriggerInfo[] NoTriggers = Array.Empty<SqlTriggerInfo>();
+    private static readonly SqlColumnProtection[] NoColumnProtections = Array.Empty<SqlColumnProtection>();
 
     public SqlObjectStructure(
         SqlObjectDetail detail,
@@ -78,6 +79,9 @@ public sealed class SqlObjectStructure
 
     /// <summary>資料表本身的儲存位置與建立當時的 SET 選項；查不到時每個欄位都是「沒有」。</summary>
     public SqlTableStorage Storage { get; }
+
+    /// <summary>資料行上的遮罩與加密；只列有的那幾行。</summary>
+    public IReadOnlyList<SqlColumnProtection> ColumnProtections { get; init; } = NoColumnProtections;
 
     /// <summary>掛在這張資料表上的觸發程序。</summary>
     public IReadOnlyList<SqlTriggerInfo> Triggers { get; }

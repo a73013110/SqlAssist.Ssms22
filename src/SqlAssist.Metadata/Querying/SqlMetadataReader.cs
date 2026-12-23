@@ -91,10 +91,21 @@ public static class SqlMetadataReader
             ReadOptionalString(record, 16),
             ReadOptionalBoolean(record, 17),
             ReadOptionalBoolean(record, 18),
-            record.FieldCount > 19 && record.GetBoolean(19),
-            record.FieldCount > 20 && record.GetBoolean(20),
+            ReadOptionalBoolean(record, 19),
+            ReadOptionalBoolean(record, 20),
             vectorDimensions,
-            vectorBaseType);
+            vectorBaseType)
+        {
+            Period = ReadPeriod(record, 24),
+            IsHidden = ReadOptionalBoolean(record, 25),
+            IsColumnSet = ReadOptionalBoolean(record, 26),
+            IsIdentityNotForReplication = ReadOptionalBoolean(record, 27),
+            TypeSchemaName = ReadOptionalString(record, 28),
+            XmlCollectionSchemaName = ReadOptionalString(record, 29),
+            XmlCollectionName = ReadOptionalString(record, 30),
+            IsXmlDocument = ReadOptionalBoolean(record, 31),
+            IsProtected = ReadOptionalBoolean(record, 32)
+        };
 
         return new SqlColumnInfo(
             record.GetInt32(0),
@@ -110,6 +121,17 @@ public static class SqlMetadataReader
             script,
             ReadOptionalString(record, 21));
     }
+
+    /// <summary>帳本資料表的異動與序號欄（5 以後）不是期間，那一種資料表整個重建不出來。</summary>
+    private static SqlPeriodColumn ReadPeriod(IDataRecord record, int ordinal) =>
+        record.FieldCount > ordinal && !record.IsDBNull(ordinal)
+            ? record.GetByte(ordinal) switch
+            {
+                1 => SqlPeriodColumn.RowStart,
+                2 => SqlPeriodColumn.RowEnd,
+                _ => SqlPeriodColumn.None
+            }
+            : SqlPeriodColumn.None;
 
     /// <remarks>
     /// 先問 <see cref="IDataRecord.FieldCount"/> 再讀：指令碼宣告的資料表與測試用的
@@ -212,7 +234,31 @@ public static class SqlMetadataReader
             ReadDataSpace(record, 0, 1, 4),
             ReadOptionalString(record, 2),
             ReadOptionalBoolean(record, 3, fallback: true),
-            ReadOptionalBoolean(record, 5, fallback: true));
+            ReadOptionalBoolean(record, 5, fallback: true))
+        {
+            HeapCompression = ReadOptionalString(record, 6),
+            SystemVersioning =
+                ReadOptionalString(record, 7) is { } historySchema && ReadOptionalString(record, 8) is { } historyTable
+                    ? new SqlSystemVersioning(
+                        historySchema, historyTable, ReadOptionalInt32(record, 9), ReadOptionalString(record, 10))
+                    : null,
+            SpecialForm = ReadOptionalString(record, 11)
+        };
+    }
+
+    public static SqlColumnProtection ReadColumnProtection(IDataRecord record)
+    {
+        if (record is null)
+        {
+            throw new ArgumentNullException(nameof(record));
+        }
+
+        return new SqlColumnProtection(
+            record.GetString(0),
+            ReadOptionalString(record, 1),
+            ReadOptionalString(record, 2),
+            ReadOptionalString(record, 3),
+            ReadOptionalString(record, 4));
     }
 
     /// <summary>模組定義查詢的那一列：型別代碼與本文。</summary>

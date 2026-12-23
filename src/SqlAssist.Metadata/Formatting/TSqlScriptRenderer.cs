@@ -5,6 +5,7 @@ using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Scripting;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Metadata.ResultGrid;
+using static SqlAssist.Metadata.Formatting.TSqlColumnScript;
 
 namespace SqlAssist.Metadata.Formatting;
 
@@ -213,6 +214,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         var options = context.Options;
         var name = QualifiedName(structure.Object, options);
 
+        AppendUnscriptedTraits(statements, structure, name, context);
         statements.Add(new Statement(BuildCreateTable(structure, context, name), batched: true));
 
         if (options.PrimaryKeyPlacement == SqlConstraintPlacement.SeparateStatement &&
@@ -274,8 +276,80 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             }
         }
 
+        AppendSystemVersioning(statements, structure.Storage.SystemVersioning, name, context);
         AppendTriggers(statements, structure, context);
         AppendExtendedProperties(statements, structure, context);
+    }
+
+    /// <summary>寫不進 <c>CREATE TABLE</c> 的特性寫成註解，放在它前面。</summary>
+    /// <remarks>
+    /// 照著執行會多出一張看起來相同、行為不同的一般資料表，所以要在執行之前就看得到，
+    /// 不能只是少幾個字。
+    /// </remarks>
+    private static void AppendUnscriptedTraits(
+        List<Statement> statements,
+        SqlObjectStructure structure,
+        string name,
+        SqlScriptContext context)
+    {
+        var builder = new StringBuilder();
+
+        if (structure.Storage.SpecialForm is { } form)
+        {
+            SqlScriptComment.AppendLine(builder, ScriptText.TableFormUnsupported(name, form), context.NewLine);
+        }
+
+        foreach (var column in structure.Columns)
+        {
+            if (column.Script.IsProtected && FindProtection(structure, column) is null)
+            {
+                SqlScriptComment.AppendLine(
+                    builder,
+                    ScriptText.ColumnProtectionUnknown(Identifier(column.Name, context.Options)),
+                    context.NewLine);
+            }
+        }
+
+        if (builder.Length > 0)
+        {
+            statements.Add(new Statement(builder.ToString(), batched: false));
+        }
+    }
+
+    /// <summary>把系統設定版本接回歷程記錄資料表。</summary>
+    /// <remarks>
+    /// 獨立成敘述而不寫在 <c>CREATE TABLE</c> 的 <c>WITH</c> 裡：開啟時主索引鍵必須已經在，
+    /// 而那個條件約束在多數風格裡是後面的另一個敘述。
+    /// </remarks>
+    private static void AppendSystemVersioning(
+        List<Statement> statements,
+        SqlSystemVersioning? versioning,
+        string tableName,
+        SqlScriptContext context)
+    {
+        if (versioning is null)
+        {
+            return;
+        }
+
+        var options = context.Options;
+        var builder = new StringBuilder();
+        builder.Append("ALTER TABLE ").Append(tableName).Append(" SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ")
+            .Append(Identifier(versioning.HistorySchemaName, options)).Append('.')
+            .Append(Identifier(versioning.HistoryTableName, options));
+
+        if (versioning.RetentionPeriod is { } period)
+        {
+            builder.Append(", HISTORY_RETENTION_PERIOD = ").Append(period).Append(' ').Append(versioning.RetentionUnit);
+        }
+
+        builder.Append("))");
+        statements.Add(new Statement(
+            Complete(
+                builder,
+                "OBJECTPROPERTY(OBJECT_ID(" + SqlValueLiteral.Text(tableName) + "), 'TableTemporalType') = 0",
+                context),
+            batched: true));
     }
 
     /// <summary>
@@ -627,6 +701,13 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         builder.Append(')');
         AppendDataSpace(builder, structure.Storage.DataSpace, options);
         AppendTextImageOn(builder, structure.Storage, options);
+
+        if (options.IncludeNonDefaultIndexOptions &&
+            SqlIndexOptions.DescribeCompression(structure.Storage.HeapCompression) is { } compression)
+        {
+            builder.Append(" WITH (").Append(compression).Append(')');
+        }
+
         return Complete(builder, TableMissing(name), context);
     }
 
@@ -801,6 +882,11 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         var options = context.Options;
         var constraints = new List<string>();
 
+        if (PeriodClause(structure, options) is { } period)
+        {
+            constraints.Add(period);
+        }
+
         if (options.PrimaryKeyPlacement == SqlConstraintPlacement.Inline &&
             structure.PrimaryKey is { } primaryKey)
         {
@@ -819,6 +905,43 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
 
         return constraints;
+    }
+
+    /// <summary><c>PERIOD FOR SYSTEM_TIME</c>；不是兩端都找得到時為 null。</summary>
+    private static string? PeriodClause(SqlObjectStructure structure, SqlScriptOptions options)
+    {
+        string? start = null;
+        string? end = null;
+
+        foreach (var column in structure.Columns)
+        {
+            switch (column.Script.Period)
+            {
+                case SqlPeriodColumn.RowStart:
+                    start = column.Name;
+                    break;
+                case SqlPeriodColumn.RowEnd:
+                    end = column.Name;
+                    break;
+            }
+        }
+
+        return start is null || end is null
+            ? null
+            : "PERIOD FOR SYSTEM_TIME (" + Identifier(start, options) + ", " + Identifier(end, options) + ")";
+    }
+
+    private static SqlColumnProtection? FindProtection(SqlObjectStructure structure, SqlColumnInfo column)
+    {
+        foreach (var protection in structure.ColumnProtections)
+        {
+            if (string.Equals(protection.ColumnName, column.Name, StringComparison.Ordinal))
+            {
+                return protection;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>主索引鍵與唯一條件約束的本文；寫在 <c>CREATE TABLE</c> 括號裡或接在 <c>ALTER TABLE … ADD</c> 之後都是這一段。</summary>
@@ -852,7 +975,7 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         for (var index = 0; index < columns.Count; index++)
         {
             builder.Append(context.Options.Indent);
-            AppendColumn(builder, columns[index], context);
+            AppendColumn(builder, columns[index], FindProtection(structure, columns[index]), context);
 
             if (index < columns.Count - 1 || trailing.Count > 0)
             {
@@ -874,162 +997,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
             builder.Append(context.NewLine);
         }
     }
-
-    /// <summary>
-    /// 一個資料行的定義。
-    /// </summary>
-    /// <remarks>
-    /// 子句順序照 SQL Server 接受的寫法排：型別、定序、SPARSE、ROWGUIDCOL，
-    /// 然後是可否為 NULL 與 IDENTITY（兩者的先後由選項決定，Fidelity 寫
-    /// <c>NOT NULL IDENTITY(1, 1)</c>，SSMS 寫 <c>IDENTITY(1,1) NOT NULL</c>），
-    /// 最後才是預設值。
-    ///
-    /// 計算資料行不寫型別：寫了整段指令碼貼上去就會失敗。
-    /// </remarks>
-    private static void AppendColumn(StringBuilder builder, SqlColumnInfo column, SqlScriptContext context)
-    {
-        var options = context.Options;
-        builder.Append(Identifier(column.Name, options)).Append(' ');
-
-        if (column.IsComputed)
-        {
-            AppendComputedColumn(builder, column, options);
-            return;
-        }
-
-        builder.Append(DataType(column, options));
-        AppendCollation(builder, column, context);
-
-        if (options.IncludeSparse && column.Script.IsSparse)
-        {
-            builder.Append(" SPARSE");
-        }
-
-        if (options.IncludeRowGuidCol && column.Script.IsRowGuidCol)
-        {
-            builder.Append(" ROWGUIDCOL");
-        }
-
-        if (options.NullabilityOrder == SqlNullabilityOrder.AfterIdentity)
-        {
-            AppendIdentity(builder, column, options);
-            builder.Append(column.IsNullable ? " NULL" : " NOT NULL");
-        }
-        else
-        {
-            builder.Append(column.IsNullable ? " NULL" : " NOT NULL");
-            AppendIdentity(builder, column, options);
-        }
-
-        AppendDefault(builder, column, options);
-    }
-
-    /// <remarks>
-    /// 可否為 NULL 只有在 <c>PERSISTED</c> 後面才寫得出來：沒有存下來的計算資料行
-    /// 根本不接受那個宣告，硬寫是一段跑不動的指令碼。
-    /// </remarks>
-    private static void AppendComputedColumn(
-        StringBuilder builder,
-        SqlColumnInfo column,
-        SqlScriptOptions options)
-    {
-        // 運算式取不到的話走不到這裡：TryBuildUnavailableScript 已經整段換成註解。
-        builder.Append("AS ").Append(column.ComputedDefinition);
-
-        if (!options.IncludePersisted || !column.Script.IsPersisted)
-        {
-            return;
-        }
-
-        builder.Append(" PERSISTED");
-
-        if (!column.IsNullable)
-        {
-            builder.Append(" NOT NULL");
-        }
-    }
-
-    private static void AppendIdentity(StringBuilder builder, SqlColumnInfo column, SqlScriptOptions options)
-    {
-        if (!column.IsIdentity)
-        {
-            return;
-        }
-
-        builder.Append(" IDENTITY");
-
-        var seed = column.Script.IdentitySeed;
-        var increment = column.Script.IdentityIncrement;
-
-        // 種子查不到時只寫關鍵字。猜一組 (1, 1) 出來是指令碼在說謊：
-        // 那張表可能是從別處匯入的，種子根本不是 1。
-        if (!options.IncludeIdentitySeed || string.IsNullOrEmpty(seed) || string.IsNullOrEmpty(increment))
-        {
-            return;
-        }
-
-        builder.Append('(').Append(seed)
-            .Append(options.SpaceAfterArgumentComma ? ", " : ",")
-            .Append(increment).Append(')');
-    }
-
-    /// <remarks>
-    /// 資料庫定序查不到時<b>一定要</b>寫出資料行定序。省略等於讓目的地用自己的
-    /// 資料庫定序，而排序、比較與唯一索引的行為會跟著換，畫面上卻看不出差別。
-    /// </remarks>
-    private static void AppendCollation(StringBuilder builder, SqlColumnInfo column, SqlScriptContext context)
-    {
-        var collation = column.Script.CollationName;
-
-        if (string.IsNullOrEmpty(collation) || context.Options.Collation == SqlCollationOutput.Never)
-        {
-            return;
-        }
-
-        if (context.Options.Collation == SqlCollationOutput.WhenDifferentFromDatabase &&
-            context.DatabaseCollation is { Length: > 0 } databaseCollation &&
-            string.Equals(collation, databaseCollation, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        builder.Append(" COLLATE ").Append(collation);
-    }
-
-    private static void AppendDefault(StringBuilder builder, SqlColumnInfo column, SqlScriptOptions options)
-    {
-        if (string.IsNullOrEmpty(column.DefaultDefinition))
-        {
-            return;
-        }
-
-        builder.Append(' ');
-        AppendConstraintName(
-            builder,
-            column.Script.DefaultConstraintName,
-            column.Script.DefaultIsSystemNamed,
-            options);
-        builder.Append("DEFAULT ").Append(column.DefaultDefinition);
-    }
-
-    /// <summary>寫出 <c>CONSTRAINT [名稱] </c>（含結尾空白），或什麼都不寫。</summary>
-    private static void AppendConstraintName(
-        StringBuilder builder,
-        string? name,
-        bool systemNamed,
-        SqlScriptOptions options)
-    {
-        if (!RetainsConstraintName(name, systemNamed, options))
-        {
-            return;
-        }
-
-        builder.Append("CONSTRAINT ").Append(Identifier(name!, options)).Append(' ');
-    }
-
-    private static bool RetainsConstraintName(string? name, bool systemNamed, SqlScriptOptions options) =>
-        !string.IsNullOrEmpty(name) && options.ConstraintNaming != SqlConstraintNaming.Never &&
-        (options.ConstraintNaming != SqlConstraintNaming.OnlyUserNamed || !systemNamed);
 
     // 後續 NOCHECK 必須指到同一個約束；可執行性優先於省略系統名稱的風格。
     private static SqlScriptOptions NamingOptions(SqlRuleConstraint constraint, SqlScriptOptions options) =>
@@ -1208,26 +1175,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         }
     }
 
-    private static string DataType(SqlColumnInfo column, SqlScriptOptions options)
-    {
-        var script = column.Script;
-
-        // 型別的原始欄位查不到時（指令碼宣告的資料表）只剩已經組好的字串，
-        // 那一份改寫不了排版，原樣帶出去比猜一個好。
-        return script.TypeName.Length == 0
-            ? column.DataType
-            : SqlTypeFormatter.Format(
-                script.TypeName,
-                script.MaxLength,
-                script.Precision,
-                script.Scale,
-                options.QuoteDataTypes,
-                options.SpaceBeforeTypeArguments,
-                options.SpaceAfterArgumentComma,
-                script.VectorDimensions,
-                script.VectorBaseType);
-    }
-
     private static string ReferencedName(SqlForeignKeyInfo foreignKey, SqlScriptOptions options) =>
         Identifier(foreignKey.ReferencedSchemaName, options) + "." +
         Identifier(foreignKey.ReferencedObjectName, options);
@@ -1236,13 +1183,6 @@ public sealed class TSqlScriptRenderer : ISqlScriptRenderer
         options.QuoteIdentifiers
             ? info.QualifiedName
             : Identifier(info.SchemaName, options) + "." + Identifier(info.Name, options);
-
-    /// <remarks>
-    /// 關掉方括號之後仍然會替保留字與形狀不合法的名稱加括號——那不是風格，
-    /// 少了它指令碼執行不了。判斷只有 <c>SqlIdentifier</c> 一份。
-    /// </remarks>
-    private static string Identifier(string name, SqlScriptOptions options) =>
-        options.QuoteIdentifiers ? SqlIdentifier.Quote(name) : SqlIdentifier.QuoteIfNeeded(name);
 
     private static StringBuilder Terminate(StringBuilder builder, SqlScriptOptions options) =>
         builder.Append(options.StatementTerminator);

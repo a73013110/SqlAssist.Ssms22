@@ -36,8 +36,7 @@ public sealed record SqlScriptOptions
         UniqueConstraintPlacement = SqlConstraintPlacement.Inline,
         OmitAscendingKeyword = false,
         SetOptions = SqlSetOptionOutput.FromCatalog,
-        Collation = SqlCollationOutput.WhenDifferentFromDatabase,
-        IncludeNonDefaultIndexOptions = false
+        Collation = SqlCollationOutput.WhenDifferentFromDatabase
     };
 
     /// <summary>只留執行得起來所必需的部分。</summary>

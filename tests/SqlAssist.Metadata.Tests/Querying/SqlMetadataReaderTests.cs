@@ -489,6 +489,56 @@ public sealed class SqlMetadataReaderTests
         Assert.Equal("float16", column.Script.VectorBaseType);
     }
 
+    /// <remarks>第 24 欄起是期間、隱藏、資料行集、識別值的複寫、型別的結構描述、XML 集合與保護旗標。</remarks>
+    [Fact]
+    public void 讀取只有重建才需要的資料行特性()
+    {
+        var record = new FakeDataRecord(
+            3, "ValidFrom", "datetime2", (short)8, (byte)27, (byte)7,
+            false, false, false, false, null, null, true,
+            null, null, null, null, null, null, false, false, null,
+            null, null, (byte)1, true, true, true, "Lib", "dbo", "LoanDoc", true, true);
+
+        var script = SqlMetadataReader.ReadColumn(record).Script;
+
+        Assert.Equal(SqlPeriodColumn.RowStart, script.Period);
+        Assert.True(script.IsHidden);
+        Assert.True(script.IsColumnSet);
+        Assert.True(script.IsIdentityNotForReplication);
+        Assert.Equal("Lib", script.TypeSchemaName);
+        Assert.Equal("dbo", script.XmlCollectionSchemaName);
+        Assert.Equal("LoanDoc", script.XmlCollectionName);
+        Assert.True(script.IsXmlDocument);
+        Assert.True(script.IsProtected);
+    }
+
+    /// <remarks>帳本資料表的異動欄位也是 GENERATED ALWAYS，但寫進 PERIOD 是語法錯誤。</remarks>
+    [Theory]
+    [InlineData((byte)2, SqlPeriodColumn.RowEnd)]
+    [InlineData((byte)7, SqlPeriodColumn.None)]
+    [InlineData(null, SqlPeriodColumn.None)]
+    public void 只有前兩種GENERATED_ALWAYS是期間(object? type, SqlPeriodColumn expected)
+    {
+        var record = new FakeDataRecord(
+            3, "ValidTo", "datetime2", (short)8, (byte)27, (byte)7,
+            false, false, false, false, null, null, true,
+            null, null, null, null, null, null, null, false, null, null, null, type);
+
+        Assert.Equal(expected, SqlMetadataReader.ReadColumn(record).Script.Period);
+    }
+
+    [Fact]
+    public void 讀取時態資料表的歷程與堆積壓縮()
+    {
+        var storage = SqlMetadataReader.ReadTableStorage(new FakeDataRecord(
+            "PRIMARY", "FG", null, true, null, true, "PAGE", "Lib", "LoanHistory", -1, "INFINITE", null));
+
+        Assert.Equal("PAGE", storage.HeapCompression);
+        Assert.Equal("LoanHistory", storage.SystemVersioning!.HistoryTableName);
+        Assert.Null(storage.SystemVersioning.RetentionPeriod);
+        Assert.Null(storage.SpecialForm);
+    }
+
     [Fact]
     public void 舊版讀成NULL的維度不影響其他型別()
     {

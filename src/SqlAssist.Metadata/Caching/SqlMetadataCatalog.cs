@@ -823,6 +823,7 @@ public sealed class SqlMetadataCatalog
         var foreignKeyRows = new List<SqlForeignKeyRow>();
         var checkConstraints = new List<SqlCheckConstraint>();
         var storage = new List<SqlTableStorage>();
+        var protections = new List<SqlColumnProtection>();
         var triggers = new List<SqlTriggerInfo>();
 
         // 檢視與資料表型別沒有外來鍵、CHECK、檔案群組，也掛不住觸發程序；問了只會拿到空的。
@@ -833,6 +834,11 @@ public sealed class SqlMetadataCatalog
             checkConstraints = batch.Add(SqlMetadataQueries.CheckConstraints, SqlMetadataReader.ReadCheckConstraint);
             storage = batch.Add(SqlMetadataQueries.TableStorage, SqlMetadataReader.ReadTableStorage);
             triggers = batch.Add(SqlMetadataQueries.Triggers, SqlMetadataReader.ReadTrigger);
+
+            if (!_qualifier.IsRemote)
+            {
+                protections = batch.Add(SqlMetadataQueries.ColumnProtections, SqlMetadataReader.ReadColumnProtection);
+            }
         }
 
         using (var connection = _connectionSource.OpenConnection())
@@ -847,7 +853,10 @@ public sealed class SqlMetadataCatalog
             extendedProperties,
             checkConstraints,
             storage.Count > 0 ? storage[0] : SqlTableStorage.None,
-            triggers);
+            triggers)
+        {
+            ColumnProtections = protections
+        };
     }
 
     private bool IsFresh(SqlDatabaseSnapshot snapshot)

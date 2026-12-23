@@ -7,6 +7,8 @@
   "TriggerClr": "Trigger {trigger} is implemented in a CLR assembly, so it has no T-SQL definition to script.",
   "ExtendedPropertySkipped": "Extended property {property} was not scripted: its target {target} is not in this script, or its name was omitted.",
   "IndexUnsupported": "Index {index} was not scripted: part of the definition of a {kind} index is not in the catalog views read here. Script it from the source separately.",
+  "TableFormUnsupported": "Table {table} is a {form} table, and the script below can only describe an ordinary table. Running it creates a table that behaves differently. Script it from the source separately.",
+  "ColumnProtectionUnknown": "Column {column} uses dynamic data masking or Always Encrypted, but the details could not be read and are not in the script below. A table created from it leaves this column unprotected.",
   "TypeIndexesSkipped": "Indexes not scripted: {count}. CREATE INDEX and ALTER TABLE are not valid for table types,\nand the parentheses of CREATE TYPE can hold only unnamed constraints.",
   "UnscriptableHeading": "Cannot generate an executable script for {name} ({kind}).",
   "UnscriptableReason": "SqlAssist does not recognize this object's type, so it cannot tell what its definition should look like.",

@@ -217,16 +217,8 @@ END CATCH;";
     /// 讓滑鼠停留提示能直接標示 PK。
     /// </summary>
     /// <remarks>
-    /// <c>GENERATED ALWAYS</c>（時態資料表的期間欄位、帳本資料表的異動欄位）走
-    /// <c>COLUMNPROPERTY</c> 而不是 <c>sys.columns.generated_always_type</c>：
-    /// 那一欄要 SQL Server 2016 才有，直接 SELECT 它會讓整份欄位查詢在更舊的執行個體上
-    /// 變成語法錯誤——而 <c>TryLoad</c> 會把它降級成「這一輪沒有資料」，
-    /// 於是欄位建議、萬用字元展開與結構預覽在那些伺服器上會一起安靜地消失。
-    /// <c>COLUMNPROPERTY</c> 對認不得的屬性名稱回傳 NULL，NULL &gt; 0 不成立，
-    /// 舊版因此自然得到 0，不必為此再開一條依版本組字串的路。
-    ///
-    /// <c>IsSparse</c> 與 <c>IsRowGuidCol</c> 走同一個函式，理由相同：
-    /// <c>sys.columns.is_sparse</c> 要 SQL Server 2008 才有。
+    /// 後來的版本才有的欄位（<c>GENERATED ALWAYS</c>、稀疏、遮罩、加密、<c>vector</c>）
+    /// 全部從 <see cref="NoNewerColumn"/> 那條退路讀，查詢裡沒有第二種寫法。
     ///
     /// 識別值的種子與遞增量在伺服器端就 <c>CONVERT</c> 成字串：那兩欄是
     /// <c>sql_variant</c>，用 <c>GetValue</c> 收到的是裝箱的原生型別，
@@ -237,7 +229,8 @@ END CATCH;";
     /// 四個都給定就最多接得到一列，多的只有一欄，不是多一輪來回。
     /// 值同樣在伺服器端 <c>CONVERT</c>——它也是 <c>sql_variant</c>。
     ///
-    /// <c>vector</c> 的維度與基底型別讀法見 <see cref="NoVector"/>。
+    /// <c>type_schema_name</c> 只有使用者定義的型別才有值：內建型別不帶結構描述，
+    /// 別名型別少了它，在預設結構描述不同的登入底下就是「找不到資料類型」。
     /// </remarks>
     public const string Columns = ColumnsHead + "sys.columns" + ColumnsMiddle + "sys.columns" + ColumnsTail;
 
@@ -284,27 +277,30 @@ SELECT
     CONVERT(bit, CASE WHEN pkc.column_id IS NULL THEN 0 ELSE 1 END) AS is_primary_key,
     dc.definition AS default_definition,
     cc.definition AS computed_definition,
-    CONVERT(bit, CASE
-        WHEN COLUMNPROPERTY(c.object_id, c.name, 'GeneratedAlwaysType') > 0 THEN 1
-        ELSE 0
-    END) AS is_generated_always,
+    CONVERT(bit, CASE WHEN newer.generated_always_type > 0 THEN 1 ELSE 0 END) AS is_generated_always,
     c.collation_name,
     CONVERT(nvarchar(64), ic.seed_value) AS identity_seed,
     CONVERT(nvarchar(64), ic.increment_value) AS identity_increment,
     dc.name AS default_constraint_name,
     dc.is_system_named AS default_is_system_named,
     cc.is_persisted,
-    CONVERT(bit, CASE
-        WHEN COLUMNPROPERTY(c.object_id, c.name, 'IsSparse') > 0 THEN 1
-        ELSE 0
-    END) AS is_sparse,
-    CONVERT(bit, CASE
-        WHEN COLUMNPROPERTY(c.object_id, c.name, 'IsRowGuidCol') > 0 THEN 1
-        ELSE 0
-    END) AS is_row_guid_col,
+    newer.is_sparse,
+    c.is_rowguidcol,
     CONVERT(nvarchar(max), ep.value) AS column_description,
-    vec.vector_dimensions,
-    vec.vector_base_type_desc
+    newer.vector_dimensions,
+    newer.vector_base_type_desc,
+    newer.generated_always_type,
+    newer.is_hidden,
+    newer.is_column_set,
+    ic.is_not_for_replication,
+    CASE WHEN t.is_user_defined = 1 THEN ts.name END AS type_schema_name,
+    xs.name AS xml_collection_schema_name,
+    xc.name AS xml_collection_name,
+    c.is_xml_document,
+    CONVERT(bit, CASE
+        WHEN newer.is_masked = 1 OR newer.encryption_type IS NOT NULL THEN 1
+        ELSE 0
+    END) AS is_protected
 FROM ";
 
     /// <summary>
@@ -327,18 +323,50 @@ FROM ";
         CONVERT(nvarchar(10), NULL) AS vector_base_type_desc
 ) AS no_vector";
 
+    /// <summary>
+    /// 後來的版本才有的資料行欄位；較舊的執行個體上讀成 NULL。
+    /// </summary>
+    /// <remarks>
+    /// 與 <see cref="NoVector"/> 同一條退路。不走 <c>COLUMNPROPERTY</c>：它認不得的屬性名稱
+    /// 雖然也回 NULL，但加不了限定字，連結伺服器上會在對方登入的預設資料庫裡找這個
+    /// object_id，於是稀疏與 <c>GENERATED ALWAYS</c> 在那一頭一律問不到。
+    /// </remarks>
+    private const string NoNewerColumn = @"(
+    SELECT
+        CONVERT(int, NULL) AS vector_dimensions,
+        CONVERT(nvarchar(10), NULL) AS vector_base_type_desc,
+        CONVERT(tinyint, NULL) AS generated_always_type,
+        CONVERT(bit, NULL) AS is_hidden,
+        CONVERT(bit, NULL) AS is_sparse,
+        CONVERT(bit, NULL) AS is_column_set,
+        CONVERT(bit, NULL) AS is_masked,
+        CONVERT(int, NULL) AS encryption_type
+) AS no_newer_column";
+
     /// <summary>欄位查詢的中段，兩個目錄檢視名稱之間；內層的名稱解析見 <see cref="NoVector"/>。</summary>
     private const string ColumnsMiddle = @" AS c
-CROSS JOIN " + NoVector + @"
+CROSS JOIN " + NoNewerColumn + @"
 OUTER APPLY (
-    SELECT vector_dimensions, vector_base_type_desc
+    SELECT
+        vector_dimensions,
+        vector_base_type_desc,
+        generated_always_type,
+        is_hidden,
+        is_sparse,
+        is_column_set,
+        is_masked,
+        encryption_type
     FROM ";
 
     /// <summary>欄位查詢的後半段，從第二個目錄檢視名稱之後接下去。</summary>
     private const string ColumnsTail = @" AS v
     WHERE v.object_id = c.object_id AND v.column_id = c.column_id
-) AS vec
+) AS newer
 INNER JOIN sys.types AS t ON t.user_type_id = c.user_type_id
+INNER JOIN sys.schemas AS ts ON ts.schema_id = t.schema_id
+LEFT JOIN sys.xml_schema_collections AS xc
+    ON c.xml_collection_id > 0 AND xc.xml_collection_id = c.xml_collection_id
+LEFT JOIN sys.schemas AS xs ON xs.schema_id = xc.schema_id
 LEFT JOIN sys.identity_columns AS ic
     ON ic.object_id = c.object_id AND ic.column_id = c.column_id
 LEFT JOIN sys.indexes AS pk
@@ -476,13 +504,16 @@ ORDER BY i.index_id, ic.is_included_column, ic.key_ordinal, ic.index_column_id;"
     /// <c>sys.tables</c> 沒有 <c>uses_quoted_identifier</c> 這一欄（那是
     /// <c>sys.sql_modules</c> 的欄位）。直接 SELECT 它會讓整條查詢變成
     /// <c>Invalid column name</c>，而那是 <c>DbException</c>，會被降級吃掉，
-    /// 與 <c>COLUMNPROPERTY(…, 'GeneratedAlwaysType')</c> 是同一條規則。
+    /// 理由與 <see cref="NoNewerColumn"/> 相同，只是這一欄在哪一版都沒有，沒有退路可走。
     ///
     /// <c>CONVERT(bit, …)</c> 不能省：<c>OBJECTPROPERTY</c> 回傳 <c>int</c>，
     /// 讀取端要的是 <c>GetBoolean</c>，型別不合會丟 <c>InvalidCastException</c>——
     /// 那不是 <c>DbException</c>，接不住。跨連結伺服器時它在對方登入的預設資料庫裡
     /// 找 object_id，多半得到 NULL，讀取端的 fallback 是 <c>true</c>，
-    /// 與 <c>COLUMNPROPERTY</c> 那幾條的降級一致。
+    /// 也就是絕大多數資料表的值。
+    ///
+    /// 系統設定版本與種類的旗標從 <c>no_newer_table</c> 那條退路讀，見 <see cref="NoVector"/>。
+    /// 堆積的壓縮也在這裡：它不是索引，<see cref="Indexes"/> 那一條列不出來。
     /// </remarks>
     public const string TableStorage = @"
 SELECT
@@ -491,10 +522,53 @@ SELECT
     lob.name AS lob_filegroup_name,
     t.uses_ansi_nulls,
     pc.name AS partition_column_name,
-    CONVERT(bit, OBJECTPROPERTY(t.object_id, 'IsQuotedIdentOn')) AS uses_quoted_identifier
+    CONVERT(bit, OBJECTPROPERTY(t.object_id, 'IsQuotedIdentOn')) AS uses_quoted_identifier,
+    heap.data_compression_desc AS heap_compression,
+    hs.name AS history_schema_name,
+    ht.name AS history_table_name,
+    newer.history_retention_period,
+    newer.history_retention_period_unit_desc,
+    CASE
+        WHEN newer.is_memory_optimized = 1 THEN N'MEMORY_OPTIMIZED'
+        WHEN newer.is_filetable = 1 THEN N'FILETABLE'
+        WHEN newer.is_external = 1 THEN N'EXTERNAL'
+        WHEN newer.is_node = 1 THEN N'NODE'
+        WHEN newer.is_edge = 1 THEN N'EDGE'
+        WHEN newer.ledger_type > 0 THEN N'LEDGER'
+    END AS special_form
 FROM sys.tables AS t
+CROSS JOIN (
+    SELECT
+        CONVERT(int, NULL) AS history_table_id,
+        CONVERT(int, NULL) AS history_retention_period,
+        CONVERT(nvarchar(10), NULL) AS history_retention_period_unit_desc,
+        CONVERT(bit, NULL) AS is_memory_optimized,
+        CONVERT(bit, NULL) AS is_filetable,
+        CONVERT(bit, NULL) AS is_external,
+        CONVERT(bit, NULL) AS is_node,
+        CONVERT(bit, NULL) AS is_edge,
+        CONVERT(tinyint, NULL) AS ledger_type
+) AS no_newer_table
+OUTER APPLY (
+    SELECT
+        history_table_id,
+        history_retention_period,
+        history_retention_period_unit_desc,
+        is_memory_optimized,
+        is_filetable,
+        is_external,
+        is_node,
+        is_edge,
+        ledger_type
+    FROM sys.tables AS v
+    WHERE v.object_id = t.object_id
+) AS newer
+LEFT JOIN sys.tables AS ht ON ht.object_id = newer.history_table_id
+LEFT JOIN sys.schemas AS hs ON hs.schema_id = ht.schema_id
 LEFT JOIN sys.indexes AS i
     ON i.object_id = t.object_id AND i.index_id IN (0, 1)
+LEFT JOIN sys.partitions AS heap
+    ON heap.object_id = i.object_id AND heap.index_id = i.index_id AND i.index_id = 0 AND heap.partition_number = 1
 LEFT JOIN sys.data_spaces AS ds
     ON ds.data_space_id = i.data_space_id
 LEFT JOIN sys.data_spaces AS lob
@@ -504,6 +578,34 @@ LEFT JOIN sys.index_columns AS pic
 LEFT JOIN sys.columns AS pc
     ON pc.object_id = pic.object_id AND pc.column_id = pic.column_id
 WHERE t.object_id = @objectId;";
+
+    /// <summary>第四層：資料行上的動態資料遮罩與 Always Encrypted。</summary>
+    /// <remarks>
+    /// <c>sys.masked_columns</c> 與 <c>sys.column_encryption_keys</c> 都從 SQL Server 2016 起才有，
+    /// 整個檢視不存在時沒有 <see cref="NoVector"/> 那條退路可走，所以先問在不在，在才用動態 SQL 讀。
+    /// 不在時仍要交出一份空的結果集：同一批查詢依位置對應，少一份後面全部對錯。
+    ///
+    /// <c>OPENQUERY</c> 收不下動態 SQL，因此這一條只在本機目錄上問；連結伺服器上知道有
+    /// （<c>is_protected</c>）而不知道內容，指令碼會寫明。
+    /// </remarks>
+    public const string ColumnProtections = @"
+IF EXISTS (SELECT 1 FROM sys.all_views AS v WHERE v.name = N'masked_columns' AND v.schema_id = 4)
+    EXEC sp_executesql N'
+SELECT
+    c.name,
+    m.masking_function,
+    k.name AS key_name,
+    c.encryption_type_desc,
+    c.encryption_algorithm_name
+FROM sys.columns AS c
+LEFT JOIN sys.masked_columns AS m
+    ON m.object_id = c.object_id AND m.column_id = c.column_id AND m.is_masked = 1
+LEFT JOIN sys.column_encryption_keys AS k
+    ON k.column_encryption_key_id = c.column_encryption_key_id
+WHERE c.object_id = @objectId AND (m.column_id IS NOT NULL OR k.column_encryption_key_id IS NOT NULL);',
+        N'@objectId int', @objectId;
+ELSE
+    SELECT NULL WHERE 1 = 0;";
 
     /// <summary>第四層：單一資料表向外參考的外來鍵；複合鍵會有多列。</summary>
     /// <remarks><c>is_disabled</c> 一定要取，理由見 <see cref="CheckConstraints"/>。</remarks>

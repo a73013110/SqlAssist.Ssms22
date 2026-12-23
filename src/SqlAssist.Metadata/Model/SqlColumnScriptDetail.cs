@@ -1,5 +1,13 @@
 namespace SqlAssist.Metadata.Model;
 
+/// <summary>時態資料表的 <c>PERIOD FOR SYSTEM_TIME</c> 裡，這個資料行是哪一端。</summary>
+public enum SqlPeriodColumn
+{
+    None,
+    RowStart,
+    RowEnd
+}
+
 /// <summary>
 /// 重建資料行定義才需要的細節。
 /// </summary>
@@ -61,6 +69,23 @@ public sealed class SqlColumnScriptDetail
 
     public byte Scale { get; }
 
+    /// <summary>
+    /// 使用者定義型別的結構描述；內建型別為 null。
+    /// </summary>
+    /// <remarks>
+    /// 有值時型別只能寫成 <c>[dbo].[Phone]</c>：長度、精確度與定序都由那個型別決定，
+    /// 跟著寫 <c>COLLATE</c> 是語法錯誤。
+    /// </remarks>
+    public string? TypeSchemaName { get; init; }
+
+    /// <summary>具型別 <c>xml</c> 的 XML 結構描述集合與它的結構描述；不具型別時兩者都是 null。</summary>
+    public string? XmlCollectionSchemaName { get; init; }
+
+    public string? XmlCollectionName { get; init; }
+
+    /// <summary>具型別 <c>xml</c> 只收單一根項目（<c>DOCUMENT</c>）。</summary>
+    public bool IsXmlDocument { get; init; }
+
     /// <summary>資料行定序；非字元型別為 null。</summary>
     public string? CollationName { get; }
 
@@ -76,6 +101,9 @@ public sealed class SqlColumnScriptDetail
     public string? IdentitySeed { get; }
 
     public string? IdentityIncrement { get; }
+
+    /// <summary><c>IDENTITY … NOT FOR REPLICATION</c>。</summary>
+    public bool IsIdentityNotForReplication { get; init; }
 
     /// <summary>預設值條件約束的名稱；沒有預設值時為 null。</summary>
     public string? DefaultConstraintName { get; }
@@ -95,6 +123,23 @@ public sealed class SqlColumnScriptDetail
     public bool IsSparse { get; }
 
     public bool IsRowGuidCol { get; }
+
+    /// <summary><c>COLUMN_SET FOR ALL_SPARSE_COLUMNS</c>。</summary>
+    public bool IsColumnSet { get; init; }
+
+    public SqlPeriodColumn Period { get; init; }
+
+    /// <summary>期間資料行不出現在 <c>SELECT *</c> 裡。</summary>
+    public bool IsHidden { get; init; }
+
+    /// <summary>
+    /// 有動態資料遮罩或 Always Encrypted；內容在 <see cref="SqlColumnProtection"/>。
+    /// </summary>
+    /// <remarks>
+    /// 分兩份是因為連結伺服器上只問得到「有」而問不到內容。少了這個旗標，
+    /// 「沒有保護」與「不知道是哪一種保護」就分不出來。
+    /// </remarks>
+    public bool IsProtected { get; init; }
 
     /// <summary><c>sys.columns.vector_dimensions</c>；SQL Server 2025 之前與非 vector 型別為 null。</summary>
     public int? VectorDimensions { get; }

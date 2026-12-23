@@ -27,19 +27,15 @@
 
 ## 只 SELECT 目錄檢視真的有的欄位
 
-第二層要判斷「這個欄位插不插得進去」，其中 `GENERATED ALWAYS`（時態資料表的期間
-欄位、帳本資料表的異動欄位）走 `COLUMNPROPERTY(…, 'GeneratedAlwaysType')`，
-**不是** `sys.columns.generated_always_type`。
+第二層要判斷「這個欄位插不插得進去」，其中 `generated_always_type` 要 SQL Server 2016
+才有。直接 SELECT 它會讓整份欄位查詢在更舊的執行個體上變成語法錯誤——而語法錯誤是
+`DbException`，會被下面那一節降級成「這一輪沒有資料」。症狀因此不是「少判斷一種
+欄位」，而是欄位建議、`SELECT *` 展開與結構預覽在那些伺服器上**一起安靜地消失**。
 
-那一欄要 SQL Server 2016 才有，直接 SELECT 它會讓整份欄位查詢在更舊的執行個體上
-變成語法錯誤——而語法錯誤是 `DbException`，會被下面那一節降級成「這一輪沒有資料」。
-症狀因此不是「少判斷一種欄位」，而是欄位建議、`SELECT *` 展開與結構預覽在那些
-伺服器上**一起安靜地消失**。`COLUMNPROPERTY` 對認不得的屬性名稱回傳 NULL，
-`NULL > 0` 不成立，舊版自然得到 0，不必為此再開一條依版本組字串的路。
-
-`COLUMNPROPERTY` 也問不到的（vector 的 `vector_dimensions`）在 `OUTER APPLY` 子查詢裡
-不加限定字讀：內層目錄檢視沒有這一欄時，名稱改綁外層一列 NULL 的衍生資料表。
-不依版本組字串，因為連結伺服器的版本不是這條連線的版本。
+較新版本才有的欄位（`vector_dimensions`、`is_masked`、`history_table_id`…）一律在
+`OUTER APPLY` 子查詢裡**不加限定字**讀：內層目錄檢視沒有這一欄時，名稱改綁外層一列
+NULL 的衍生資料表。不依版本組字串，因為連結伺服器的版本不是這條連線的版本；也不走
+`COLUMNPROPERTY`，它加不了限定字，在連結伺服器上會找錯資料庫。
 
 整個目錄檢視或函式「這一版沒有」時另有一條：那不是失敗，不該降級、不該進「詳細記錄」，也不該因為
 失敗不進快取而每一次重撞。先問它在不在（`sys.all_views`），在才用動態 SQL 讀；問不出在不在的內建函式
