@@ -39,6 +39,15 @@ public sealed class SqlFunctionCallTextTests
         Assert.Equal(3, Build(LoansByReader, out _).Split(',').Length);
     }
 
+    [Fact]
+    public void 資料表值參數寫成DEFAULT()
+    {
+        var parameter = new SqlStatementParameter(
+            "@loanIds", "dbo.LoanIdList", isOutput: false, isOptional: false, isTableType: true);
+
+        Assert.Equal("[dbo].[fn_LoansByReader](DEFAULT)", Build(new[] { parameter }, out _));
+    }
+
     /// <remarks>
     /// <c>SELECT dbo.fn_Today</c> 是語法錯誤，<c>SELECT dbo.fn_Today()</c> 才不是；
     /// 那對括號正是使用者少按的兩次鍵。

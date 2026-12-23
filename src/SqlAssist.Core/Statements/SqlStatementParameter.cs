@@ -14,7 +14,7 @@ namespace SqlAssist.Core.Statements;
 public sealed class SqlStatementParameter
 {
     [Localizable(false)]
-    public SqlStatementParameter(string name, string dataType, bool isOutput, bool isOptional)
+    public SqlStatementParameter(string name, string dataType, bool isOutput, bool isOptional, bool isTableType = false)
     {
         if (string.IsNullOrEmpty(name))
         {
@@ -25,6 +25,7 @@ public sealed class SqlStatementParameter
         DataType = dataType ?? string.Empty;
         IsOutput = isOutput;
         IsOptional = isOptional;
+        IsTableType = isTableType;
     }
 
     /// <summary>含 <c>@</c> 前綴的參數名稱。</summary>
@@ -36,4 +37,10 @@ public sealed class SqlStatementParameter
 
     /// <summary>模組定義裡寫了預設值，因此呼叫時可以整個省略。</summary>
     public bool IsOptional { get; }
+
+    /// <summary>資料表值參數；沒有字面值寫得出來，給 <c>NULL</c> 是型別衝突。</summary>
+    public bool IsTableType { get; }
+
+    /// <summary>傳進去的必須是變數，光給字面值編譯不過。</summary>
+    public bool TakesVariable => IsOutput || IsTableType;
 }

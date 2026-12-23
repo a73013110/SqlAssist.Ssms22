@@ -289,6 +289,22 @@ public sealed class SqlMetadataReaderTests
         Assert.Equal("@Total decimal(18,2) OUTPUT", SqlMetadataReader.ReadParameter(record).ToScriptLine());
     }
 
+    /// <remarks>
+    /// 不帶結構描述的自訂型別只在預設結構描述與 dbo 裡找，展開出來的 DECLARE 說找不到型別。
+    /// </remarks>
+    [Theory]
+    [InlineData("circulation", "BarcodeType", false, true, "@Value circulation.BarcodeType OUTPUT")]
+    [InlineData("dbo", "Loan Ids", true, false, "@Value dbo.[Loan Ids] READONLY")]
+    public void 自訂型別的參數帶結構描述(string schema, string type, bool isTable, bool isOutput, string expected)
+    {
+        var parameter = SqlMetadataReader.ReadParameter(new FakeDataRecord(
+            1, "@Value", type, (short)-1, (byte)0, (byte)0, isOutput, null, null, schema, isTable));
+
+        Assert.Equal(expected, parameter.ToScriptLine());
+        Assert.Equal(isTable, parameter.IsTableType);
+        Assert.True(parameter.ToStatementParameter(isOptional: false).TakesVariable);
+    }
+
     [Fact]
     public void 純量函式的傳回值名稱為空字串時給予替代名稱()
     {

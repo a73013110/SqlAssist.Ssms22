@@ -829,7 +829,9 @@ SELECT
     p.scale,
     p.is_output,
     vec.vector_dimensions,
-    vec.vector_base_type_desc
+    vec.vector_base_type_desc,
+    CASE WHEN t.is_user_defined = 1 THEN ts.name END AS type_schema_name,
+    t.is_table_type
 FROM ";
 
     private const string ParametersMiddle = @" AS p
@@ -842,6 +844,7 @@ OUTER APPLY (
     WHERE v.object_id = p.object_id AND v.parameter_id = p.parameter_id
 ) AS vec
 INNER JOIN sys.types AS t ON t.user_type_id = p.user_type_id
+INNER JOIN sys.schemas AS ts ON ts.schema_id = t.schema_id
 WHERE p.object_id = @objectId
 ORDER BY p.parameter_id;";
 

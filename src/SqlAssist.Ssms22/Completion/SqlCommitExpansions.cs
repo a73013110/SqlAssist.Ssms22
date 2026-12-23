@@ -260,11 +260,7 @@ internal sealed class SqlProcedureCallExpansion : SqlStatementExpansion
                 continue;
             }
 
-            parameters.Add(new SqlStatementParameter(
-                parameter.Name,
-                parameter.DataType,
-                parameter.IsOutput,
-                isOptional));
+            parameters.Add(parameter.ToStatementParameter(isOptional));
         }
 
         // 沒有參數的程序展開起來與只插入名稱完全一樣，那就不必動它——
@@ -408,11 +404,7 @@ internal sealed class SqlFunctionCallExpansion : ISqlCommitExpansion
             // 函式只收位置引數，沒有「這一個可以省略」這回事：定義裡寫了預設值的
             // 參數，呼叫時要嘛給值、要嘛寫 DEFAULT，位置照留。因此這裡不必像
             // EXEC 那樣去讀定義找預設值，也就少一次剖析。
-            arguments.Add(new SqlStatementParameter(
-                parameter.Name,
-                parameter.DataType,
-                parameter.IsOutput,
-                isOptional: false));
+            arguments.Add(parameter.ToStatementParameter(isOptional: false));
         }
 
         var text = SqlFunctionCallText.Build(insertedName, arguments, out var caretOffset);

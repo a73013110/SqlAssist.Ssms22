@@ -17,7 +17,7 @@ namespace SqlAssist.Core.Statements;
 public static class SqlProcedureCallText
 {
     /// <summary>
-    /// 組出 <c>EXEC 名稱 @參數 = 值, …</c>，必要時在前面補上 OUTPUT 參數的 <c>DECLARE</c>。
+    /// 組出 <c>EXEC 名稱 @參數 = 值, …</c>，只收變數的參數在前面補上 <c>DECLARE</c>。
     /// </summary>
     /// <param name="executeKeyword">使用者原本寫的 <c>EXEC</c> 或 <c>EXECUTE</c>，照原文帶回去。</param>
     /// <param name="qualifiedName">已經加好結構描述與方括號的模組名稱。</param>
@@ -73,10 +73,10 @@ public static class SqlProcedureCallText
 
         var builder = new StringBuilder();
 
-        // OUTPUT 參數傳的必須是變數，光給字面值是語法錯誤。少了這幾行 DECLARE，
+        // OUTPUT 與資料表值參數傳的必須是變數。少了這幾行 DECLARE，
         // 展開出來的東西連編譯都過不了——那比什麼都不做糟糕。
         // 使用者已經宣告過同名變數時會撞名，但那是一個當場看得見的編譯錯誤。
-        AppendOutputDeclarations(builder, parameters, indent, newLine);
+        AppendDeclarations(builder, parameters, indent, newLine);
 
         builder.Append(executeKeyword).Append(' ').Append(qualifiedName).Append(' ');
 
@@ -118,7 +118,7 @@ public static class SqlProcedureCallText
         string newLine)
     {
         var declarations = new StringBuilder();
-        AppendOutputDeclarations(declarations, parameters, indent, newLine);
+        AppendDeclarations(declarations, parameters, indent, newLine);
 
         return declarations.Length
             + executeKeyword.Length + 1
@@ -127,7 +127,7 @@ public static class SqlProcedureCallText
             + " = ".Length;
     }
 
-    private static void AppendOutputDeclarations(
+    private static void AppendDeclarations(
         StringBuilder builder,
         IReadOnlyList<SqlStatementParameter> parameters,
         string indent,
@@ -135,7 +135,7 @@ public static class SqlProcedureCallText
     {
         foreach (var parameter in parameters)
         {
-            if (!parameter.IsOutput)
+            if (!parameter.TakesVariable)
             {
                 continue;
             }
@@ -146,12 +146,11 @@ public static class SqlProcedureCallText
         }
     }
 
-    /// <summary>OUTPUT 參數收的是變數，其餘依型別給預留字面值。</summary>
+    /// <summary>只收變數的參數傳同名的變數，其餘依型別給預留字面值。</summary>
     private static string Assignment(SqlStatementParameter parameter)
     {
-        return parameter.IsOutput
-            ? $"{parameter.Name} = {parameter.Name} OUTPUT"
-            : $"{parameter.Name} = {SqlLiteralDefaults.ForType(parameter.DataType)}";
+        var value = parameter.TakesVariable ? parameter.Name : SqlLiteralDefaults.ForType(parameter.DataType);
+        return $"{parameter.Name} = {value}{(parameter.IsOutput ? " OUTPUT" : string.Empty)}";
     }
 
     /// <remarks>

@@ -1,5 +1,6 @@
 using System;
 using System.Data;
+using SqlAssist.Core.Parsing;
 using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
 
@@ -406,6 +407,13 @@ public static class SqlMetadataReader
             ReadOptionalInt32(record, 7),
             ReadOptionalString(record, 8));
 
+        // 自訂型別不帶結構描述時只在登入的預設結構描述與 dbo 裡找，
+        // 展開出來的 DECLARE @x BarcodeType 說找不到型別。
+        if (ReadOptionalString(record, 9) is { } typeSchema)
+        {
+            dataType = SqlIdentifier.QuoteIfNeeded(typeSchema) + "." + SqlIdentifier.QuoteIfNeeded(dataType);
+        }
+
         // 純量函式的傳回值在 sys.parameters 中名稱為空字串，不是 NULL。
         var name = record.IsDBNull(1) ? string.Empty : record.GetString(1);
 
@@ -413,6 +421,7 @@ public static class SqlMetadataReader
             record.GetInt32(0),
             string.IsNullOrEmpty(name) ? StructureText.ReturnValue : name,
             dataType,
-            record.GetBoolean(6));
+            record.GetBoolean(6),
+            isTableType: ReadOptionalBoolean(record, 10));
     }
 }

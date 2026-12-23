@@ -139,7 +139,7 @@ public static class SqlCatalogSuggestions
             suggestions.Add(new SqlSuggestion(
                 parameter.Name,
                 parameter.Name + " = ",
-                parameter.IsOutput ? parameter.DataType + " OUTPUT" : parameter.DataType,
+                parameter.TypeText,
                 CatalogSuggestionText.ParameterOf(module.QualifiedName, parameter.ToScriptLine()),
                 SuggestionKind.Parameter));
         }

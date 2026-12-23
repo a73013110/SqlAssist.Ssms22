@@ -59,6 +59,20 @@ public sealed class SqlProcedureCallTextTests
         Assert.Equal("EXEC dbo.usp_Loan_Renew @ReaderId = 0 -- int", text);
     }
 
+    /// <remarks>資料表值參數沒有字面值；給 <c>NULL</c> 是「運算元類型衝突」。</remarks>
+    [Fact]
+    public void 資料表值參數宣告變數再傳進去()
+    {
+        var text = Build(
+            new[] { new SqlStatementParameter("@LoanIds", "dbo.LoanIdList", isOutput: false, isOptional: false, isTableType: true) },
+            out _);
+
+        Assert.Equal(
+            "DECLARE @LoanIds dbo.LoanIdList;\r\n" +
+            "EXEC dbo.usp_Loan_Renew @LoanIds = @LoanIds -- dbo.LoanIdList",
+            text);
+    }
+
     [Fact]
     public void 游標停在第一個參數的值上()
     {

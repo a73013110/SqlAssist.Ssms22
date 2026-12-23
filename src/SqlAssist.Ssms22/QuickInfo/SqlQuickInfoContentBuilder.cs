@@ -527,10 +527,10 @@ internal static class SqlQuickInfoContentBuilder
                 Keyword(parameter.DataType)
             };
 
-            if (parameter.IsOutput)
+            if (parameter.Direction.Length > 0)
             {
                 runs.Add(Text("  "));
-                runs.Add(Comment("OUTPUT"));
+                runs.Add(Comment(parameter.Direction));
             }
 
             yield return new ClassifiedTextElement(runs);

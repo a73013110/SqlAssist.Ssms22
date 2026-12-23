@@ -52,7 +52,7 @@ FROM dbo.fn_LoansByReader(0, NULL, N'')
 整份參數清單，在編輯器裡再寫一次只是讓他多刪一次註解。
 
 預留值與 `INSERT`／`EXEC` 共用同一份 `Core/Statements/SqlLiteralDefaults`：
-數值 `0`、字串 `''`／`N''`、日期 `NULL`、`uniqueidentifier` 是 `NEWID()`。
+數值 `0`、字串 `''`／`N''`、日期 `NULL`、`uniqueidentifier` 是 `NEWID()`；資料表值參數是 `DEFAULT`。
 各寫一份的下場是其中一份給日期填了空字串，而那會安靜地存進 1900-01-01。
 
 要不要補由**被選中的東西**決定，不由位置決定——括號要不要寫跟前面是 `SELECT`

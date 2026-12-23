@@ -172,7 +172,7 @@ internal static class SqlStructureRows
             Ordinal = parameter.Ordinal;
             Name = parameter.Name;
             DataType = parameter.DataType;
-            Direction = parameter.IsOutput ? "OUTPUT" : string.Empty;
+            Direction = parameter.Direction;
         }
 
         /// <summary>參數的順序；照位置傳引數時要的正是這個號碼。</summary>

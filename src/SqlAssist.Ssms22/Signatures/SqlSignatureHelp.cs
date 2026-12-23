@@ -284,11 +284,7 @@ internal sealed class SqlSignatureHelp
                 continue;
             }
 
-            parameters.Add(new SqlStatementParameter(
-                parameter.Name,
-                parameter.DataType,
-                parameter.IsOutput,
-                optional.Contains(parameter.Name)));
+            parameters.Add(parameter.ToStatementParameter(optional.Contains(parameter.Name)));
         }
 
         return parameters.Count == 0

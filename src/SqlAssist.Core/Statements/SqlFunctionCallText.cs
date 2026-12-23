@@ -66,7 +66,10 @@ public static class SqlFunctionCallText
                 builder.Append(", ");
             }
 
-            builder.Append(SqlLiteralDefaults.ForType(parameters[index].DataType));
+            // 引數夾在運算式中間，沒有地方先宣告變數；DEFAULT 就是一張空的資料表。
+            builder.Append(parameters[index].IsTableType
+                ? "DEFAULT"
+                : SqlLiteralDefaults.ForType(parameters[index].DataType));
         }
 
         builder.Append(')');
