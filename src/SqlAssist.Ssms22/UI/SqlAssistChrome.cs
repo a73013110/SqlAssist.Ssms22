@@ -683,6 +683,8 @@ internal static partial class SqlAssistChrome
     ///
     /// 唯讀與可編輯、選取單位、捲軸與內容選單留給呼叫端：那些是各自的行為，
     /// 不是外觀。字級可以事後覆寫，浮動預覽的字級是設定項。
+    ///
+    /// 列高只設下限：固定高度會把正在編輯的多行文字切掉，而且沒有任何記號。
     /// </remarks>
     public static DataGrid CreateDataGrid(Metrics metrics, bool transparent = false)
     {
@@ -701,7 +703,7 @@ internal static partial class SqlAssistChrome
             BorderThickness = default,
             FontFamily = InterfaceFont,
             FontSize = metrics.Body,
-            RowHeight = metrics.RowHeight,
+            MinRowHeight = metrics.RowHeight,
             ColumnHeaderStyle = CreateColumnHeaderStyle(metrics),
             CellStyle = CreateCellStyle()
         }.WithTheme(DataGrid.ForegroundProperty, ThemeBrush.ListForeground)
@@ -1128,7 +1130,7 @@ internal static partial class SqlAssistChrome
     public static DataGridTextColumn CreateTextColumn(string header, string path, DataGridLength width,
         string? toolTip = null, bool numeric = false, bool editable = false)
     {
-        var column = new DataGridTextColumn
+        var column = new SqlTextColumn
         {
             Header = header,
             Binding = new Binding(path)
@@ -1138,26 +1140,36 @@ internal static partial class SqlAssistChrome
                 ConverterCulture = System.Globalization.CultureInfo.InvariantCulture
             },
             IsReadOnly = !editable,
-            ElementStyle = CreateCellTextStyle(numeric ? TextAlignment.Right : TextAlignment.Left),
             Width = width
         };
+        if (numeric) column.ElementStyle = CreateCellTextStyle(TextAlignment.Right);
         if (numeric || toolTip is not null)
             column.HeaderStyle = CreateColumnHeaderStyle(DefaultMetrics, numeric ? HorizontalAlignment.Right : HorizontalAlignment.Left, toolTip);
-        if (editable) column.EditingElementStyle = CreateCellEditorStyle();
         return column;
     }
 
-    /// <summary>資料格裡的文字：垂直置中，左右留出與標題一致的內距。</summary>
+    /// <summary>
+    /// 資料格裡的文字：垂直置中，左右留出與標題一致的內距；原文的換行標成記號，全文在折行的 Tooltip。
+    /// </summary>
+    /// <remarks>
+    /// Tooltip 讀 <see cref="SqlHighlightText.SourceText"/> 而不是 <see cref="TextBlock.Text"/>：
+    /// 畫面上的那一份可能截斷過，換行也已經換成記號。
+    /// </remarks>
     public static Style CreateCellTextStyle(TextAlignment alignment = TextAlignment.Left)
     {
-        var style = new Style(typeof(TextBlock));
+        var style = new Style(typeof(SqlHighlightText));
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(10, 0, 10, 0)));
         style.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
         style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
         style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, alignment));
+        style.Setters.Add(new Setter(SqlHighlightText.MarksLineBreaksProperty, true));
         // 省略只影響版面；完整值仍可從 Tooltip 讀取，不必拉寬整張表。
-        style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
-            new Binding(nameof(TextBlock.Text)) { RelativeSource = RelativeSource.Self }));
+        style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, CreateTextToolTip(nameof(SqlHighlightText.SourceText))));
+
+        // 空的一格不該浮出一個空框。
+        var empty = new Trigger { Property = SqlHighlightText.SourceTextProperty, Value = "" };
+        empty.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, null));
+        style.Triggers.Add(empty);
         return style;
     }
 
@@ -1190,7 +1202,8 @@ internal static partial class SqlAssistChrome
     /// </summary>
     /// <remarks>
     /// WPF 的 <see cref="TextBlock"/> 沒有行數上限，只能固定行高再限制高度。一行時不折行：折在字詞邊界會讓
-    /// 省略號前面空一大段。原文自己帶換行時同樣只留這幾行，不會把列高撐破。
+    /// 省略號前面空一大段。原文可能帶換行時要先收成一段（<see cref="SqlHighlightText.MarksLineBreaks"/>），
+    /// 否則切在換行上的那幾行沒有省略號。
     /// </remarks>
     public static void LimitLines(Style style, double fontSize, int lines)
     {
@@ -1202,13 +1215,19 @@ internal static partial class SqlAssistChrome
         style.Setters.Add(new Setter(FrameworkElement.MaxHeightProperty, height * lines));
     }
 
+    /// <summary>編輯中的儲存格最多長到幾行；再多，一格就佔滿停駐工具窗的主清單。</summary>
+    internal const int CellEditorLines = 8;
+
     /// <summary>
-    /// 編輯中的儲存格：與輸入欄位同一個圓角外框，焦點在裡面時換成強調色。
+    /// 編輯中的儲存格：與輸入欄位同一個圓角外框，焦點在裡面時換成強調色；多行文字整段展開。
     /// </summary>
     /// <remarks>
     /// 沒有這一份，按下去編輯的那一格會換成內建樣式的輸入欄——白底黑字，
     /// 在深色主題裡就是一格突然亮起來的白。外框沿用 <see cref="CreateTextBoxTemplate()"/>：
     /// 沒有外框的那一版看起來與唯讀格只差一條插入點，使用者分不出自己是不是正在改。
+    ///
+    /// 一律是多行輸入欄：單行的那一種照樣收得下帶換行的值，卻只露出游標所在的那一行，
+    /// 貼上時還會從第一個換行截斷。太長時長到 <see cref="CellEditorLines"/> 行再出捲軸。
     /// </remarks>
     public static Style CreateCellEditorStyle()
     {
@@ -1216,6 +1235,10 @@ internal static partial class SqlAssistChrome
         style.Setters.Add(new Setter(Control.TemplateProperty, CreateTextBoxTemplate()));
         style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(7, 0, 7, 0)));
+        style.Setters.Add(new Setter(TextBoxBase.AcceptsReturnProperty, true));
+        style.Setters.Add(new Setter(TextBox.TextWrappingProperty, TextWrapping.Wrap));
+        style.Setters.Add(new Setter(TextBox.MaxLinesProperty, CellEditorLines));
+        style.Setters.Add(new Setter(TextBoxBase.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto));
         style.Setters.Add(new Setter(
             Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
         return style;

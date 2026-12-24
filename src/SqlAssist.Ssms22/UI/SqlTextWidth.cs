@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Ssms22.UI;
 
@@ -43,7 +44,8 @@ internal sealed class SqlTextWidth
         if (character >= '\u2E80') return 1;
         if (_advances.TryGetValue(character, out var advance)) return advance;
 
-        var glyph = char.IsControl(character) ? " " : character.ToString();
+        // 換行在格子裡畫成記號，比空白寬；照空白算的話，剛好放得下的字會變成省略號。
+        var glyph = character == '\n' ? LineBreaks.Mark.ToString() : char.IsControl(character) ? " " : character.ToString();
         advance = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             _typeface, MeasuredSize, Brushes.Black, pixelsPerDip: 1).WidthIncludingTrailingWhitespace / MeasuredSize;
         _advances.Add(character, advance);

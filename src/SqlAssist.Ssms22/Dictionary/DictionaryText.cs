@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text;
 using SqlAssist.Core.Localization;
 using SqlAssist.Metadata.Dictionary;
+using SqlAssist.Metadata.Formatting;
 
 namespace SqlAssist.Ssms22.Dictionary;
 
@@ -35,7 +36,10 @@ public static partial class DictionaryText
     }
 
     /// <summary>停在同名那一格時的說明：個數、型別分布、每一種寫法，以及幾個沒寫。</summary>
-    /// <remarks>型別與說明都照出現次數排，最常見的在前面：那一句通常就是要照抄的版本。</remarks>
+    /// <remarks>
+    /// 型別與說明都照出現次數排，最常見的在前面：那一句通常就是要照抄的版本。
+    /// 每一種寫法收成一行，否則帶換行的那一種看起來像兩種。
+    /// </remarks>
     internal static string SameNameDetail(SqlColumnNameGroup? group)
     {
         if (group is null || group.Count < 2) return "";
@@ -46,7 +50,7 @@ public static partial class DictionaryText
         if (group.Descriptions.Count > 0)
         {
             text.Append('\n').Append(SameNameDetailDescriptions);
-            foreach (var description in group.Descriptions) text.Append("\n· ").Append(description);
+            foreach (var description in group.Descriptions) text.Append("\n· ").Append(SqlDescriptionText.Collapse(description));
         }
 
         if (group.MissingDescriptions > 0) text.Append('\n').Append(SameNameDetailMissing(group.MissingDescriptions));

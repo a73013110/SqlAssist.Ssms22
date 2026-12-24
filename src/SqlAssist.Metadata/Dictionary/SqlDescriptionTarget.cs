@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SqlAssist.Core.Scripting;
 using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
 
@@ -12,6 +13,8 @@ namespace SqlAssist.Metadata.Dictionary;
 /// 沒有說明一律是空字串，不分 NULL 與空白：使用者在格子裡清掉一段字與「從來沒寫過」看起來一樣，
 /// 兩種各算一種的症狀是清空之後那一格仍然算「有變更」，而指令碼裡多一句 drop 一個不存在的屬性。
 /// 前後空白不算內容：從 Excel 貼過來的值常帶著尾端空白或換行，留著的話同一句說明在兩張表上比成不一樣。
+/// 換行統一成 CRLF 也是同一個理由：從 Excel 貼來的是 LF、在格子裡按出來的是 CRLF，畫面上看不出差別，
+/// 卻會各算一項變更、同名比較也判成不一致。
 /// </remarks>
 public static class SqlDescriptionValue
 {
@@ -24,7 +27,8 @@ public static class SqlDescriptionValue
     /// </remarks>
     public const int MaxLength = 3750;
 
-    public static string Normalize(string? value) => value is null ? string.Empty : value.Trim();
+    public static string Normalize(string? value) =>
+        value is null ? string.Empty : LineBreaks.Unify(value.Trim(), "\r\n");
 
     public static bool AreEqual(string? left, string? right) =>
         string.Equals(Normalize(left), Normalize(right), StringComparison.Ordinal);

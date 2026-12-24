@@ -100,8 +100,6 @@ internal sealed class SqlPreviewGrid
         Control.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Control.ContextMenu = menu;
 
-        // 列高跟著內容長，下限才是一般的列高。
-        Control.RowHeight = double.NaN;
         VirtualizingPanel.SetVirtualizationMode(Control, VirtualizationMode.Recycling);
     }
 

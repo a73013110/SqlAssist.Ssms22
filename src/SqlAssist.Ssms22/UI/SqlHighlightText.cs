@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using SqlAssist.Core.Matching;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Ssms22.UI;
 
@@ -34,7 +35,7 @@ internal sealed class SqlHighlightText : TextBlock
 
     public static readonly DependencyProperty SourceTextProperty = DependencyProperty.Register(
         nameof(SourceText), typeof(string), typeof(SqlHighlightText),
-        new PropertyMetadata("", OnContentChanged));
+        new PropertyMetadata("", OnContentChanged, (_, value) => value ?? ""));
 
     public static readonly DependencyProperty SpansProperty = DependencyProperty.Register(
         nameof(Spans), typeof(IReadOnlyList<MatchSpan>), typeof(SqlHighlightText),
@@ -44,13 +45,17 @@ internal sealed class SqlHighlightText : TextBlock
         nameof(MaximumLength), typeof(int), typeof(SqlHighlightText),
         new PropertyMetadata(0, OnContentChanged));
 
+    public static readonly DependencyProperty MarksLineBreaksProperty = DependencyProperty.Register(
+        nameof(MarksLineBreaks), typeof(bool), typeof(SqlHighlightText),
+        new PropertyMetadata(false, OnContentChanged));
+
     // 單行省略寫成這個型別的預設值而不是建構子裡的本地值：本地值的優先權高過樣式，
     // 資料格的換行樣式會整個失效，症狀是開了換行列只變高、長字照樣被省略。
     static SqlHighlightText() =>
         TextTrimmingProperty.OverrideMetadata(typeof(SqlHighlightText),
             new FrameworkPropertyMetadata(TextTrimming.CharacterEllipsis));
 
-    /// <summary>要顯示的整行文字；<see cref="TextBlock.Text"/> 由這裡與 <see cref="Spans"/> 一起算出來。</summary>
+    /// <summary>要顯示的整段文字，繫結給 null 時當成空字串；<see cref="TextBlock.Text"/> 由這裡與 <see cref="Spans"/> 一起算出來。</summary>
     public string SourceText
     {
         get => (string)GetValue(SourceTextProperty);
@@ -77,6 +82,19 @@ internal sealed class SqlHighlightText : TextBlock
         set => SetValue(MaximumLengthProperty, value);
     }
 
+    /// <summary>
+    /// 收成一段，換行的位置標上 <see cref="LineBreaks.Mark"/>；限制行數的地方都要開。
+    /// </summary>
+    /// <remarks>
+    /// 平台只在一段文字放不下時補省略號，原文自己的換行不算：後面幾行被高度切掉時什麼記號都沒有，
+    /// 看的人以為那一格就只有第一行。收成一段之後，沒顯示完的一律以省略號收尾。
+    /// </remarks>
+    public bool MarksLineBreaks
+    {
+        get => (bool)GetValue(MarksLineBreaksProperty);
+        set => SetValue(MarksLineBreaksProperty, value);
+    }
+
     public static TextMatcher? GetMatcher(DependencyObject element) => (TextMatcher?)element.GetValue(MatcherProperty);
 
     public static void SetMatcher(DependencyObject element, TextMatcher? value) => element.SetValue(MatcherProperty, value);
@@ -100,8 +118,11 @@ internal sealed class SqlHighlightText : TextBlock
 
     private void Rebuild()
     {
-        var text = Shorten(SourceText ?? "", MaximumLength);
+        var text = Shorten(SourceText, MaximumLength);
         var spans = Spans ?? (GetMatcher(this) is { } matcher ? MatchHighlights.Locate(matcher, text).Spans : null);
+
+        // 命中先對著原文找，再換記號：長度不變，區段照樣對得上。
+        if (MarksLineBreaks) text = LineBreaks.MarkAll(text);
 
         Inlines.Clear();
 

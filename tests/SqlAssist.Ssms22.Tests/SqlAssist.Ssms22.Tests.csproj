@@ -138,6 +138,7 @@
     <Compile Include="..\..\src\SqlAssist.Ssms22\Notifications\NotificationPresenter.cs" Link="Product\Notifications\NotificationPresenter.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Notifications\NotificationLifecycle.cs" Link="Product\Notifications\NotificationLifecycle.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlDataGridText.cs" Link="Product\UI\SqlDataGridText.cs" />
+    <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlTextColumn.cs" Link="Product\UI\SqlTextColumn.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlReaderColumn.cs" Link="Product\UI\SqlReaderColumn.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlGridHeader.cs" Link="Product\UI\SqlGridHeader.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlTextWidth.cs" Link="Product\UI\SqlTextWidth.cs" />

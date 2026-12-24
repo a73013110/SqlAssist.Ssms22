@@ -39,7 +39,7 @@
   "ColumnsName": "Column list",
   "ObjectsName": "Table list",
   "ChangedToolTip": "Change not applied yet",
-  "DescriptionHeaderToolTip": "Edit in place: double-click, press F2 or just start typing; Enter confirms, Esc cancels, Ctrl+V pastes from a spreadsheet.",
+  "DescriptionHeaderToolTip": "Edit in place: double-click, press F2 or just start typing; Enter confirms, Alt+Enter or Shift+Enter adds a line, Esc cancels, Ctrl+V pastes from a spreadsheet. ↵ marks a line break in the description.",
   "DescriptionPlaceholder": "Add a description…",
   "EditDescription": "Edit description (F2)",
   "Coverage": "{described:N0}/{total:N0}",

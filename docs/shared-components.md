@@ -15,7 +15,7 @@ Ssms22 接線層見[平台共用元件](shared-components-platform.md)，SQL Mem
 | 指令碼宣告的物件建議 | `Core/Completion/SqlScriptObjectSuggestions.cs` |
 | 資料指標名稱；視窗規格的左括號與 WINDOW 子句的名稱 | `Core/Parsing/SqlCursorDeclaration.cs`；`SqlWindowClause.cs` |
 | 詞法分析；整份文字只切一次的共用詞元，只看前一段時不複製；字串常值讀寫 | `Core/Parsing/SqlTokenizer.cs`；`SqlScriptTokens.cs`、`SqlTokenPrefix.cs`；`SqlStringLiteral.cs` |
-| 換行統一與切行（CRLF、LF、CR）；把任意文字寫成逐行 SQL 註解 | `Core/Scripting/LineBreaks.cs`；`SqlScriptComment.cs` |
+| 換行統一、切行與收成一段時的記號（CRLF、LF、CR）；把任意文字寫成逐行 SQL 註解 | `Core/Scripting/LineBreaks.cs`；`SqlScriptComment.cs` |
 | 使用者打的 `WHERE` 條件：剖析、擋下多餘的語句、附加與欄名建議 | `Core/Sampling/SqlRowCondition.cs`、`SqlRowConditionCompletion.cs` |
 | 區塊配對與祖先查詢 | `Core/Parsing/BlockMatcher.cs` |
 | 模糊比對與命中高亮 | `Core/Matching/FuzzyMatcher.cs` |

@@ -95,6 +95,7 @@ internal sealed class SqlStructureGrids
         }
 
         var full = CreateCellStyle(new Thickness(10, 3, 10, 3), maximumLength: 0);
+        full.Setters.Add(new Setter(SqlHighlightText.MarksLineBreaksProperty, false));
         full.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
         full.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.None));
         _styles[TextStyle.Full] = full;
@@ -105,25 +106,12 @@ internal sealed class SqlStructureGrids
         _styles[TextStyle.Detail] = detail;
     }
 
-    /// <summary>
-    /// 以共用的儲存格樣式為底（內距、垂直置中），換上可折行的 Tooltip。
-    /// </summary>
-    /// <remarks>
-    /// Tooltip 讀 <see cref="SqlHighlightText.SourceText"/> 而不是 <see cref="TextBlock.Text"/>：
-    /// 高亮是用 Run 組起來的，截斷過的也不是完整的一格。
-    /// </remarks>
+    /// <summary>以共用的儲存格樣式為底，換上這一種的外距與字數上限。</summary>
     private static Style CreateCellStyle(Thickness margin, int maximumLength)
     {
         var style = new Style(typeof(SqlHighlightText), SqlAssistChrome.CreateCellTextStyle());
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, margin));
         style.Setters.Add(new Setter(SqlHighlightText.MaximumLengthProperty, maximumLength));
-        style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
-            SqlAssistChrome.CreateTextToolTip(nameof(SqlHighlightText.SourceText))));
-
-        // 空的一格不該浮出一個空框。
-        var empty = new Trigger { Property = SqlHighlightText.SourceTextProperty, Value = "" };
-        empty.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, null));
-        style.Triggers.Add(empty);
         return style;
     }
 }

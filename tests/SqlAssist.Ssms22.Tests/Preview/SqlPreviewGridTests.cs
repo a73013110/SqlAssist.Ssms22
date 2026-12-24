@@ -35,6 +35,24 @@ public sealed class SqlPreviewGridTests
         });
     }
 
+    /// <summary>平台不替原文的換行補省略號：照原樣排的話，切在換行上的後幾行沒有任何記號。</summary>
+    [Fact]
+    public void 原文的換行標成記號_全文仍在說明裡()
+    {
+        Run(harness =>
+        {
+            const string text = "逾期\r\n遺失\r\n毀損\r\n停借\r\n註銷";
+            var grid = harness.Show(Rows(text));
+            Assert.Equal("逾期 ↵遺失 ↵毀損 ↵停借 ↵註銷", harness.Cell(grid, 1).Text);
+            Assert.Equal(text, harness.Cell(grid, 1).SourceText);
+            Assert.Equal(SqlAssistChrome.DefaultMetrics.RowHeight, harness.RowAt(grid).ActualHeight);
+
+            harness.Grids.SetMatcher(new TextMatcher("遺失", TextMatchOptions.None));
+            harness.Layout();
+            Assert.Equal("逾期 ↵遺失 ↵毀損 ↵停借 ↵註銷", harness.Cell(grid, 1).Text);
+        });
+    }
+
     [Fact]
     public void 放得下一行的列不因為預設換行而變高()
     {

@@ -391,8 +391,9 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
     private static DataGridTextColumn SameNameColumn()
     {
         var column = TextColumn(DictionaryText.SameNameHeader, nameof(SqlDictionaryColumnRow.SameName), 120, DictionaryText.SameNameHeaderToolTip);
-        var style = new Style(typeof(TextBlock), column.ElementStyle);
-        style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(nameof(SqlDictionaryColumnRow.SameNameDetail))));
+        var style = new Style(typeof(SqlHighlightText), column.ElementStyle);
+        style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, SqlAssistChrome.CreateTextToolTip(
+            nameof(FrameworkElement.DataContext) + "." + nameof(SqlDictionaryColumnRow.SameNameDetail))));
         var inconsistent = new DataTrigger { Binding = new Binding(nameof(SqlDictionaryColumnRow.IsInconsistent)), Value = true };
         inconsistent.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.WarningForeground));
         style.Triggers.Add(inconsistent);
@@ -572,14 +573,8 @@ internal sealed class SqlDictionaryBrowser : UserControl, IDisposable
         _detailSummary.Text = row is null ? ""
             : count > 1 ? DictionaryText.SelectedObjects(count, row.Name)
             : row.Description.Length == 0 ? row.Name
-            : row.Name + CommonText.ListSeparator + FirstLine(row.Description);
+            : row.Name + CommonText.ListSeparator + SqlDescriptionText.Collapse(row.Description);
         _detailSummary.ToolTip = row is null ? null : row.Description.Length == 0 ? row.Name : row.Name + "\n" + row.Description;
-    }
-
-    private static string FirstLine(string text)
-    {
-        var end = text.IndexOfAny(new[] { '\r', '\n' });
-        return end < 0 ? text : text.Substring(0, end) + "…";
     }
 
     private void UpdateFooter()

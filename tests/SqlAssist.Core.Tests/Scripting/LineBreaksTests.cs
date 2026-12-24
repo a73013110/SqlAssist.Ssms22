@@ -22,6 +22,25 @@ public sealed class LineBreaksTests
     public void 本來就一致時不複製(string text, string lineBreak) =>
         Assert.Same(text, LineBreaks.Unify(text, lineBreak));
 
+    /// <summary>長度不變，對著原文算出來的命中位置才照樣用得上。</summary>
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("a\r\nb", "a ↵b")]
+    [InlineData("a\nb\rc", "a↵b↵c")]
+    [InlineData("a\r\n\r\nb\r", "a ↵ ↵b↵")]
+    public void 收成一段時每個換行標一個記號_長度不變(string text, string expected)
+    {
+        Assert.Equal(expected, LineBreaks.MarkAll(text));
+        Assert.Equal(text.Length, expected.Length);
+    }
+
+    [Fact]
+    public void 沒有換行時不複製()
+    {
+        const string text = "Lib_Reader";
+        Assert.Same(text, LineBreaks.MarkAll(text));
+    }
+
     [Fact]
     public void 切行時CRLF只算一個而結尾的換行留一個空字串() =>
         Assert.Equal(new[] { "a", "b", "", "c", "" }, LineBreaks.Split("a\r\nb\n\rc\r\n"));

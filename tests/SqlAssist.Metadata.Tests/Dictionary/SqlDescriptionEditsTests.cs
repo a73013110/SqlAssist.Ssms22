@@ -24,6 +24,17 @@ public sealed class SqlDescriptionEditsTests
         Assert.Equal("", edits.Current(ReaderNo, null));
     }
 
+    /// <summary>從 Excel 貼來的是 LF、在格子裡按出來的是 CRLF；只差這個不算變更，寫回的一律是 CRLF。</summary>
+    [Fact]
+    public void 只差換行寫法不算變更()
+    {
+        var edits = new SqlDescriptionEdits();
+
+        Assert.False(edits.Set(ReaderNo, "讀者編號\r\n借閱證上的號碼", "讀者編號\n借閱證上的號碼"));
+        Assert.True(edits.Set(ReaderNo, "讀者編號", "讀者編號\n借閱證上的號碼"));
+        Assert.Equal("讀者編號\r\n借閱證上的號碼", Assert.Single(edits.Changes).Value);
+    }
+
     /// <summary>
     /// 原值記第一次的：重新整理之後快照換成別人改過的值，併發檢查仍要拿使用者開始編輯時看到的那一句比。
     /// </summary>

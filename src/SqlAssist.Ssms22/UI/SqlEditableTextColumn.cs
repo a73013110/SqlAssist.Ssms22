@@ -25,7 +25,7 @@ namespace SqlAssist.Ssms22.UI;
 /// 不能播；別的列更新而重新通知同一個值時也不播。三種動畫都受全域動畫設定控制，關掉時提示照樣出現、
 /// 只是不淡入。
 /// </remarks>
-internal sealed class SqlEditableTextColumn : DataGridTextColumn
+internal sealed class SqlEditableTextColumn : SqlTextColumn
 {
     /// <summary>確認之後那一抹強調底淡出的長度；狀態回饋這一級的上限是 400 ms。</summary>
     public static readonly TimeSpan CommitWashDuration = TimeSpan.FromMilliseconds(400);
@@ -39,8 +39,9 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
     /// <summary>
     /// 編輯時文字離外框的距離：顯示時文字離外框 10（<see cref="SqlAssistChrome.CreateCellTextStyle"/> 的外距），
     /// 輸入框的文字視圖自己左右各再留 2，所以內距是 8——進入編輯時文字不跳。
+    /// 上下各 1 是多行時字離外框的距離；一行時仍在最小列高之內，那一列不會變高。
     /// </summary>
-    private static readonly Thickness EditorPadding = new(8, 0, 8, 0);
+    private static readonly Thickness EditorPadding = new(8, 1, 8, 1);
 
     /// <summary>
     /// 鉛筆按鈕的寬與高：圖示 14，左右內距 2、上下 1，外框 1——高 18 放得進最小列高（字級 12 時 23）
@@ -52,6 +53,12 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
 
     private const double GlyphIconSize = 14;
 
+    // 樣式每一欄建一次、每一格共用：虛擬化捲動時每生一格就重建一次樣式，是純粹的重工。
+    // 不是靜態：裡面的 Tooltip 是控制項，只屬於建立它的執行緒。
+    private readonly Style _fieldStyle = CreateFieldStyle();
+    private readonly Style _hintStyle = CreateHintStyle();
+    private Style? _placeholderStyle;
+
     /// <summary>剛在這一欄確認、值也真的換了的那一列；它的顯示元件重建時播那一抹。</summary>
     private object? _committedItem;
 
@@ -62,8 +69,6 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
     public SqlEditableTextColumn(string path)
     {
         Binding = new Binding(path) { Mode = BindingMode.TwoWay, NotifyOnTargetUpdated = true };
-        ElementStyle = SqlAssistChrome.CreateCellTextStyle();
-        EditingElementStyle = SqlAssistChrome.CreateCellEditorStyle();
     }
 
     /// <summary>值空著時淡色斜體列出的那一句（例如可照抄的建議）；不是值，複製這一格不帶走它。</summary>
@@ -77,8 +82,7 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
 
     protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
     {
-        var text = (TextBlock)base.GenerateElement(cell, dataItem);
-        var path = ((Binding)Binding).Path.Path;
+        var text = CreateText();
         var motion = SqlAssistChrome.MotionEnabled;
 
         var wash = new Border { Opacity = 0, IsHitTestVisible = false, CornerRadius = new CornerRadius(SqlAssistChrome.InnerRadius - 1) }
@@ -93,7 +97,7 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
         layers.Children.Add(wash);
         layers.Children.Add(text);
         if (HintPath is not null) layers.Children.Add(CreateHint(HintPath));
-        if (Placeholder.Length > 0) layers.Children.Add(CreatePlaceholder(path));
+        if (Placeholder.Length > 0) layers.Children.Add(CreatePlaceholder());
 
         var edit = CreateEditGlyph(motion);
         edit.Click += (_, _) => SqlAssistPlatformGuard.Run("從鉛筆開始編輯儲存格", () => BeginEdit(cell));
@@ -107,7 +111,7 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
             CornerRadius = new CornerRadius(SqlAssistChrome.InnerRadius),
             Margin = FieldMargin,
             Cursor = Cursors.IBeam,
-            Style = CreateFieldStyle(),
+            Style = _fieldStyle,
             SnapsToDevicePixels = true,
         };
 
@@ -180,25 +184,36 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
         Value = true
     };
 
-    private static TextBlock CreateHint(string path)
+    private SqlHighlightText CreateHint(string path)
     {
-        var hint = new TextBlock { Style = SqlAssistChrome.CreateCellTextStyle(), FontStyle = FontStyles.Italic, IsHitTestVisible = false }
-            .WithTheme(TextBlock.ForegroundProperty, ThemeBrush.DimForeground);
-        hint.SetBinding(TextBlock.TextProperty, new Binding(path) { Mode = BindingMode.OneWay });
+        var hint = new SqlHighlightText { Style = _hintStyle };
+        hint.SetBinding(SqlHighlightText.SourceTextProperty, new Binding(path) { Mode = BindingMode.OneWay });
         return hint;
     }
 
-    /// <summary>空著的那一格在停駐或選到時說「這裡可以寫」；有值或有建議時讓開。</summary>
-    private TextBlock CreatePlaceholder(string path)
+    /// <summary>空著時收起來：它疊在值上面，留著會擋住那一格的 Tooltip。</summary>
+    private static Style CreateHintStyle()
     {
-        var placeholder = new TextBlock { Text = Placeholder, IsHitTestVisible = false, Style = CreatePlaceholderStyle(path) };
-        placeholder.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.DimForeground);
-        return placeholder;
+        var style = new Style(typeof(SqlHighlightText), SqlAssistChrome.CreateCellTextStyle());
+        style.Setters.Add(new Setter(TextBlock.FontStyleProperty, FontStyles.Italic));
+        style.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.DimForeground));
+        var empty = new Trigger { Property = SqlHighlightText.SourceTextProperty, Value = "" };
+        empty.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed));
+        style.Triggers.Add(empty);
+        return style;
     }
 
-    private Style CreatePlaceholderStyle(string path)
+    /// <summary>空著的那一格在停駐或選到時說「這裡可以寫」；有值或有建議時讓開。</summary>
+    private SqlHighlightText CreatePlaceholder() => new()
     {
-        var style = new Style(typeof(TextBlock), SqlAssistChrome.CreateCellTextStyle());
+        SourceText = Placeholder, IsHitTestVisible = false, Style = _placeholderStyle ??= CreatePlaceholderStyle()
+    };
+
+    private Style CreatePlaceholderStyle()
+    {
+        var path = ((Binding)Binding).Path.Path;
+        var style = new Style(typeof(SqlHighlightText), SqlAssistChrome.CreateCellTextStyle());
+        style.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.DimForeground));
         style.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed));
         style.Setters.Add(new Setter(UIElement.OpacityProperty, 0.75));
         foreach (var row in new[] { nameof(UIElement.IsMouseOver), nameof(DataGridRow.IsSelected) })
@@ -322,11 +337,11 @@ internal sealed class SqlEditableTextColumn : DataGridTextColumn
 /// <summary>
 /// 變更記號那一欄：記號出現的那一下從小彈到原尺寸，說得出「這一格剛動過」。
 /// </summary>
-internal sealed class SqlChangeMarkColumn : DataGridTextColumn
+internal sealed class SqlChangeMarkColumn : SqlTextColumn
 {
     public SqlChangeMarkColumn(string path, string toolTip)
     {
-        var style = new Style(typeof(TextBlock), SqlAssistChrome.CreateCellTextStyle(TextAlignment.Center));
+        var style = new Style(typeof(SqlHighlightText), SqlAssistChrome.CreateCellTextStyle(TextAlignment.Center));
         style.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.LinkForeground));
         style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, toolTip));
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0)));
@@ -339,10 +354,10 @@ internal sealed class SqlChangeMarkColumn : DataGridTextColumn
 
     protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
     {
-        var text = (TextBlock)base.GenerateElement(cell, dataItem);
+        var text = CreateText();
         SqlCellTransitions.Watch(text, () =>
         {
-            if (text.Text.Length > 0) PlayPop(text);
+            if (text.SourceText.Length > 0) PlayPop(text);
         });
         return text;
     }
@@ -362,7 +377,7 @@ internal sealed class SqlChangeMarkColumn : DataGridTextColumn
 /// </remarks>
 internal static class SqlCellTransitions
 {
-    public static void Watch(TextBlock text, Action changed)
+    public static void Watch(SqlHighlightText text, Action changed)
     {
         // 只在這個處理常式裡記：換列重用時繫結會帶著新的那一列先更新一次，那一次的列與上一次不同，不算。
         object? item = null;
@@ -371,15 +386,15 @@ internal static class SqlCellTransitions
         text.Loaded += (_, _) =>
         {
             item = text.DataContext;
-            value = text.Text;
+            value = text.SourceText;
         };
         text.TargetUpdated += (_, e) => SqlAssistPlatformGuard.Run("儲存格值的轉場", () =>
         {
-            if (e.Property != TextBlock.TextProperty) return;
+            if (e.Property != SqlHighlightText.SourceTextProperty) return;
             var same = item is not null && ReferenceEquals(item, text.DataContext);
-            var different = !string.Equals(value, text.Text, StringComparison.Ordinal);
+            var different = !string.Equals(value, text.SourceText, StringComparison.Ordinal);
             item = text.DataContext;
-            value = text.Text;
+            value = text.SourceText;
             if (same && different) changed();
         });
     }

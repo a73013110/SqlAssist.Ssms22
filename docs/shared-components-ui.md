@@ -10,14 +10,14 @@
 | 範圍工具列：上層幾群範圍、下層輸入列 | `Ssms22/UI/SqlScopeToolbar.cs` |
 | 伺服器／資料庫範圍列與套用查詢視窗連線（SQL Search、資料字典） | `Ssms22/Connections/SqlCatalogScopeBar.cs` |
 | 字型、基本控制項、資訊列、分頁（含右側工具 `TabStripTrailing`）、淡入與動作色調 | `Ssms22/UI/SqlAssistChrome.cs` |
-| 樣板零件：置中內容、停用淡出、勾選框／單選鈕、膠囊外框、單行程式碼、清單容器、縮放回饋 `PlayPop` | `Ssms22/UI/SqlAssistChrome.Parts.cs` |
+| 樣板零件：置中、停用淡出、勾選框／單選鈕、膠囊外框、單行程式碼、清單容器、縮放回饋 `PlayPop` | `Ssms22/UI/SqlAssistChrome.Parts.cs` |
 | 膠囊與分頁標籤（分頁一律由 `SqlAssistChrome.CreateTab` 建） | `Ssms22/UI/SqlPill.cs`、`SqlTabHeader.cs` |
 | 清單列、標頭骨架、右緣操作層、窄版降級與寬度門檻 | `Ssms22/UI/SqlAssistChrome.Rows.cs`、`SqlRowLayout.cs` |
 | 過濾面板、摘要與可換行的工具列篩選 | `Ssms22/UI/SqlFilterFlyout.cs`、`SqlFilterSummary.cs`、`SqlAssistChrome.Filters.cs`、`SqlFilterBar.cs` |
 | 輸入框與右緣動作的第一列 | `Ssms22/UI/SqlInputRow.cs` |
 | 搜尋框（`CreateSearchBar`，含清除鈕）、工具列開關樣式與比對開關（寫回 `TextMatchOptions` 不發變更） | `Ssms22/UI/SqlAssistChrome.Search.cs`、`SqlMatchToggles.cs` |
 | 比對位置的分段開關（旗標列舉、至少亮一段、程式設定不發變更） | `Ssms22/UI/SqlFlagSegments.cs`；SQL Search 的那一組在 `SqlSearchTargets.CreateSegments` |
-| 資料格裡看得出可以改的文字欄（外框、鉛筆、空白提示、進入與確認動畫）與變更記號欄 | `Ssms22/UI/SqlEditableTextColumn.cs` |
+| 看得出可以改的文字欄與變更記號欄 | `Ssms22/UI/SqlEditableTextColumn.cs` |
 | 套用查詢視窗連線的按鈕與用詞 | `Ssms22/UI/SqlAssistChrome.Buttons.cs` 的 `CreateEditorConnectionButton`、`SqlEditorConnectionText.cs` |
 | Chevron、圖示按鈕／開關、兩級分隔線、工具列；卡片樣式與進退場 | `Ssms22/UI/SqlAssistChrome.Buttons.cs`、`SqlAssistChrome.Cards.cs` |
 | 卡片清單的鍵盤、滑鼠、續頁與頁尾 | `Ssms22/UI/SqlCardList.cs`、頁尾 `SqlListPager.cs` |
@@ -26,7 +26,7 @@
 | 剪貼簿寫入純文字或 TSV＋HTML、鎖住時重試 | `Ssms22/UI/SqlClipboard.cs`；在同一個視窗的狀態列說結果用 `SqlStatusCopy` |
 | 列操作的外觀、繫結路徑與分隔（卡片、結果列、時間軸、工具列與選單同一份） | `Ssms22/UI/SqlRowCommand.cs`；建按鈕在 `SqlAssistChrome.Commands.cs`，選單在 `SqlAssistChrome.Menus.cs` |
 | 可選取列與膠囊的停駐、選取、焦點，以及淡入滑入 | `SqlAssistChrome.Parts.cs` 的 `AddSelectableStates`、`FadeAndSlide` |
-| 資料格文字欄；兩段抬頭；自訂讀法的欄；估文字寬度 | `SqlAssistChrome.CreateTextColumn`；`SqlGridHeader.cs`；`SqlReaderColumn.cs`；`SqlTextWidth.cs` |
+| 資料格文字欄；兩段抬頭；自訂讀法的欄；估文字寬度 | `SqlAssistChrome.CreateTextColumn`、`SqlTextColumn.cs`；`SqlGridHeader.cs`；`SqlReaderColumn.cs`；`SqlTextWidth.cs` |
 | 選取驅動的去彈跳、取消與 stale guard | `Ssms22/UI/SqlSelectionLoader.cs` |
 | 載入、空、失敗、權限不足、不完整與行內忙碌狀態 | `Ssms22/UI/SqlStateSurface.cs`、`SqlSurfaceState.cs`、`SqlBusyNotice.cs` |
 | 清單上方的進度條、說明與停止 | `Ssms22/UI/SqlProgressStrip.cs`（進度條沿用 `SqlUsageMeter`） |
@@ -36,7 +36,7 @@
 | 命中與區塊端點配色 | `Ssms22/UI/TextMarkColors.cs`、`MatchPalette.cs`；大面積分類色見[文字標記](text-marks.md) |
 | 上一處／下一處命中、讀數，預覽停在首處 | `Ssms22/UI/SqlMatchNavigator.cs`、`SqlMatchNavigation.cs` |
 | WPF 資料格匯出、顯示順序、空欄與列篩選 | `Ssms22/UI/SqlDataGridText.cs`（加引號規則在 `SqlTabularText`） |
-| 一行文字上的命中高亮 | `Ssms22/UI/SqlHighlightText.cs` |
+| 命中高亮、字數上限與換行記號 | `Ssms22/UI/SqlHighlightText.cs` |
 | SQL 原生圖示、語意圖示與影像插槽 | `Ssms22/UI/SqlIcons.cs`、`SqlIcon.cs`、`SqlIcons.Images.cs`、`SqlIconImage.cs` |
 | 宿主筆刷、主題色階、動作對比與動態資源刷新 | `Ssms22/UI/VsThemeBrushes.cs`、`ThemePalette.cs`、`TextSelectionColors.cs`、`ThemeColorMath.cs`、`ThemeResourceSet.cs`、`ThemeRefreshQueue.cs` |
 | 通知島的形態狀態機、浮層定位、表面、提醒檢視、附條、對齊基準、狀態圖示與換字 | `Ssms22/Notifications/NotificationIslandState.cs`、`NotificationPlacement.cs`、`Ssms22/UI/NotificationIsland.cs`、`NotificationPromptView.cs`、`NotificationActivityStrip.cs`、`NotificationLayout.cs`、`NotificationTicker.cs` |

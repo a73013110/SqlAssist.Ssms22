@@ -68,6 +68,8 @@ Titlebar 回答「這是哪個工具」，內容第一列只放**新的資訊**�
   規範見[命中高亮](search-highlight.md)。
 - 資料格不畫格線，以 4.5% 交替底色分列，表頭只留底線。交替色須設在 DataGrid 的
   `RowBackground`／`AlternatingRowBackground`，不要用會被轉移屬性蓋掉的 Row trigger。
+- 限制行數的格子把原文的換行標成 `↵`（`SqlHighlightText.MarksLineBreaks`）：平台的省略號不管換行，
+  後幾行會安靜地被切掉。可以改的格子一律是多行輸入欄，理由相同。
 - 一個視窗只有一個主要動作；放在右側並給淡底。次要動作用幽靈按鈕，停駐或按下才顯色；
   停駐色預設中性，語意色只給破壞性與收藏這類警示。
 - `PreviewChrome.cs` 只保留預覽專屬的圖示控制項排版與旗標徽章；SQL 圖示來源見

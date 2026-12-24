@@ -45,6 +45,18 @@ public sealed class SqlDictionaryBrowserModelTests
         return model;
     }
 
+    /// <summary>同名說明一種寫法一行；帶換行的那一種照原樣列出來會像兩種。</summary>
+    [Fact]
+    public void 同名說明裡帶換行的寫法收成一行()
+    {
+        var model = new SqlDictionaryBrowserModel();
+        model.Load(Library("讀者編號\r\n借閱證上的號碼"));
+        var row = model.MatchingColumns().First(column => column.Name == "ReaderNo");
+
+        Assert.Contains("\n· 讀者編號 借閱證上的號碼", row.SameNameDetail);
+        Assert.DoesNotContain("\r", row.SameNameDetail);
+    }
+
     /// <summary>過濾只有一份：主從的主清單、明細與資料字典檢視照同一條規則留列。</summary>
     [Fact]
     public void 兩種檢視照同一份過濾()

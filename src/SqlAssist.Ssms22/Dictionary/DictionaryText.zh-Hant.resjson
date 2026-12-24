@@ -39,7 +39,7 @@
   "ColumnsName": "資料行清單",
   "ObjectsName": "資料表清單",
   "ChangedToolTip": "還沒套用的變更",
-  "DescriptionHeaderToolTip": "可以直接改：按兩下、F2 或直接打字；Enter 確認、Esc 取消，Ctrl+V 貼上試算表。",
+  "DescriptionHeaderToolTip": "可以直接改：按兩下、F2 或直接打字；Enter 確認、Alt+Enter 或 Shift+Enter 換行、Esc 取消，Ctrl+V 貼上試算表。↵ 是描述裡的換行。",
   "DescriptionPlaceholder": "加上描述…",
   "EditDescription": "編輯描述（F2）",
   // {described} 是有描述的資料行數，{total} 是資料行總數。

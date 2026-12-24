@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using SqlAssist.Ssms22.UI;
 using Xunit;
@@ -208,10 +209,10 @@ public sealed class SqlAssistChromeTests
     {
         WpfTest.Run(() =>
         {
-            var text = new TextBlock
+            var text = new SqlHighlightText
             {
                 Style = SqlAssistChrome.CreateCellTextStyle(TextAlignment.Right),
-                Text = "12,345"
+                SourceText = "12,345"
             };
             var header = new DataGridColumnHeader
             {
@@ -222,10 +223,10 @@ public sealed class SqlAssistChromeTests
 
             Assert.Equal(TextAlignment.Right, text.TextAlignment);
             Assert.Equal(HorizontalAlignment.Right, header.HorizontalContentAlignment);
-            Assert.Equal("12,345", text.Text);
-            Assert.Equal(text.Text, text.ToolTip);
-            text.Text = "123,456";
-            Assert.Equal(text.Text, text.ToolTip);
+            Assert.Equal("12,345", new TextRange(text.ContentStart, text.ContentEnd).Text);
+            Assert.Equal("12,345", ToolTipOf(text));
+            text.SourceText = "123,456";
+            Assert.Equal("123,456", ToolTipOf(text));
         });
     }
 
@@ -234,18 +235,29 @@ public sealed class SqlAssistChromeTests
     {
         WpfTest.Run(() =>
         {
-            var text = new TextBlock
+            var text = new SqlHighlightText
             {
                 Style = SqlAssistChrome.CreateCellTextStyle(),
-                Text = "LoanDetail_" + new string('x', 200)
+                SourceText = "LoanDetail_" + new string('x', 200)
             };
             text.Measure(new Size(100, 30));
             text.Arrange(new Rect(0, 0, 100, 30));
 
             Assert.Equal(TextAlignment.Left, text.TextAlignment);
             Assert.Equal(TextTrimming.CharacterEllipsis, text.TextTrimming);
-            Assert.Equal(text.Text, text.ToolTip);
+            Assert.Equal(text.SourceText, ToolTipOf(text));
+
+            text.SourceText = "";
+            Assert.Null(text.ToolTip);
         });
+    }
+
+    /// <summary>Tooltip 的內容跟著它停在哪一格走，打開之前是空的。</summary>
+    private static object? ToolTipOf(FrameworkElement element)
+    {
+        var toolTip = Assert.IsType<ToolTip>(element.ToolTip);
+        toolTip.PlacementTarget = element;
+        return toolTip.Content;
     }
 
     /// <summary>
