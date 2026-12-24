@@ -4,6 +4,7 @@ using System.Data;
 using System.Data.Common;
 using System.Text.RegularExpressions;
 using SqlAssist.Metadata.Querying;
+using SqlAssist.Metadata.ResultGrid;
 
 namespace SqlAssist.Metadata.Tests.Dictionary;
 
@@ -13,6 +14,8 @@ namespace SqlAssist.Metadata.Tests.Dictionary;
 /// <remarks>
 /// 併發檢查那一條照查詢文字裡 <c>fn_listextendedproperty</c> 的引數找值——那正是產品寫進去的目標，
 /// 認錯引數的話這裡就回不出值，檢查會在測試上失敗，而不是安靜地通過。
+///
+/// 值都在參數裡，比對之前先代回字面值；代回之後的文字正是「在查詢視窗開啟」給人看的那一份。
 /// </remarks>
 internal sealed class FakeDictionaryServer : ISqlConnectionSource
 {
@@ -22,7 +25,11 @@ internal sealed class FakeDictionaryServer : ISqlConnectionSource
     /// <summary>伺服器上現在的說明：鍵是 <c>schema.object</c> 或 <c>schema.object.column</c>。</summary>
     public Dictionary<string, string> Descriptions { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>寫入過的敘述，參數已經代回字面值。</summary>
     public List<string> Executed { get; } = new();
+
+    /// <summary>真正送出去的每一段本文與它帶的參數個數，含併發檢查那一條。</summary>
+    public List<(string Text, int ParameterCount)> Sent { get; } = new();
 
     public bool Committed { get; private set; }
 
@@ -79,7 +86,20 @@ internal sealed class FakeDictionaryServer : ISqlConnectionSource
     {
         private readonly FakeDictionaryServer _server;
 
+        private readonly FakeParameterCollection _parameters = new();
+
         public Command(FakeDictionaryServer server) => _server = server;
+
+        public override IDataParameterCollection Parameters => _parameters;
+
+        public override IDbDataParameter CreateParameter() => new FakeParameter();
+
+        private string Send()
+        {
+            _server.Sent.Add((CommandText, _parameters.Count));
+            return Regex.Replace(
+                CommandText, @"@p\d+", match => SqlValueLiteral.Text((string)((FakeParameter)_parameters[match.Value]).Value!));
+        }
 
         public override IDataReader ExecuteReader()
         {
@@ -89,7 +109,7 @@ internal sealed class FakeDictionaryServer : ISqlConnectionSource
             table.Columns.Add("change_index", typeof(int));
             table.Columns.Add("current_value", typeof(string));
 
-            foreach (Match match in ChangeLine.Matches(CommandText))
+            foreach (Match match in ChangeLine.Matches(Send()))
             {
                 var key = match.Groups["schema"].Value + "." + match.Groups["object"].Value +
                           (match.Groups["column"].Success ? "." + match.Groups["column"].Value : "");
@@ -107,7 +127,7 @@ internal sealed class FakeDictionaryServer : ISqlConnectionSource
             if (Transaction is null) throw new InvalidOperationException("寫入要在交易裡。");
             if (_server.DenyWrite is { } message) throw new DeniedException(message);
 
-            _server.Executed.Add(CommandText);
+            _server.Executed.Add(Send());
             return -1;
         }
     }

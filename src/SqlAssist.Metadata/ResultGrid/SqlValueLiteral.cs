@@ -3,6 +3,7 @@ using System.Data.SqlTypes;
 using System.Globalization;
 using System.Text;
 using SqlAssist.Core.Keywords;
+using SqlAssist.Core.Parsing;
 
 namespace SqlAssist.Metadata.ResultGrid;
 
@@ -157,7 +158,7 @@ public static class SqlValueLiteral
     /// </remarks>
     /// <param name="unicode">加上 <c>N</c> 前綴。非 Unicode 的目標欄位才關掉。</param>
     public static string Text(string? text, bool unicode = true) =>
-        text is null ? Null : (unicode ? "N" : string.Empty) + Quote(text);
+        text is null ? Null : SqlStringLiteral.Quote(text, unicode);
 
     /// <remarks>
     /// 非 Unicode 的欄位也只在全是 ASCII 時省掉 <c>N</c>：少了它的字面值先轉成<b>目前資料庫</b>的
@@ -167,41 +168,13 @@ public static class SqlValueLiteral
     private static bool TryText(string? text, string? serverDataType, out string literal, out string reason)
     {
         reason = string.Empty;
-        literal = Text(text, !SqlTypeName.IsNonUnicodeText(serverDataType) || !IsAscii(text));
+        literal = text is not null && SqlTypeName.IsNonUnicodeText(serverDataType)
+            ? SqlStringLiteral.Quote(text)
+            : Text(text);
         return true;
     }
 
-    private static bool IsAscii(string? text)
-    {
-        foreach (var character in text ?? string.Empty)
-        {
-            if (character > '\u007F')
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static string Quote(string text)
-    {
-        var builder = new StringBuilder(text.Length + 2);
-        builder.Append('\'');
-
-        foreach (var character in text)
-        {
-            if (character == '\'')
-            {
-                builder.Append('\'');
-            }
-
-            builder.Append(character);
-        }
-
-        builder.Append('\'');
-        return builder.ToString();
-    }
+    private static string Quote(string text) => SqlStringLiteral.Quote(text, unicode: false);
 
     private static bool TryBinary(byte[]? bytes, out string literal, out string reason)
     {

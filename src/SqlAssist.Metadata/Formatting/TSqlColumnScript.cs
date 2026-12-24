@@ -3,6 +3,7 @@ using System.Text;
 using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Scripting;
 using SqlAssist.Metadata.Model;
+using SqlAssist.Metadata.ResultGrid;
 
 namespace SqlAssist.Metadata.Formatting;
 
@@ -142,7 +143,7 @@ internal static class TSqlColumnScript
     {
         if (protection?.MaskingFunction is { Length: > 0 } function)
         {
-            builder.Append(" MASKED WITH (FUNCTION = '").Append(function.Replace("'", "''")).Append("')");
+            builder.Append(" MASKED WITH (FUNCTION = ").Append(SqlValueLiteral.Text(function, unicode: false)).Append(')');
         }
 
         if (protection?.EncryptionKeyName is { } key)

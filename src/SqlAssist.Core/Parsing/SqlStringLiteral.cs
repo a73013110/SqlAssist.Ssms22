@@ -25,17 +25,29 @@ public static class SqlStringLiteral
             throw new ArgumentNullException(nameof(value));
         }
 
-        var quoted = "'" + value.Replace("'", "''") + "'";
+        var unicode = false;
 
         foreach (var character in value)
         {
             if (character > '\u007F')
             {
-                return "N" + quoted;
+                unicode = true;
+                break;
             }
         }
 
-        return quoted;
+        return Quote(value, unicode);
+    }
+
+    /// <summary>寫成字串常值，要不要 <c>N</c> 前置詞由呼叫端決定；所有字串常值的跳脫只在這裡。</summary>
+    public static string Quote(string value, bool unicode)
+    {
+        if (value is null)
+        {
+            throw new ArgumentNullException(nameof(value));
+        }
+
+        return (unicode ? "N'" : "'") + value.Replace("'", "''") + "'";
     }
 
     /// <summary>讀出已經關上的字串常值的值；<c>N</c> 前置詞可有可無。</summary>

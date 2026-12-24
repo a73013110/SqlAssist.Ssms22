@@ -26,6 +26,15 @@ public sealed class SqlInsertStatementTextTests
             out caretOffset);
     }
 
+    /// <summary>名稱裡的換行留在註解裡，後半段不會變成可以執行的 SQL。</summary>
+    [Fact]
+    public void 名稱帶換行時註解仍是一行()
+    {
+        var text = Build(new[] { new SqlStatementColumn("[a\r\nDROP TABLE t]", "int", isNullable: true, hasDefault: false) }, out _);
+
+        Assert.EndsWith("    NULL -- [a  DROP TABLE t] - int\r\n)", text);
+    }
+
     [Fact]
     public void 欄位與值上下成對且註解對齊()
     {

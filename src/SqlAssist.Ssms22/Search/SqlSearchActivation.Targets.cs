@@ -1,4 +1,6 @@
 using System;
+using System.Text;
+using SqlAssist.Core.Scripting;
 using SqlAssist.Core.Search;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Metadata.Search;
@@ -126,7 +128,10 @@ internal static partial class SqlSearchActivation
             ? SqlSearchText.HeaderConnect(origin)
             : SqlSearchText.HeaderConnectDatabase(origin, database);
 
-        return "-- " + SqlSearchText.HeaderUnconnected(what) + newLine + "-- " + connect + newLine + newLine;
+        var header = new StringBuilder();
+        SqlScriptComment.AppendLine(header, SqlSearchText.HeaderUnconnected(what), newLine);
+        SqlScriptComment.AppendLine(header, connect, newLine);
+        return header.Append(newLine).ToString();
     }
 
     private static string WindowNoun(bool unconnected) => unconnected ? SqlSearchText.UnconnectedQueryWindow : SqlSearchText.NewQueryWindow;

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Data.Common;
 using System.Threading;
 using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Formatting;
@@ -27,8 +26,7 @@ public static class SqlDataDictionaryLoader
     /// </summary>
     /// <remarks>
     /// 回 null 而不是空字典：空字典是「這個資料庫沒有任何資料表」，該顯示空狀態；
-    /// 問不到是另一件事，該說連不上或沒有權限。取消時丟 <see cref="OperationCanceledException"/>：
-    /// 取消會讓伺服器回一個 <see cref="DbException"/>（使用者取消作業），那不是失敗，不該記一筆。
+    /// 問不到是另一件事，該說連不上或沒有權限。取消時丟 <see cref="OperationCanceledException"/>。
     /// </remarks>
     public static SqlDataDictionary? TryLoad(
         ISqlConnectionSource connectionSource,
@@ -37,26 +35,12 @@ public static class SqlDataDictionaryLoader
     {
         if (connectionSource is null) throw new ArgumentNullException(nameof(connectionSource));
 
-        try
-        {
-            using var connection = connectionSource.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = SqlDataDictionaryQueries.Load;
-            command.CommandTimeout = commandTimeoutSeconds;
+        var databaseName = connectionSource.DatabaseName;
 
-            using var cancel = cancellationToken.Register(command.Cancel);
-            using var reader = command.ExecuteReader();
-            return Read(reader, connectionSource.DatabaseName, cancellationToken);
-        }
-        catch (DbException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw new OperationCanceledException(cancellationToken);
-        }
-        catch (DbException exception)
-        {
-            SqlMetadataFailure.Report("載入資料字典：" + connectionSource.DatabaseName, exception);
-            return null;
-        }
+        return SqlQuerySession.TryRun(
+            connectionSource, "載入資料字典", databaseName, commandTimeoutSeconds, cancellationToken,
+            session => session.Read(
+                SqlDataDictionaryQueries.Load, (reader, _) => Read(reader, databaseName, cancellationToken)));
     }
 
     /// <summary>讀兩段結果；與連線無關的那一半，測試用假資料列餵得進來。</summary>

@@ -52,6 +52,24 @@ public sealed class SqlCatalogQualifierTests
             "見 SqlMetadataCatalog.GetInstanceListAsync。"
     };
 
+    /// <summary>
+    /// 資料庫名稱只是文字：裡面的 <c>$&amp;</c> 不是取代語法，剛好叫 <c>@objectId</c> 也不會被換成編號，
+    /// 單引號不會提早結束 <c>OPENQUERY</c> 的引數。
+    /// </summary>
+    [Theory]
+    [InlineData("Lib$&Archive", "[Lib$&Archive].sys.")]
+    [InlineData("Lib$'Archive", "[Lib$''Archive].sys.")]
+    [InlineData("Lib@objectId", "[Lib@objectId].sys.")]
+    [InlineData("Lib]'); DROP TABLE t; --", "[Lib]]''); DROP TABLE t; --].sys.")]
+    public void 資料庫名稱照原樣寫進查詢(string databaseName, string expected)
+    {
+        var query = SqlCatalogQualifier.ForLinkedServer("LIBSQL02", databaseName)
+            .Compose("SELECT 1 FROM sys.objects WHERE object_id = @objectId;", 42);
+
+        Assert.Equal(
+            "SELECT * FROM OPENQUERY([LIBSQL02], 'SELECT 1 FROM " + expected + "objects WHERE object_id = 42;');", query);
+    }
+
     public static TheoryData<string, string> AllQueries()
     {
         var data = new TheoryData<string, string>();

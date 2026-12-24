@@ -5,6 +5,9 @@ Core 見[共用元件表](shared-components.md)，Ssms22 接線層見[平台共�
 
 | 這件事 | 唯一出處 |
 | --- | --- |
+| 一輪查詢：開連線、逾時、參數、取消與失敗降級 | `Metadata/Querying/SqlQuerySession.cs`（打字路徑的 `SqlMetadataCatalog` 只共用加參數） |
+| 產生的指令碼怎麼帶值（參數，不拼進本文） | `Metadata/Querying/SqlTextParameters.cs` |
+| 錯誤碼是權限不足、逾時或其他 | `Metadata/Querying/SqlServerErrorCodes.cs` |
 | 把連線指向同一台伺服器的另一個資料庫 | `Metadata/Querying/SqlDatabaseScopedConnectionSource.cs` |
 | 把查詢指向連結伺服器（`OPENQUERY` 包裝、`sys.` 限定字、內嵌 object_id） | `Metadata/Querying/SqlCatalogQualifier.cs` |
 | 限定字最左邊那段是結構描述、資料庫還是連結伺服器 | `Metadata/Model/SqlQualifierResolver.cs` |
@@ -22,7 +25,6 @@ Core 見[共用元件表](shared-components.md)，Ssms22 接線層見[平台共�
 | 單獨一個條件約束是哪一種、在父物件上的哪一列 | `Metadata/Model/SqlConstraintMatch.cs`、`SqlObjectStructure.FindConstraint` |
 | 擴充屬性的新增、更新、卸除與查詢（`fn_listextendedproperty`）引數 | `Metadata/Formatting/SqlExtendedPropertyScript.cs` |
 | 說明收成單行與截斷 | `Metadata/Formatting/SqlDescriptionText.cs` |
-| 檔頭、健檢與降級摘要的逐行 SQL 註解 | `Metadata/Formatting/SqlScriptComment.cs` |
 | 索引選項的預設值是什麼 | `Metadata/Model/SqlIndexOptions.cs` |
 | 結構健檢的規則與失敗隔離 | `Metadata/Analysis/SqlSchemaAnalyzer.cs` |
 | 送進查詢視窗前的換行統一與游標落點 | `Metadata/Formatting/SqlObjectScript.cs` |

@@ -8,7 +8,6 @@ using System.Text;
 using System.Threading;
 using SqlAssist.Core.Scripting;
 using SqlAssist.Metadata.Caching;
-using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Querying;
 
 namespace SqlAssist.Metadata.Search;
@@ -61,25 +60,18 @@ public static class SqlAgentJobScript
         if (target is null) throw new ArgumentNullException(nameof(target));
         if (newLine is null) throw new ArgumentNullException(nameof(newLine));
 
-        var operation = OpeningConnection;
+        return SqlQuerySession.TryRun(
+            connectionSource, OpeningConnection, target.JobName, commandTimeoutSeconds, cancellationToken,
+            session =>
+            {
+                session.Step = LoadingSteps;
+                var steps = ReadSteps(session, target);
 
-        try
-        {
-            using var connection = connectionSource.OpenConnection();
-
-            operation = LoadingSteps;
-            var steps = ReadSteps(connection, target, commandTimeoutSeconds, cancellationToken);
-
-            // 一列都沒有回來而查詢本身沒有失敗，原因只有兩個：作業在清單被快取之後被刪掉，
-            // 或這個登入對它的權限在那之後被收回。回 null 讓呼叫端說得出這兩個原因——
-            // 組一份「這個作業沒有步驟」的空指令碼會把兩種情形說成第三種。
-            return steps.Count == 0 ? null : Build(target, steps, newLine);
-        }
-        catch (DbException exception)
-        {
-            SqlMetadataFailure.Report(operation + "：" + target.JobName, exception);
-            return null;
-        }
+                // 一列都沒有回來而查詢本身沒有失敗，原因只有兩個：作業在清單被快取之後被刪掉，
+                // 或這個登入對它的權限在那之後被收回。回 null 讓呼叫端說得出這兩個原因——
+                // 組一份「這個作業沒有步驟」的空指令碼會把兩種情形說成第三種。
+                return steps.Count == 0 ? null : Build(target, steps, newLine);
+            });
     }
 
     /// <summary>把步驟排成一份帶檔頭的文字。</summary>
@@ -155,45 +147,30 @@ public static class SqlAgentJobScript
     /// 兩份幾乎一樣的查詢一定會有一份忘記跟著改，而步驟數以個位數計，多讀幾列不值得
     /// 再維護一條路。
     /// </remarks>
-    private static List<SqlAgentJobStep> ReadSteps(
-        IDbConnection connection,
-        SqlAgentJobSearchTarget target,
-        int commandTimeoutSeconds,
-        CancellationToken cancellationToken)
+    private static List<SqlAgentJobStep> ReadSteps(SqlQuerySession session, SqlAgentJobSearchTarget target)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = SqlAgentJobSearchQueries.JobSteps;
-        command.CommandTimeout = commandTimeoutSeconds;
-
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = SqlAgentJobSearchQueries.JobIdParameterName;
-        parameter.DbType = DbType.Guid;
-        parameter.Value = target.JobId;
-        command.Parameters.Add(parameter);
-
         var steps = new List<SqlAgentJobStep>();
 
-        using var reader = command.ExecuteReader();
+        session.ForEach(
+            SqlAgentJobSearchQueries.JobSteps,
+            record =>
+            {
+                var stepId = record.GetInt32(0);
 
-        while (reader.Read())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
+                if (target.StepId is { } only && only != stepId) return;
 
-            var stepId = reader.GetInt32(0);
-
-            if (target.StepId is { } only && only != stepId) continue;
-
-            steps.Add(new SqlAgentJobStep(
-                stepId,
-                ReadText(reader, 1),
-                ReadText(reader, 2),
-                ReadText(reader, 3),
-                ReadText(reader, 4)));
-        }
+                steps.Add(new SqlAgentJobStep(
+                    stepId,
+                    ReadText(record, 1),
+                    ReadText(record, 2),
+                    ReadText(record, 3),
+                    ReadText(record, 4)));
+            },
+            new SqlQueryParameter(SqlAgentJobSearchQueries.JobIdParameterName, DbType.Guid, target.JobId));
 
         return steps;
     }
 
-    private static string ReadText(IDataReader reader, int ordinal) =>
-        reader.IsDBNull(ordinal) ? "" : reader.GetString(ordinal);
+    private static string ReadText(IDataRecord record, int ordinal) =>
+        record.IsDBNull(ordinal) ? "" : record.GetString(ordinal);
 }

@@ -110,21 +110,22 @@ public sealed class SqlCatalogQualifier
             return query;
         }
 
-        var inner = DatabaseName is null
-            ? query
-            : CatalogViewReference.Replace(query, SqlIdentifier.Quote(DatabaseName) + ".sys.");
+        // 先代入編號再加限定字：反過來的話，名稱裡剛好有參數名稱的資料庫會被改名。
+        var inner = objectId is { } id
+            ? query.Replace(SqlMetadataQueries.ObjectIdParameterName, id.ToString(CultureInfo.InvariantCulture))
+            : query;
 
-        if (objectId is { } id)
+        if (DatabaseName is not null)
         {
-            inner = inner.Replace(
-                SqlMetadataQueries.ObjectIdParameterName,
-                id.ToString(CultureInfo.InvariantCulture));
+            // 用委派不用取代字串：資料庫名稱裡的 $& 或 $' 在取代字串裡是指令，不是文字。
+            var catalog = SqlIdentifier.Quote(DatabaseName) + ".sys.";
+            inner = CatalogViewReference.Replace(inner, _ => catalog);
         }
 
         return "SELECT * FROM OPENQUERY(" +
                SqlIdentifier.Quote(ServerName!) +
-               ", '" +
-               inner.Replace("'", "''") +
-               "');";
+               ", " +
+               SqlStringLiteral.Quote(inner, unicode: false) +
+               ");";
     }
 }

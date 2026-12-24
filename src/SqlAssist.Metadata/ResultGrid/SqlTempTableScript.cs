@@ -1,6 +1,7 @@
 using System;
 using System.Text;
 using SqlAssist.Core.Parsing;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Metadata.ResultGrid;
 
@@ -70,7 +71,7 @@ public static class SqlTempTableScript
         var builder = new StringBuilder(ResultGridLiterals.EstimateLength(literals) + 512);
 
         ResultGridLiterals.AppendSourceComment(builder, table);
-        builder.Append("-- ").AppendLine(ResultGridText.TempTableNoRequery);
+        SqlScriptComment.AppendLine(builder, ResultGridText.TempTableNoRequery, Environment.NewLine);
         builder.AppendLine();
 
         AppendCreate(builder, name, definitions);

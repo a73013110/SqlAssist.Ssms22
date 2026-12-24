@@ -1112,19 +1112,11 @@ public sealed class SqlMetadataCatalog
 
         if (objectId is { } id && !_qualifier.IsRemote)
         {
-            AddObjectIdParameter(command, id);
+            SqlQuerySession.AddParameter(
+                command, new SqlQueryParameter(SqlMetadataQueries.ObjectIdParameterName, DbType.Int32, id));
         }
 
         using var reader = command.ExecuteReader();
         batch.Read(reader, cancellationToken);
-    }
-
-    private static void AddObjectIdParameter(IDbCommand command, int objectId)
-    {
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = SqlMetadataQueries.ObjectIdParameterName;
-        parameter.DbType = DbType.Int32;
-        parameter.Value = objectId;
-        command.Parameters.Add(parameter);
     }
 }

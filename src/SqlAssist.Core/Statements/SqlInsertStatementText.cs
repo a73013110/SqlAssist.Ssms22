@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Core.Statements;
 
@@ -90,15 +91,11 @@ public static class SqlInsertStatementText
             var value = values[index] + (index == columns.Count - 1 ? string.Empty : ",");
             builder.Append(body).Append(value);
             builder.Append(' ', widest - value.Length + 1);
-            builder.Append("-- ").Append(columns[index].Name);
 
             // 型別讀不出來時就不寫（SELECT … INTO #tmp 投影出來的資料行）：
             // 留一個結尾的「 - 」看起來像是漏了什麼東西。
-            if (columns[index].DataType.Length > 0)
-            {
-                builder.Append(" - ").Append(columns[index].DataType);
-            }
-
+            var type = columns[index].DataType;
+            SqlScriptComment.AppendTrailing(builder, columns[index].Name + (type.Length > 0 ? " - " + type : string.Empty));
             builder.Append(newLine);
         }
 

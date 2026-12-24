@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using SqlAssist.Core.Parsing;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Metadata.ResultGrid;
 
@@ -128,7 +129,7 @@ public static class SqlInPredicateScript
 
         if (hasNull)
         {
-            builder.Append("-- ").AppendLine(ResultGridText.InNullAdded);
+            SqlScriptComment.AppendLine(builder, ResultGridText.InNullAdded, Environment.NewLine);
             builder.Append('(');
         }
 
@@ -171,8 +172,8 @@ public static class SqlInPredicateScript
     /// </remarks>
     private static void AppendCompositeKey(StringBuilder builder, string[] names, List<string[]> rows)
     {
-        builder.Append("-- ").AppendLine(ResultGridText.InCompositeKey);
-        builder.Append("-- ").AppendLine(ResultGridText.InUnqualifiedNames);
+        SqlScriptComment.AppendLine(builder, ResultGridText.InCompositeKey, Environment.NewLine);
+        SqlScriptComment.AppendLine(builder, ResultGridText.InUnqualifiedNames, Environment.NewLine);
         builder.AppendLine("(");
 
         for (var index = 0; index < rows.Count; index++)

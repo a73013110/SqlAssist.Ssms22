@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Data;
 using System.Data.Common;
 using System.Threading;
 using SqlAssist.Metadata.Caching;
@@ -130,34 +131,16 @@ ORDER BY d.name;";
             throw new ArgumentNullException(nameof(connectionSource));
         }
 
-        try
-        {
-            using var connection = connectionSource.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = Query;
-            command.CommandTimeout = commandTimeoutSeconds;
-
-            var databases = new List<SqlServerDatabase>();
-            using var reader = command.ExecuteReader();
-
-            while (reader.Read())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                // is_system 是查詢自己用 CASE 算出來的 int，不是目錄檢視上的 bit 欄位；
-                // 用 GetBoolean 讀會拿到 InvalidCastException，而那不是 DbException，
-                // 降級接不住。
-                databases.Add(new SqlServerDatabase(
-                    reader.GetString(0), reader.GetInt32(1) != 0, reader.GetInt32(3) != 0,
-                    reader.IsDBNull(2) ? SqlServerDatabase.OnlineState : reader.GetString(2)));
-            }
-
-            return databases;
-        }
-        catch (DbException exception)
-        {
-            SqlMetadataFailure.Report("載入伺服器的資料庫清單：" + connectionSource.DatabaseName, exception);
-            return null;
-        }
+        return SqlQuerySession.TryRun(
+            connectionSource, "載入伺服器的資料庫清單", connectionSource.DatabaseName, commandTimeoutSeconds, cancellationToken,
+            session => session.ReadList(Query, ReadDatabase));
     }
+
+    /// <remarks>
+    /// is_system 是查詢自己用 CASE 算出來的 int，不是目錄檢視上的 bit 欄位；用 GetBoolean 讀會拿到
+    /// <see cref="InvalidCastException"/>，而那不是 <see cref="DbException"/>，降級接不住。
+    /// </remarks>
+    private static SqlServerDatabase ReadDatabase(IDataRecord record) => new(
+        record.GetString(0), record.GetInt32(1) != 0, record.GetInt32(3) != 0,
+        record.IsDBNull(2) ? SqlServerDatabase.OnlineState : record.GetString(2));
 }

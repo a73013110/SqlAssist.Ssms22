@@ -57,20 +57,26 @@ public static class SqlExtendedPropertyScript
     /// <see cref="SqlExtendedPropertyProcedure.AddOrUpdate"/>，因為它改的是一個已經在用的資料庫，
     /// 「打開視窗之後別人先加了說明」只該變成 update，不該變成 add 失敗。
     /// </remarks>
+    /// <param name="text">
+    /// 名稱與值寫進敘述的樣子；不給就是字面值。直接執行的那一份傳 <c>SqlTextParameters.Write</c>，
+    /// 使用者打的說明才不會成為敘述的一部分。
+    /// </param>
     public static string Build(
         SqlExtendedProperty property,
         string schemaName,
         string parentName,
         SqlExtendedPropertyProcedure procedure,
         string newLine,
-        string parentType = TableParent)
+        string parentType = TableParent,
+        Func<string?, string>? text = null)
     {
         if (property is null)
         {
             throw new ArgumentNullException(nameof(property));
         }
 
-        var arguments = BuildArguments(property, schemaName, parentName, parentType);
+        text ??= Literal;
+        var arguments = BuildArguments(property, schemaName, parentName, parentType, text);
 
         if (procedure == SqlExtendedPropertyProcedure.Add)
         {
@@ -81,7 +87,7 @@ public static class SqlExtendedPropertyScript
         // 而 sp_addextendedproperty 對已存在的屬性是失敗，不是覆寫。
         var builder = new StringBuilder();
         builder.Append("IF NOT EXISTS (SELECT 1 FROM ")
-            .Append(Lookup(property, schemaName, parentName, parentType))
+            .Append(Lookup(property, schemaName, parentName, parentType, text))
             .Append(')').Append(newLine)
             .Append("    EXEC ").Append(AddProcedure).Append(' ').Append(arguments).Append(newLine)
             .Append("ELSE").Append(newLine)
@@ -100,15 +106,17 @@ public static class SqlExtendedPropertyScript
         string schemaName,
         string parentName,
         string newLine,
-        string parentType = TableParent)
+        string parentType = TableParent,
+        Func<string?, string>? text = null)
     {
         if (property is null)
         {
             throw new ArgumentNullException(nameof(property));
         }
 
-        return "IF EXISTS (SELECT 1 FROM " + Lookup(property, schemaName, parentName, parentType) + ")" + newLine +
-               "    EXEC " + DropProcedure + " " + BuildLookupArguments(property, schemaName, parentName, parentType);
+        text ??= Literal;
+        return "IF EXISTS (SELECT 1 FROM " + Lookup(property, schemaName, parentName, parentType, text) + ")" + newLine +
+               "    EXEC " + DropProcedure + " " + BuildLookupArguments(property, schemaName, parentName, parentType, text);
     }
 
     /// <summary>
@@ -120,27 +128,31 @@ public static class SqlExtendedPropertyScript
         SqlExtendedProperty property,
         string schemaName,
         string parentName,
-        string parentType = TableParent)
+        string parentType = TableParent,
+        Func<string?, string>? text = null)
     {
         if (property is null)
         {
             throw new ArgumentNullException(nameof(property));
         }
 
-        return "sys.fn_listextendedproperty(" + BuildLookupArguments(property, schemaName, parentName, parentType) + ")";
+        return "sys.fn_listextendedproperty(" + BuildLookupArguments(property, schemaName, parentName, parentType, text ?? Literal) + ")";
     }
+
+    private static string Literal(string? value) => SqlValueLiteral.Text(value);
 
     /// <summary>名稱、值，以及三組 level 引數。</summary>
     private static string BuildArguments(
         SqlExtendedProperty property,
         string schemaName,
         string parentName,
-        string parentType)
+        string parentType,
+        Func<string?, string> text)
     {
         var builder = new StringBuilder();
-        builder.Append(SqlValueLiteral.Text(property.Name)).Append(", ")
-            .Append(SqlValueLiteral.Text(property.Value)).Append(", ");
-        AppendLevels(builder, property, schemaName, parentName, parentType);
+        builder.Append(text(property.Name)).Append(", ")
+            .Append(text(property.Value)).Append(", ");
+        AppendLevels(builder, property, schemaName, parentName, parentType, text);
         return builder.ToString();
     }
 
@@ -153,11 +165,12 @@ public static class SqlExtendedPropertyScript
         SqlExtendedProperty property,
         string schemaName,
         string parentName,
-        string parentType)
+        string parentType,
+        Func<string?, string> text)
     {
         var builder = new StringBuilder();
-        builder.Append(SqlValueLiteral.Text(property.Name)).Append(", ");
-        AppendLevels(builder, property, schemaName, parentName, parentType);
+        builder.Append(text(property.Name)).Append(", ");
+        AppendLevels(builder, property, schemaName, parentName, parentType, text);
         return builder.ToString();
     }
 
@@ -166,11 +179,12 @@ public static class SqlExtendedPropertyScript
         SqlExtendedProperty property,
         string schemaName,
         string parentName,
-        string parentType)
+        string parentType,
+        Func<string?, string> text)
     {
-        builder.Append("'SCHEMA', ").Append(SqlValueLiteral.Text(schemaName)).Append(", ")
+        builder.Append("'SCHEMA', ").Append(text(schemaName)).Append(", ")
             .Append('\'').Append(parentType).Append("', ")
-            .Append(SqlValueLiteral.Text(parentName)).Append(", ");
+            .Append(text(parentName)).Append(", ");
 
         if (property.Level == SqlExtendedPropertyLevel.Table || property.TargetName is null)
         {
@@ -179,7 +193,7 @@ public static class SqlExtendedPropertyScript
         }
 
         builder.Append('\'').Append(LevelKeyword(property.Level)).Append("', ")
-            .Append(SqlValueLiteral.Text(property.TargetName));
+            .Append(text(property.TargetName));
     }
 
     [Localizable(false)]

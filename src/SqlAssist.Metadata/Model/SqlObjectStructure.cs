@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using SqlAssist.Core.Parsing;
+using SqlAssist.Core.Scripting;
 using SqlAssist.Metadata.Formatting;
 
 namespace SqlAssist.Metadata.Model;

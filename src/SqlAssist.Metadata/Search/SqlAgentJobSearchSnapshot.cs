@@ -201,36 +201,29 @@ public sealed class SqlAgentJobSearchSnapshot
             throw new ArgumentOutOfRangeException(nameof(maxCommandCharacters));
         }
 
-        // 失敗訊息要指得出是哪一步；一路更新這個區域變數，比每一條查詢各包一層
-        // try/catch 少三層縮排，而且不會有哪一條忘了包。
-        var operation = OpeningConnection;
-
-        try
-        {
-            using var connection = connectionSource.OpenConnection();
-
-            operation = LoadingJobs;
-            var rows = ReadJobs(connection, commandTimeoutSeconds, cancellationToken, out var serverName);
-
-            var commands = EmptyCommands;
-            var complete = true;
-
-            if (includeCommands)
+        var snapshot = SqlQuerySession.TryRun(
+            connectionSource, OpeningConnection, "", commandTimeoutSeconds, cancellationToken,
+            session =>
             {
-                operation = LoadingCommands;
-                commands = ReadCommands(
-                    connection, commandTimeoutSeconds, maxCommandCharacters, cancellationToken, out complete);
-            }
+                session.Step = LoadingJobs;
+                var rows = ReadJobs(session, out var serverName);
 
-            return new SqlAgentJobSearchSnapshot(
-                serverName, Compose(rows, includeCommands, commands), includeCommands, complete);
-        }
-        catch (DbException exception)
-        {
-            SqlMetadataFailure.Report(operation, exception);
-            unavailableKind = SqlServerErrorCodes.Classify(exception);
-            return null;
-        }
+                var commands = EmptyCommands;
+                var complete = true;
+
+                if (includeCommands)
+                {
+                    session.Step = LoadingCommands;
+                    commands = ReadCommands(session, maxCommandCharacters, out complete);
+                }
+
+                return new SqlAgentJobSearchSnapshot(
+                    serverName, Compose(rows, includeCommands, commands), includeCommands, complete);
+            },
+            out var failure);
+
+        unavailableKind = SqlServerErrorCodes.Classify(failure);
+        return snapshot;
     }
 
     /// <summary>不問原因的那一版；只有「有沒有拿到」重要時用。</summary>
@@ -284,43 +277,32 @@ public sealed class SqlAgentJobSearchSnapshot
         return jobs.ToArray();
     }
 
-    private static List<JobRow> ReadJobs(
-        IDbConnection connection,
-        int commandTimeoutSeconds,
-        CancellationToken cancellationToken,
-        out string serverName)
+    private static List<JobRow> ReadJobs(SqlQuerySession session, out string serverName)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = SqlAgentJobSearchQueries.Jobs;
-        command.CommandTimeout = commandTimeoutSeconds;
-
         var rows = new List<JobRow>();
-        serverName = UnknownServerName;
+        var found = UnknownServerName;
 
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
+        session.ForEach(SqlAgentJobSearchQueries.Jobs, record =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var jobName = reader.GetString(1);
+            var jobName = record.GetString(1);
 
             // 名稱是必填的，而空名稱的作業建不出來；真的遇到就跳過那一列，
             // 不讓 SqlAgentJob 的建構子擲出一個降級接不住的 ArgumentException。
-            if (jobName.Length == 0) continue;
+            if (jobName.Length == 0) return;
 
             rows.Add(new JobRow(
-                reader.GetGuid(0),
+                record.GetGuid(0),
                 jobName,
-                !reader.IsDBNull(2) && reader.GetBoolean(2),
-                reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3),
-                ReadText(reader, 4),
-                ReadText(reader, 5),
-                ReadText(reader, 6)));
+                !record.IsDBNull(2) && record.GetBoolean(2),
+                record.IsDBNull(3) ? (int?)null : record.GetInt32(3),
+                ReadText(record, 4),
+                ReadText(record, 5),
+                ReadText(record, 6)));
 
-            if (!reader.IsDBNull(7) && reader.GetString(7) is { Length: > 0 } name) serverName = name;
-        }
+            if (!record.IsDBNull(7) && record.GetString(7) is { Length: > 0 } name) found = name;
+        });
 
+        serverName = found;
         return rows;
     }
 
@@ -329,38 +311,27 @@ public sealed class SqlAgentJobSearchSnapshot
     /// 下一次用這條連線的人拿到別人的資料列。照常讀完，只是不再留下命令本文。
     /// </remarks>
     private static Dictionary<StepKey, string> ReadCommands(
-        IDbConnection connection,
-        int commandTimeoutSeconds,
-        int maxCommandCharacters,
-        CancellationToken cancellationToken,
-        out bool complete)
+        SqlQuerySession session, int maxCommandCharacters, out bool complete)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = SqlAgentJobSearchQueries.StepCommands;
-        command.CommandTimeout = commandTimeoutSeconds;
-
         var commands = new Dictionary<StepKey, string>();
         var characters = 0L;
-        complete = true;
+        var fits = true;
 
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
+        session.ForEach(SqlAgentJobSearchQueries.StepCommands, record =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var text = ReadText(reader, 2);
+            var text = ReadText(record, 2);
 
             if (characters + text.Length > maxCommandCharacters)
             {
-                complete = false;
-                continue;
+                fits = false;
+                return;
             }
 
             characters += text.Length;
-            commands[new StepKey(reader.GetGuid(0), reader.GetInt32(1))] = text;
-        }
+            commands[new StepKey(record.GetGuid(0), record.GetInt32(1))] = text;
+        });
 
+        complete = fits;
         return commands;
     }
 
@@ -371,8 +342,8 @@ public sealed class SqlAgentJobSearchSnapshot
     /// 直接 <c>GetString</c> 會拿到 <see cref="InvalidCastException"/>，而那不是
     /// <see cref="DbException"/>，降級接不住。
     /// </remarks>
-    private static string ReadText(IDataReader reader, int ordinal) =>
-        reader.IsDBNull(ordinal) ? "" : reader.GetString(ordinal);
+    private static string ReadText(IDataRecord record, int ordinal) =>
+        record.IsDBNull(ordinal) ? "" : record.GetString(ordinal);
 
     /// <summary>查詢回來的一列：一個作業加上它的其中一個步驟（沒有步驟時後半是空的）。</summary>
     private readonly struct JobRow

@@ -6,7 +6,6 @@ using System.Data.Common;
 using System.Text;
 using System.Threading;
 using SqlAssist.Core.Search;
-using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Querying;
 
 namespace SqlAssist.Metadata.Search;
@@ -42,52 +41,39 @@ public static class SqlCatalogServerTextSearch
         if (connectionSource is null) throw new ArgumentNullException(nameof(connectionSource));
         if (query is null) throw new ArgumentNullException(nameof(query));
 
-        try
-        {
-            using var connection = connectionSource.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = SqlCatalogSearchQueries.DefinitionsMatching;
-            command.CommandTimeout = commandTimeoutSeconds;
-            AddParameter(command, SqlCatalogSearchQueries.ModifiedAfterParameterName, DbType.DateTime, DBNull.Value);
-            AddParameter(command, SqlCatalogSearchQueries.PatternParameterName, DbType.String, LikePattern(query.Text));
+        return SqlQuerySession.TryRun(
+            connectionSource, "伺服器端比對定義本文", connectionSource.DatabaseName, commandTimeoutSeconds, cancellationToken,
+            session => Find(session, query));
+    }
 
-            using var cancel = cancellationToken.Register(command.Cancel);
-            using var reader = command.ExecuteReader();
+    private static SqlCatalogServerTextMatches Find(SqlQuerySession session, SearchQuery query)
+    {
+        var matches = new List<KeyValuePair<int, string>>();
+        var unreadable = new List<int>();
 
-            var matches = new List<KeyValuePair<int, string>>();
-            var unreadable = new List<int>();
-
-            while (reader.Read())
+        session.ForEach(
+            SqlCatalogSearchQueries.DefinitionsMatching,
+            record =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                var objectId = record.GetInt32(0);
 
-                var objectId = reader.GetInt32(0);
-
-                if (reader.IsDBNull(1))
+                if (record.IsDBNull(1))
                 {
                     unreadable.Add(objectId);
-                    continue;
+                    return;
                 }
 
                 // 伺服器是粗篩；照使用者開的修飾再比一次，比不中的就不是命中。
-                var definition = reader.GetString(1);
+                var definition = record.GetString(1);
                 if (query.Matcher.FindAll(definition, 0, 1).Count != 0)
                 {
                     matches.Add(new KeyValuePair<int, string>(objectId, definition));
                 }
-            }
+            },
+            new SqlQueryParameter(SqlCatalogSearchQueries.ModifiedAfterParameterName, DbType.DateTime, null),
+            new SqlQueryParameter(SqlCatalogSearchQueries.PatternParameterName, DbType.String, LikePattern(query.Text)));
 
-            return new SqlCatalogServerTextMatches(matches, unreadable);
-        }
-        catch (DbException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw new OperationCanceledException(cancellationToken);
-        }
-        catch (DbException exception)
-        {
-            SqlMetadataFailure.Report("伺服器端比對定義本文：" + connectionSource.DatabaseName, exception);
-            return null;
-        }
+        return new SqlCatalogServerTextMatches(matches, unreadable);
     }
 
     /// <summary>
@@ -110,19 +96,6 @@ public static class SqlCatalogServerTextSearch
         }
 
         return pattern.Append('%').ToString();
-    }
-
-    private static void AddParameter(IDbCommand command, string name, DbType type, object value)
-    {
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = name;
-        parameter.DbType = type;
-        parameter.Value = value;
-
-        // nvarchar(max)：使用者打得出比四千字還長的字串時，截斷的樣式會比到錯的東西。
-        if (type == DbType.String) parameter.Size = -1;
-
-        command.Parameters.Add(parameter);
     }
 }
 

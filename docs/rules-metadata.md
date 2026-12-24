@@ -11,6 +11,12 @@
   `OBJECTPROPERTY`／`COLUMNPROPERTY` 的東西要列進測試的 `LocalFunctionsAllowed`
   並寫明理由——那一族加不了限定字。理由見[相容與失敗](metadata-compatibility.md)。
 
+- **禁止**把值拼進要送出的 SQL。值走 `SqlQuerySession` 的參數；識別字不能參數化，一律用
+  `SqlIdentifier.Quote`；只能寫字面值的地方（`OPENQUERY` 的引數、交給使用者的指令碼）用
+  `SqlStringLiteral.Quote`，自己寫 `Replace("'", "''")` 就是多一份會漏的。名稱寫進註解走
+  `SqlScriptComment`：名稱可以含換行，第二行會離開註解變成可以執行的 SQL。
+  不引入 Dapper：需要的只有加參數與逐列讀，而這一層只依賴 `System.Data`。
+
 - **禁止**在資料不齊時輸出半份可以執行的東西。種類問
   `SqlObjectKinds.HasExecutableScript`、這一次查到的資料問
   `SqlObjectStructure.CanBuildExecutableScript`，任何一道不過就整段換成註解，

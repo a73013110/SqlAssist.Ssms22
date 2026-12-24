@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Data.Common;
 using System.Threading;
-using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Querying;
 
 namespace SqlAssist.Metadata.Dictionary;
@@ -81,26 +79,10 @@ GROUP BY p.object_id;";
     {
         if (connectionSource is null) throw new ArgumentNullException(nameof(connectionSource));
 
-        try
-        {
-            using var connection = connectionSource.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = includeRows ? Query + RowsQuery : Query;
-            command.CommandTimeout = commandTimeoutSeconds;
-
-            using var cancel = cancellationToken.Register(command.Cancel);
-            using var reader = command.ExecuteReader();
-            return Read(reader, cancellationToken);
-        }
-        catch (DbException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw new OperationCanceledException(cancellationToken);
-        }
-        catch (DbException exception)
-        {
-            SqlMetadataFailure.Report("讀取結構描述細節：" + connectionSource.DatabaseName, exception);
-            return null;
-        }
+        return SqlQuerySession.TryRun(
+            connectionSource, "讀取結構描述細節", connectionSource.DatabaseName, commandTimeoutSeconds, cancellationToken,
+            session => session.Read(
+                includeRows ? Query + RowsQuery : Query, (reader, _) => Read(reader, cancellationToken)));
     }
 
     /// <summary>讀三段或四段結果；有第四段就是有資料列數。與連線無關的那一半，測試用假資料列餵得進來。</summary>

@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Data;
-using System.Data.Common;
+using System.Linq;
 using System.Threading;
-using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Querying;
 
 namespace SqlAssist.Metadata.Dictionary;
@@ -90,62 +88,70 @@ public static class SqlDescriptionWriter
         if (changes is null) throw new ArgumentNullException(nameof(changes));
         if (changes.Count == 0) return SqlDescriptionWriteResult.Applied;
 
-        try
+        // 交易隨連線一起釋放時就退回了；失敗的路徑不再 Rollback，連線斷掉時那一句也會丟例外。
+        var result = SqlQuerySession.TryRun(
+            connectionSource, "寫回資料字典說明", connectionSource.DatabaseName, commandTimeoutSeconds, cancellationToken,
+            session => Write(session, changes),
+            out var failure);
+
+        return result ?? SqlDescriptionWriteResult.Failed(failure?.Message ?? "");
+    }
+
+    private static SqlDescriptionWriteResult Write(SqlQuerySession session, IReadOnlyList<SqlDescriptionChange> changes)
+    {
+        using var transaction = session.Connection.BeginTransaction();
+        session.Transaction = transaction;
+
+        var conflicts = FindConflicts(session, changes);
+
+        if (conflicts.Count > 0)
         {
-            using var connection = connectionSource.OpenConnection();
-            using var transaction = connection.BeginTransaction();
-
-            var conflicts = FindConflicts(connection, transaction, changes, commandTimeoutSeconds, cancellationToken);
-
-            if (conflicts.Count > 0)
-            {
-                transaction.Rollback();
-                return SqlDescriptionWriteResult.Conflicted(conflicts);
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-
-            using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = SqlDescriptionScript.Statements(changes, "\r\n");
-                command.CommandTimeout = commandTimeoutSeconds;
-                command.ExecuteNonQuery();
-            }
-
-            transaction.Commit();
-            return SqlDescriptionWriteResult.Applied;
+            transaction.Rollback();
+            return SqlDescriptionWriteResult.Conflicted(conflicts);
         }
-        catch (DbException exception)
+
+        foreach (var batch in Batches(changes))
         {
-            // 交易隨連線一起釋放時就退回了；這裡不再 Rollback，連線斷掉時那一句也會丟例外。
-            SqlMetadataFailure.Report("寫回資料字典說明：" + connectionSource.DatabaseName, exception);
-            return SqlDescriptionWriteResult.Failed(exception.Message);
+            var values = new SqlTextParameters();
+            session.Execute(SqlDescriptionScript.Statements(batch, NewLine, values.Write), values.ToArray());
+        }
+
+        transaction.Commit();
+        return SqlDescriptionWriteResult.Applied;
+    }
+
+    private const string NewLine = "\r\n";
+
+    /// <summary>一項變更最多帶幾個值：屬性名稱、說明、結構描述、物件、資料行。</summary>
+    private const int ValuesPerChange = 5;
+
+    /// <summary>照參數個數的上限切批；仍在同一個交易裡，任何一批失敗整批退回。</summary>
+    private static IEnumerable<IReadOnlyList<SqlDescriptionChange>> Batches(IReadOnlyList<SqlDescriptionChange> changes)
+    {
+        const int size = SqlTextParameters.MaximumPerCommand / ValuesPerChange;
+
+        for (var start = 0; start < changes.Count; start += size)
+        {
+            yield return changes.Skip(start).Take(size).ToArray();
         }
     }
 
-    private static List<SqlDescriptionConflict> FindConflicts(
-        IDbConnection connection,
-        IDbTransaction transaction,
-        IReadOnlyList<SqlDescriptionChange> changes,
-        int commandTimeoutSeconds,
-        CancellationToken cancellationToken)
+    private static List<SqlDescriptionConflict> FindConflicts(SqlQuerySession session, IReadOnlyList<SqlDescriptionChange> changes)
     {
         var current = new string[changes.Count];
+        var start = 0;
 
-        using (var command = connection.CreateCommand())
+        foreach (var batch in Batches(changes))
         {
-            command.Transaction = transaction;
-            command.CommandText = SqlDescriptionScript.CurrentValuesQuery(changes, "\r\n");
-            command.CommandTimeout = commandTimeoutSeconds;
+            var values = new SqlTextParameters();
+            var offset = start;
 
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var index = reader.GetInt32(0);
-                if (index >= 0 && index < current.Length) current[index] = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
-            }
+            session.ForEach(
+                SqlDescriptionScript.CurrentValuesQuery(batch, NewLine, values.Write),
+                record => current[offset + record.GetInt32(0)] = record.IsDBNull(1) ? string.Empty : record.GetString(1),
+                values.ToArray());
+
+            start += batch.Count;
         }
 
         var conflicts = new List<SqlDescriptionConflict>();

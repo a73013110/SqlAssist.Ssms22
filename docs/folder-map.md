@@ -18,7 +18,7 @@
 | `Statements/` | INSERT／MERGE／EXEC／函式展開與預留值 |
 | `Wildcards/` | `SELECT *` 的判斷與展開後的排版 |
 | `Settings/` | 設定 POCO、moniker、數值範圍與讀取 |
-| `Scripting/` | 指令碼選項、三組風格與它們的序列化 |
+| `Scripting/` | 指令碼選項、三組風格與它們的序列化、換行與註解的寫法 |
 | `Diagnostics/` | 版本、健康檢查與匿名診斷摘要 |
 | `Json/` | 最小 JSON 讀寫（Snippet 檔與註冊檔測試用） |
 | `Localization/` | 介面語言與產生的文字類別的執行期（`SqlText`、`SqlLanguage`）、資料型覆蓋檔（`SqlTextOverlay`）與依語言的快取 |

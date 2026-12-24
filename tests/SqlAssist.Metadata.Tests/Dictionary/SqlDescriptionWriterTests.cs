@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading;
 using SqlAssist.Metadata.Dictionary;
 using Xunit;
@@ -67,5 +68,45 @@ public sealed class SqlDescriptionWriterTests
         Assert.Equal(SqlDescriptionWriteStatus.Failed, result.Status);
         Assert.Equal("沒有 ALTER 權限。", result.Message);
         Assert.False(server.Committed);
+    }
+
+    /// <summary>使用者打的說明與物件名稱只以參數送出，本文裡一個字都沒有。</summary>
+    [Fact]
+    public void 說明不成為敘述的一部分()
+    {
+        var server = new FakeDictionaryServer();
+        var target = new SqlDescriptionTarget(SqlDictionaryObjectKind.Table, "dbo", "Loan'); DROP TABLE dbo.Copy; --");
+        var changes = new[] { new SqlDescriptionChange(target, null, "借閱'); DELETE dbo.Reader; --") };
+
+        SqlDescriptionWriter.Write(server, changes, CancellationToken.None);
+
+        Assert.Equal(2, server.Sent.Count);
+        Assert.All(server.Sent, sent =>
+        {
+            Assert.DoesNotContain("DROP TABLE", sent.Text);
+            Assert.DoesNotContain("DELETE", sent.Text);
+            Assert.DoesNotContain("N'", sent.Text);
+        });
+    }
+
+    /// <summary>參數個數有上限：分幾批送，衝突照樣對得回原本那一項。</summary>
+    [Fact]
+    public void 大量變更分批仍對得回原本的項目()
+    {
+        var changes = Enumerable.Range(0, 1000)
+            .Select(index => new SqlDescriptionChange(
+                new SqlDescriptionTarget(SqlDictionaryObjectKind.Table, "s" + index, "t" + index, "c" + index), null, "說明" + index))
+            .ToArray();
+        var server = new FakeDictionaryServer();
+
+        Assert.Equal(SqlDescriptionWriteStatus.Applied, SqlDescriptionWriter.Write(server, changes, CancellationToken.None).Status);
+        Assert.All(server.Sent, sent => Assert.InRange(sent.ParameterCount, 1, 2098));
+        Assert.Equal(
+            SqlDescriptionScript.Statements(changes, "\r\n").Trim(),
+            string.Join("\r\n\r\n", server.Executed.Select(text => text.Trim())));
+
+        server.Descriptions["s900.t900.c900"] = "別人寫的";
+        var conflict = Assert.Single(SqlDescriptionWriter.Write(server, changes, CancellationToken.None).Conflicts);
+        Assert.Same(changes[900], conflict.Change);
     }
 }

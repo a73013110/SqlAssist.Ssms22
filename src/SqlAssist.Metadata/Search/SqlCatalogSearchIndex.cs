@@ -283,27 +283,22 @@ public sealed class SqlCatalogSearchIndex
             return this;
         }
 
-        var operation = OpeningConnection;
+        var index = SqlQuerySession.TryRun(
+            connectionSource, OpeningConnection, DatabaseName, commandTimeoutSeconds, cancellationToken,
+            session =>
+            {
+                session.Step = LoadingDefinitions;
+                var definitions = ReadDefinitions(
+                    session, _byObjectId, previous: null, reusable: null, modifiedAfter: null,
+                    maxDefinitionBytes, cancellationToken, Phase(progress, 0, 1), ExpectedDefinitions(Objects));
 
-        try
-        {
-            using var connection = connectionSource.OpenConnection();
+                return new SqlCatalogSearchIndex(
+                    DatabaseName, Objects, Columns, Schemas, ModifiedThrough, definitions, textOnServer: definitions is null);
+            },
+            out var failure);
 
-            operation = LoadingDefinitions;
-            var definitions = ReadDefinitions(
-                connection, _byObjectId, previous: null, reusable: null, modifiedAfter: null,
-                maxDefinitionBytes, commandTimeoutSeconds, cancellationToken,
-                Phase(progress, 0, 1), ExpectedDefinitions(Objects));
-
-            return new SqlCatalogSearchIndex(
-                DatabaseName, Objects, Columns, Schemas, ModifiedThrough, definitions, textOnServer: definitions is null);
-        }
-        catch (DbException exception)
-        {
-            SqlMetadataFailure.Report(operation + "：" + DatabaseName, exception);
-            unavailableKind = SqlServerErrorCodes.Classify(exception);
-            return null;
-        }
+        unavailableKind = SqlServerErrorCodes.Classify(failure);
+        return index;
     }
 
     /// <summary>不問原因的那一版；只有「有沒有拿到」重要時用。</summary>
@@ -376,92 +371,92 @@ public sealed class SqlCatalogSearchIndex
             throw new ArgumentOutOfRangeException(nameof(maxDefinitionBytes));
         }
 
-        var databaseName = connectionSource.DatabaseName;
+        var index = SqlQuerySession.TryRun(
+            connectionSource, OpeningConnection, connectionSource.DatabaseName, commandTimeoutSeconds, cancellationToken,
+            session => LoadParts(session, previous, includeDefinitions, cancellationToken, maxDefinitionBytes, progress),
+            out var failure);
 
-        // 失敗訊息要指得出是哪一步。一路更新這個區域變數，比每一條查詢各包一個
-        // try/catch 少三層縮排，而且不會有哪一條忘了包。
-        var operation = OpeningConnection;
+        unavailableKind = SqlServerErrorCodes.Classify(failure);
+        return index;
+    }
 
-        try
+    /// <summary>連線已經開著：照順序讀物件、資料行、本文與結構描述。</summary>
+    private static SqlCatalogSearchIndex? LoadParts(
+        SqlQuerySession session,
+        SqlCatalogSearchIndex? previous,
+        bool includeDefinitions,
+        CancellationToken cancellationToken,
+        long maxDefinitionBytes,
+        Action<double>? progress)
+    {
+        // 名稱由開啟後的連線說了算（與資料庫清單同一條規矩）：物件總管那一條連線上沒有
+        // 初始目錄，來源交出來的是空字串，而這一份索引的建構子不收空名稱。那個
+        // ArgumentException 不是 DbException，下面的降級接不住，使用者看到的是
+        // 「『catalog』這一輪失敗：資料庫名稱不可為空。參數名稱: databaseName」——
+        // 一句他完全無從下手的話，而實際搜的就是這條連線的預設資料庫（通常是 master）。
+        if (session.Subject.Length == 0) session.Subject = session.Connection.Database ?? "";
+        var databaseName = session.Subject;
+
+        // 連開起來的連線都說不出自己在哪一個資料庫：一筆結果都組不出來（命中要帶著資料庫
+        // 名稱走），所以走既有的「這一輪讀不到」，不是讓建構子擲出接不住的例外。
+        if (databaseName.Length == 0) return null;
+
+        // 進度的三段：物件、資料行、本文。本文是最貴的一段，佔大部分；不搜本文時資料行佔大部分。
+        var textOnServer = includeDefinitions && previous?.TextOnServer == true;
+        var readsText = includeDefinitions && !textOnServer;
+        var columnsEnd = readsText ? 0.25 : 1;
+
+        session.Step = LoadingObjects;
+        var rows = ReadObjects(session, databaseName, out var modifiedThrough);
+        progress?.Invoke(columnsEnd * 0.3);
+
+        var objects = new List<SqlObjectInfo>(rows.Count);
+        var byObjectId = new Dictionary<int, SqlObjectInfo>(rows.Count);
+
+        foreach (var row in rows)
         {
-            using var connection = connectionSource.OpenConnection();
-
-            // 名稱由開啟後的連線說了算（與資料庫清單同一條規矩）：物件總管那一條連線上沒有
-            // 初始目錄，來源交出來的是空字串，而這一份索引的建構子不收空名稱。那個
-            // ArgumentException 不是 DbException，下面的降級接不住，使用者看到的是
-            // 「『catalog』這一輪失敗：資料庫名稱不可為空。參數名稱: databaseName」——
-            // 一句他完全無從下手的話，而實際搜的就是這條連線的預設資料庫（通常是 master）。
-            if (databaseName.Length == 0) databaseName = connection.Database ?? "";
-
-            // 連開起來的連線都說不出自己在哪一個資料庫：一筆結果都組不出來（命中要帶著資料庫
-            // 名稱走），所以走既有的「這一輪讀不到」，不是讓建構子擲出接不住的例外。
-            if (databaseName.Length == 0) return null;
-
-            // 進度的三段：物件、資料行、本文。本文是最貴的一段，佔大部分；不搜本文時資料行佔大部分。
-            var textOnServer = includeDefinitions && previous?.TextOnServer == true;
-            var readsText = includeDefinitions && !textOnServer;
-            var columnsEnd = readsText ? 0.25 : 1;
-
-            operation = LoadingObjects;
-            var rows = ReadObjects(
-                connection, databaseName, commandTimeoutSeconds, cancellationToken, out var modifiedThrough);
-            progress?.Invoke(columnsEnd * 0.3);
-
-            var objects = new List<SqlObjectInfo>(rows.Count);
-            var byObjectId = new Dictionary<int, SqlObjectInfo>(rows.Count);
-
-            foreach (var row in rows)
-            {
-                objects.Add(row.Info);
-                byObjectId[row.Info.ObjectId] = row.Info;
-            }
-
-            var reusable = previous?.ModifiedThrough is { } stamp ? Reusable(rows, previous, stamp) : null;
-            var modifiedAfter = reusable is null ? (DateTime?)null : previous!.ModifiedThrough;
-
-            operation = LoadingColumns;
-            var columns = ReadColumns(
-                connection, byObjectId, modifiedAfter, commandTimeoutSeconds, cancellationToken);
-
-            if (reusable is not null)
-            {
-                columns = MergeColumns(previous!.Columns, columns, reusable);
-            }
-
-            progress?.Invoke(columnsEnd);
-            SqlCatalogSearchDefinitions? definitions = null;
-
-            if (readsText)
-            {
-                operation = LoadingDefinitions;
-
-                // 上一份沒有第二段時，這一輪的第二段要整份撈——沿用的界線只對「上一份已經
-                // 有而且沒變更過」的那幾份成立。
-                var reusableDefinitions = previous?.Definitions is null ? null : reusable;
-
-                definitions = ReadDefinitions(
-                    connection, byObjectId, previous, reusableDefinitions,
-                    reusableDefinitions is null ? null : modifiedAfter,
-                    maxDefinitionBytes, commandTimeoutSeconds, cancellationToken,
-                    Phase(progress, columnsEnd, 1), ExpectedDefinitions(objects));
-
-                // 超過上限：整份不留，改由伺服器端比對。
-                textOnServer = definitions is null;
-            }
-
-            operation = LoadingSchemas;
-            var schemas = ReadSchemas(connection, commandTimeoutSeconds, cancellationToken);
-            progress?.Invoke(1);
-
-            return new SqlCatalogSearchIndex(
-                databaseName, objects, columns, schemas, modifiedThrough, definitions, textOnServer);
+            objects.Add(row.Info);
+            byObjectId[row.Info.ObjectId] = row.Info;
         }
-        catch (DbException exception)
+
+        var reusable = previous?.ModifiedThrough is { } stamp ? Reusable(rows, previous, stamp) : null;
+        var modifiedAfter = reusable is null ? (DateTime?)null : previous!.ModifiedThrough;
+
+        session.Step = LoadingColumns;
+        var columns = ReadColumns(session, byObjectId, modifiedAfter);
+
+        if (reusable is not null)
         {
-            SqlMetadataFailure.Report(operation + "：" + databaseName, exception);
-            unavailableKind = SqlServerErrorCodes.Classify(exception);
-            return null;
+            columns = MergeColumns(previous!.Columns, columns, reusable);
         }
+
+        progress?.Invoke(columnsEnd);
+        SqlCatalogSearchDefinitions? definitions = null;
+
+        if (readsText)
+        {
+            session.Step = LoadingDefinitions;
+
+            // 上一份沒有第二段時，這一輪的第二段要整份撈——沿用的界線只對「上一份已經
+            // 有而且沒變更過」的那幾份成立。
+            var reusableDefinitions = previous?.Definitions is null ? null : reusable;
+
+            definitions = ReadDefinitions(
+                session, byObjectId, previous, reusableDefinitions,
+                reusableDefinitions is null ? null : modifiedAfter,
+                maxDefinitionBytes, cancellationToken,
+                Phase(progress, columnsEnd, 1), ExpectedDefinitions(objects));
+
+            // 超過上限：整份不留，改由伺服器端比對。
+            textOnServer = definitions is null;
+        }
+
+        session.Step = LoadingSchemas;
+        var schemas = session.ReadList(SqlMetadataQueries.Schemas, record => record.GetString(0));
+        progress?.Invoke(1);
+
+        return new SqlCatalogSearchIndex(
+            databaseName, objects, columns, schemas, modifiedThrough, definitions, textOnServer);
     }
 
     /// <summary>
@@ -521,42 +516,31 @@ public sealed class SqlCatalogSearchIndex
     /// 而回報一筆掛在「不知道是什麼」上的結果，使用者點下去也沒有東西可以打開。
     /// 這與第一層快照對未知種類的處置一致。
     /// </remarks>
-    private static List<ObjectRow> ReadObjects(
-        IDbConnection connection,
-        string databaseName,
-        int commandTimeoutSeconds,
-        CancellationToken cancellationToken,
-        out DateTime? modifiedThrough)
+    private static List<ObjectRow> ReadObjects(SqlQuerySession session, string databaseName, out DateTime? modifiedThrough)
     {
         var rows = new List<ObjectRow>();
         DateTime? stamp = null;
 
-        using (var command = CreateCommand(connection, SqlCatalogSearchQueries.Objects, commandTimeoutSeconds))
-        using (var reader = command.ExecuteReader())
+        session.ForEach(SqlCatalogSearchQueries.Objects, record =>
         {
-            while (reader.Read())
+            // 前四欄與第一層的物件查詢一致，對應直接共用——「哪一欄是什麼」
+            // 只寫一份，加欄位時不會有一邊忘了改。
+            var info = SqlMetadataReader.ReadObject(record, databaseName);
+
+            if (info.Kind == SqlObjectKind.Unknown)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                // 前四欄與第一層的物件查詢一致，對應直接共用——「哪一欄是什麼」
-                // 只寫一份，加欄位時不會有一邊忘了改。
-                var info = SqlMetadataReader.ReadObject(reader, databaseName);
-
-                if (info.Kind == SqlObjectKind.Unknown)
-                {
-                    continue;
-                }
-
-                DateTime? modifiedAt = reader.IsDBNull(4) ? null : reader.GetDateTime(4);
-
-                if (modifiedAt is { } at && (stamp is null || at > stamp.Value))
-                {
-                    stamp = at;
-                }
-
-                rows.Add(new ObjectRow(info, modifiedAt));
+                return;
             }
-        }
+
+            DateTime? modifiedAt = record.IsDBNull(4) ? null : record.GetDateTime(4);
+
+            if (modifiedAt is { } at && (stamp is null || at > stamp.Value))
+            {
+                stamp = at;
+            }
+
+            rows.Add(new ObjectRow(info, modifiedAt));
+        });
 
         modifiedThrough = stamp;
         return rows;
@@ -567,11 +551,7 @@ public sealed class SqlCatalogSearchIndex
     /// 因而沒有進索引的物件。掛一筆「不知道屬於誰」的資料行上去，畫面上會出現一列沒有位置的結果。
     /// </remarks>
     private static List<SqlCatalogSearchColumn> ReadColumns(
-        IDbConnection connection,
-        Dictionary<int, SqlObjectInfo> byObjectId,
-        DateTime? modifiedAfter,
-        int commandTimeoutSeconds,
-        CancellationToken cancellationToken)
+        SqlQuerySession session, Dictionary<int, SqlObjectInfo> byObjectId, DateTime? modifiedAfter)
     {
         var columns = new List<SqlCatalogSearchColumn>();
 
@@ -580,19 +560,16 @@ public sealed class SqlCatalogSearchIndex
             return columns;
         }
 
-        using var command = CreateCommand(
-            connection, SqlCatalogSearchQueries.Columns, commandTimeoutSeconds, modifiedAfter);
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (byObjectId.TryGetValue(reader.GetInt32(0), out var owner))
+        session.ForEach(
+            SqlCatalogSearchQueries.Columns,
+            record =>
             {
-                columns.Add(new SqlCatalogSearchColumn(owner, reader.GetString(1)));
-            }
-        }
+                if (byObjectId.TryGetValue(record.GetInt32(0), out var owner))
+                {
+                    columns.Add(new SqlCatalogSearchColumn(owner, record.GetString(1)));
+                }
+            },
+            ModifiedAfter(modifiedAfter));
 
         return columns;
     }
@@ -603,13 +580,12 @@ public sealed class SqlCatalogSearchIndex
     /// <param name="expected">大約會讀到幾列；只用來估進度，讀得比它多時進度停在 1。</param>
     /// <returns>超過位元組上限時為 null：這個資料庫改由伺服器端比對本文。</returns>
     private static SqlCatalogSearchDefinitions? ReadDefinitions(
-        IDbConnection connection,
+        SqlQuerySession session,
         Dictionary<int, SqlObjectInfo> byObjectId,
         SqlCatalogSearchIndex? previous,
         HashSet<int>? reusable,
         DateTime? modifiedAfter,
         long maxDefinitionBytes,
-        int commandTimeoutSeconds,
         CancellationToken cancellationToken,
         Action<double>? progress,
         int expected)
@@ -624,37 +600,40 @@ public sealed class SqlCatalogSearchIndex
             }
         }
 
-        using var command = CreateCommand(
-            connection, SqlCatalogSearchQueries.Definitions, commandTimeoutSeconds, modifiedAfter);
-        using var reader = command.ExecuteReader();
-        var read = builder.Count;
-
-        while (reader.Read())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var objectId = reader.GetInt32(0);
-
-            // 種類認不得而沒有進索引的物件，它的定義本文也不必留：沒有地方可以掛那一筆命中。
-            if (byObjectId.ContainsKey(objectId))
+        return session.Read<SqlCatalogSearchDefinitions?>(
+            SqlCatalogSearchQueries.Definitions,
+            (reader, command) =>
             {
-                if (reader.IsDBNull(1)) builder.AddUnreadable(objectId);
-                else builder.Add(objectId, reader.GetString(1));
-            }
+                var read = builder.Count;
 
-            if (builder.IsOverflowed)
-            {
-                // 剩下的列不必讀：這個資料庫改由伺服器端比對。先取消再關閉讀取器，
-                // 否則關閉時會把剩下的幾百 MB 照樣從網路上讀完。
-                command.Cancel();
-                return null;
-            }
+                while (reader.Read())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
 
-            if ((++read & 0xFF) == 0 && expected > 0) progress?.Invoke(Math.Min(1, (double)read / expected));
-        }
+                    var objectId = reader.GetInt32(0);
 
-        progress?.Invoke(1);
-        return builder.Build();
+                    // 種類認不得而沒有進索引的物件，它的定義本文也不必留：沒有地方可以掛那一筆命中。
+                    if (byObjectId.ContainsKey(objectId))
+                    {
+                        if (reader.IsDBNull(1)) builder.AddUnreadable(objectId);
+                        else builder.Add(objectId, reader.GetString(1));
+                    }
+
+                    if (builder.IsOverflowed)
+                    {
+                        // 剩下的列不必讀：這個資料庫改由伺服器端比對。先取消再關閉讀取器，
+                        // 否則關閉時會把剩下的幾百 MB 照樣從網路上讀完。
+                        command.Cancel();
+                        return null;
+                    }
+
+                    if ((++read & 0xFF) == 0 && expected > 0) progress?.Invoke(Math.Min(1, (double)read / expected));
+                }
+
+                progress?.Invoke(1);
+                return builder.Build();
+            },
+            ModifiedAfter(modifiedAfter));
     }
 
     /// <summary>大約會有幾列定義本文；只用來估進度。</summary>
@@ -683,50 +662,13 @@ public sealed class SqlCatalogSearchIndex
     private static Action<double>? Phase(Action<double>? progress, double start, double end) =>
         progress is null ? null : fraction => progress(start + (end - start) * fraction);
 
-    private static List<string> ReadSchemas(
-        IDbConnection connection, int commandTimeoutSeconds, CancellationToken cancellationToken)
-    {
-        var schemas = new List<string>();
-
-        using var command = CreateCommand(connection, SqlMetadataQueries.Schemas, commandTimeoutSeconds);
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            schemas.Add(reader.GetString(0));
-        }
-
-        return schemas;
-    }
-
     /// <remarks>
-    /// 有參數的查詢一律在這裡綁值，不留給呼叫端：漏綁的症狀是執行期的「必須宣告純量變數」，
-    /// 而那是 <see cref="DbException"/>，會被降級成「這一輪沒有資料」——搜尋對那個資料庫
-    /// 安靜地空掉。型別明著指定（傳 NULL 時推不出來），而且一定要是
-    /// <see cref="DbType.DateTime"/>，與 <c>modify_date</c> 同一種：它的刻度是 1/300 秒，讀回來時四捨五入到毫秒，
-    /// 伺服器上的 <c>.006667</c> 到這裡是 <c>.007</c>。用 <c>datetime2</c> 送回去比，那個物件自己就不在界線之內了，
-    /// 重新整理之後它的資料行與定義本文會消失；同一種型別送回去會落回原來那個刻度。
+    /// 型別一定要是 <see cref="DbType.DateTime"/>，與 <c>modify_date</c> 同一種：它的刻度是 1/300 秒，
+    /// 讀回來時四捨五入到毫秒，伺服器上的 <c>.006667</c> 到這裡是 <c>.007</c>。用 <c>datetime2</c> 送回去比，
+    /// 那個物件自己就不在界線之內了，重新整理之後它的資料行與定義本文會消失；同一種型別送回去會落回原來那個刻度。
     /// </remarks>
-    private static IDbCommand CreateCommand(
-        IDbConnection connection, string commandText, int commandTimeoutSeconds, DateTime? modifiedAfter = null)
-    {
-        var command = connection.CreateCommand();
-        command.CommandText = commandText;
-        command.CommandTimeout = commandTimeoutSeconds;
-
-        if (commandText.IndexOf(SqlCatalogSearchQueries.ModifiedAfterParameterName, StringComparison.Ordinal) < 0)
-        {
-            return command;
-        }
-
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = SqlCatalogSearchQueries.ModifiedAfterParameterName;
-        parameter.DbType = DbType.DateTime;
-        parameter.Value = modifiedAfter.HasValue ? modifiedAfter.Value : (object)DBNull.Value;
-        command.Parameters.Add(parameter);
-        return command;
-    }
+    private static SqlQueryParameter ModifiedAfter(DateTime? modifiedAfter) =>
+        new(SqlCatalogSearchQueries.ModifiedAfterParameterName, DbType.DateTime, modifiedAfter);
 
     /// <summary>物件查詢的一列：識別欄位加上它自己的版本戳。</summary>
     /// <remarks>

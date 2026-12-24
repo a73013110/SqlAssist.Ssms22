@@ -109,6 +109,19 @@ public sealed class ResultGridScriptTests
         Assert.DoesNotContain("CREATE TABLE #", script);
     }
 
+    /// <summary>失敗原因裡帶著欄名；欄名有換行時每一行都還是註解。</summary>
+    [Fact]
+    public void ColumnNameWithLineBreakStaysInComment()
+    {
+        var script = SqlTempTableScript.Build(Table(
+            new[] { ("Shape\r\nDROP TABLE t", "geography") },
+            new[] { new object?[] { new Uri("https://example.invalid") } }));
+
+        Assert.All(
+            script.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries),
+            line => Assert.StartsWith("--", line));
+    }
+
     /// <remarks>
     /// 型別問不出來也一樣拒絕。猜一個型別的話 <c>CREATE TABLE</c> 產得出來，
     /// 但對不上原本的資料。

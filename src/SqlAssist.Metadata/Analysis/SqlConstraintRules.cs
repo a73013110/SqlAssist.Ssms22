@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SqlAssist.Core.Keywords;
+using SqlAssist.Core.Parsing;
 using SqlAssist.Metadata.Model;
 
 namespace SqlAssist.Metadata.Analysis;
@@ -184,7 +185,7 @@ public sealed class SqlEnumWithoutCheckRule : ISqlSchemaRule
     /// </remarks>
     private static bool HasCheck(SqlObjectStructure structure, string columnName)
     {
-        var quoted = "[" + columnName + "]";
+        var quoted = SqlIdentifier.Quote(columnName);
 
         foreach (var check in structure.CheckConstraints)
         {

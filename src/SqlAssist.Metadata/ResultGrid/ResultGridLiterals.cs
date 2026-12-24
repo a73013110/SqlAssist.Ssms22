@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using SqlAssist.Core.Parsing;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Metadata.ResultGrid;
 
@@ -100,13 +101,13 @@ internal static class ResultGridLiterals
     public static string Unavailable(string headline, params string[] reasons)
     {
         var builder = new StringBuilder();
-        builder.Append("-- ").AppendLine(headline);
+        SqlScriptComment.AppendLine(builder, headline, Environment.NewLine);
 
         foreach (var reason in reasons)
         {
             if (!string.IsNullOrEmpty(reason))
             {
-                builder.Append("-- ").AppendLine(reason);
+                SqlScriptComment.AppendLine(builder, reason, Environment.NewLine);
             }
         }
 
@@ -118,9 +119,12 @@ internal static class ResultGridLiterals
     {
         var columns = table.Columns.Count;
         var rows = table.Rows.Count;
-        builder.Append("-- ").AppendLine(table.IsWholeResult
-            ? ResultGridText.SourceWholeResult(columns, rows)
-            : ResultGridText.SourceSelection(columns, rows));
+        SqlScriptComment.AppendLine(
+            builder,
+            table.IsWholeResult
+                ? ResultGridText.SourceWholeResult(columns, rows)
+                : ResultGridText.SourceSelection(columns, rows),
+            Environment.NewLine);
     }
 
     /// <summary>把識別字清單寫成 <c>[a], [b], [c]</c>。</summary>

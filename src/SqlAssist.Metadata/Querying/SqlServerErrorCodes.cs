@@ -1,13 +1,15 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Data.Common;
+using System.Linq;
 using System.Reflection;
 using SqlAssist.Core.Search;
 
 namespace SqlAssist.Metadata.Querying;
 
 /// <summary>
-/// 伺服器說的那句話是不是「權限不足」。
+/// 伺服器說的那句話是不是「權限不足」，或只是等太久。
 /// </summary>
 /// <remarks>
 /// 連不上、逾時與權限不足都是 <see cref="DbException"/>，都被降級成「這一輪沒有資料」，
@@ -42,57 +44,51 @@ internal static class SqlServerErrorCodes
     /// </remarks>
     private static readonly int[] Denied = { 229, 230, 262, 297, 300, 916, 4060 };
 
+    /// <summary>驅動程式等到逾時時給的「錯誤碼」；不是伺服器送來的。</summary>
+    private const int Timeout = -2;
+
     /// <summary>
     /// 這個例外是不是權限問題；分不出來一律 <see cref="SearchUnavailableKind.Unknown"/>。
     /// </summary>
+    internal static SearchUnavailableKind Classify(DbException? exception) =>
+        IsDenied(exception) ? SearchUnavailableKind.Denied : SearchUnavailableKind.Unknown;
+
     /// <remarks>
     /// 一批裡只要有一個權限碼就算權限：被拒的那一條查詢失敗之後，伺服器常常再附上
     /// 幾句衍生訊息，而只看頂層那一個（＝第一個）會被它們擋掉。
+    /// </remarks>
+    internal static bool IsDenied(DbException? exception) => ReadNumbers(exception).Any(Denied.Contains);
+
+    internal static bool IsTimeout(DbException? exception) => ReadNumbers(exception).Contains(Timeout);
+
+    /// <summary>例外帶著的每一個錯誤碼；讀不出來時是空的。</summary>
+    /// <remarks>
+    /// 有錯誤清單就不再問頂層的 <c>Number</c>：它就是清單裡的第一個。
     ///
     /// 反射失敗不擲出。認不得的例外型別（另一種驅動程式、測試的替身）只是分不出來，
-    /// 而分不出來已經有一個值可以回；在降級路徑上再丟一次例外，正是這一族要避免的事。
+    /// 在降級路徑上再丟一次例外，正是這一族要避免的事。
     /// </remarks>
-    internal static SearchUnavailableKind Classify(DbException exception)
+    private static IReadOnlyList<int> ReadNumbers(DbException? exception)
     {
-        if (exception is null) return SearchUnavailableKind.Unknown;
+        if (exception is null) return Array.Empty<int>();
 
         try
         {
-            if (ReadProperty(exception.GetType(), "Errors")?.GetValue(exception) is IEnumerable errors)
-            {
-                foreach (var error in errors)
-                {
-                    if (error is not null && IsDenied(ReadNumber(error))) return SearchUnavailableKind.Denied;
-                }
+            var sources = ReadProperty(exception.GetType(), "Errors")?.GetValue(exception) is IEnumerable errors
+                ? errors.Cast<object?>()
+                : new object?[] { exception };
 
-                // 有錯誤清單而裡面一個權限碼都沒有：那就是別的原因。再問頂層的 Number
-                // 沒有意義——它就是清單裡的第一個。
-                return SearchUnavailableKind.Unknown;
-            }
-
-            return IsDenied(ReadNumber(exception)) ? SearchUnavailableKind.Denied : SearchUnavailableKind.Unknown;
+            return sources.Select(ReadNumber).OfType<int>().ToArray();
         }
         catch (Exception)
         {
-            return SearchUnavailableKind.Unknown;
+            return Array.Empty<int>();
         }
-    }
-
-    private static bool IsDenied(int? number)
-    {
-        if (number is not { } value) return false;
-
-        foreach (var denied in Denied)
-        {
-            if (denied == value) return true;
-        }
-
-        return false;
     }
 
     /// <summary><c>Number</c> 不是 <see cref="int"/> 就當成沒有；不轉型也不猜。</summary>
-    private static int? ReadNumber(object instance) =>
-        ReadProperty(instance.GetType(), "Number")?.GetValue(instance) is int number ? number : null;
+    private static int? ReadNumber(object? instance) =>
+        instance is not null && ReadProperty(instance.GetType(), "Number")?.GetValue(instance) is int number ? number : null;
 
     private static PropertyInfo? ReadProperty(Type type, string name)
     {

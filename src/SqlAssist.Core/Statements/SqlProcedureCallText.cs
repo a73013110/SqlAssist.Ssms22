@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
 using SqlAssist.Core.Parsing;
+using SqlAssist.Core.Scripting;
 
 namespace SqlAssist.Core.Statements;
 
@@ -95,7 +96,7 @@ public static class SqlProcedureCallText
             var assignment = assignments[index] + (index == parameters.Count - 1 ? string.Empty : ",");
             builder.Append(assignment);
             builder.Append(' ', widest - assignment.Length + 1);
-            builder.Append("-- ").Append(Comment(parameters[index]));
+            SqlScriptComment.AppendTrailing(builder, Comment(parameters[index]));
 
             if (index != parameters.Count - 1)
             {
