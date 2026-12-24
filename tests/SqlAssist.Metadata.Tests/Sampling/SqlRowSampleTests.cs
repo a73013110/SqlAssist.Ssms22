@@ -147,6 +147,7 @@ public sealed class SqlRowSampleTests
     [InlineData("ntext", 16, "SUBSTRING([c], 1, 201)")]
     [InlineData("nvarchar", 100, "[c]")]
     [InlineData("xml", -1, "SUBSTRING(CONVERT(nvarchar(max), [c]), 1, 201)")]
+    [InlineData("sql_variant", 8016, "SUBSTRING(CASE WHEN SQL_VARIANT_PROPERTY([c], 'BaseType') IN ('binary', 'varbinary') THEN CONVERT(nvarchar(max), CONVERT(varbinary(8000), [c]), 1) ELSE CONVERT(nvarchar(max), [c], 121) END, 1, 201)")]
     [InlineData("geography", -1, "SUBSTRING(CONVERT(nvarchar(max), [c], 121), 1, 201)")]
     [InlineData("varbinary", -1, "DATALENGTH([c])")]
     [InlineData("varbinary", 16, "[c]")]
@@ -291,8 +292,16 @@ public sealed class SqlRowSampleTests
     [InlineData(SqlObjectKind.CommonTableExpression, null, false)]
     [InlineData(SqlObjectKind.InlineTableFunction, null, false)]
     public void 只有這台伺服器上已經有列的物件看得到資料(SqlObjectKind kind, string? serverName, bool expected) =>
+        Assert.Equal(expected, SqlRowSampleSource.Supports(new SqlObjectStructure(new SqlObjectDetail(
+            new SqlObjectInfo(1, "dbo", "Loan", kind, serverName is null ? null : "Library", serverName), new[] { LoanNo }))));
+
+    /// <summary>暫存資料表手上的欄位來自指令碼，讀不出來不代表沒有；其他的沒有欄位就是沒有東西可讀。</summary>
+    [Theory]
+    [InlineData(SqlObjectKind.Table, false)]
+    [InlineData(SqlObjectKind.TemporaryTable, true)]
+    public void 讀不出欄位時只有暫存資料表照樣看得到資料(SqlObjectKind kind, bool expected) =>
         Assert.Equal(expected, SqlRowSampleSource.Supports(
-            new SqlObjectInfo(1, "dbo", "Loan", kind, serverName is null ? null : "Library", serverName)));
+            new SqlObjectStructure(new SqlObjectDetail(new SqlObjectInfo(1, "", "#Loan", kind)))));
 
     [Fact]
     public void 主索引鍵排最前面_其餘照資料表的次序()

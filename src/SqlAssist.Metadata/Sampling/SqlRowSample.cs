@@ -35,6 +35,15 @@ public sealed class SqlRowSampleRequest
     /// <summary>使用者明白說要整張表找；大表會讀得比較久。</summary>
     public bool SearchWhole { get; }
 
+    /// <summary>
+    /// 會執行使用者寫的運算式：他打的條件，或資料表定義裡的計算資料行。
+    /// </summary>
+    /// <remarks>
+    /// 其餘的都是我們自己組、欄名核對過的查詢。運算式碰到轉不過去的值時，SQL Server 會回復整個交易，
+    /// 而計算資料行光是選取就會算；<c>PERSISTED</c> 的也算在內，它存不存、重不重算由最佳化工具決定。
+    /// </remarks>
+    internal bool RunsUserExpressions => !Condition.IsEmpty || Source.Columns.Any(column => column.Column.IsComputed);
+
     /// <summary>讀多久還沒好就停。</summary>
     public int TimeoutSeconds => (Source.IsSessionBound, SearchWhole) switch
     {

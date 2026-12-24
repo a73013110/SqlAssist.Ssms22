@@ -364,7 +364,7 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
             return;
         }
 
-        if (result is { Failure: SqlRowSampleFailureKind.Server or SqlRowSampleFailureKind.ConditionRefused } &&
+        if (result is { Failure: SqlRowSampleFailureKind.Server or SqlRowSampleFailureKind.ExpressionRefused } &&
             !request.Condition.IsEmpty)
         {
             // 多半是欄名打錯或型別轉不過去：問題在條件，說明就寫在條件下面，原本那一批留著對照。

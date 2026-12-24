@@ -229,8 +229,7 @@ public sealed class SqlObjectLookup
     /// </summary>
     /// <remarks>只問資料來源：<c>EXEC #p</c> 是暫存程序，光看名稱分不出來。</remarks>
     private SqlObjectDetail? FindScriptSource(SqlTableReference table) =>
-        Declarations.Find(table.ObjectName, table.Start) ??
-        (table.ObjectName.StartsWith("#", StringComparison.Ordinal) ? SqlScriptTableDetail.CreateUndeclared(table.ObjectName) : null);
+        Declarations.Find(table.ObjectName, table.Start) ?? SqlScriptTableDetail.CreateUndeclared(table.ObjectName);
 
     /// <summary>
     /// 把沒有限定字的識別字解析成這條敘述某個資料來源的欄位。

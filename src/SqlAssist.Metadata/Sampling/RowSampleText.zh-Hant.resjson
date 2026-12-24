@@ -18,5 +18,5 @@
   "TableNotFound": "這個查詢視窗裡還沒有 {name}，或它已經卸除。先執行建立它的那一段，再試一次。",
   // SHOWPLAN、NOEXEC、FMTONLY 是 SET 選項的名稱。
   "NotExecuting": "這個查詢視窗設成不執行（SHOWPLAN、NOEXEC 或 FMTONLY），讀不到資料。",
-  "OpenTransaction": "這個查詢視窗有還沒結束的交易，先不套用條件：條件一出錯，SQL Server 會回復整個交易。提交或回復之後再試。"
+  "OpenTransaction": "這個查詢視窗有還沒結束的交易，先不執行條件與計算資料行：其中的運算式一出錯，SQL Server 會回復整個交易。提交或回復之後再試。"
 }

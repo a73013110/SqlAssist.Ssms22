@@ -232,7 +232,7 @@ public sealed class SqlRowSampleViewTests
             view.Click(RowPreviewText.Retry);
             Assert.Equal(3, view.Grid.Items.Count);
 
-            view.Host.Answer = _ => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.ConditionRefused, "有交易");
+            view.Host.Answer = _ => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.ExpressionRefused, "有交易");
             view.Type("Amount = 1");
             view.Press(Key.Enter);
             Assert.Equal(3, view.Grid.Items.Count);

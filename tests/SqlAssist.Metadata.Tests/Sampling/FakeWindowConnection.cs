@@ -14,6 +14,9 @@ internal sealed class FakeWindowConnection : FakeDbConnection
     /// <summary>這條連線上有哪些欄位；null 代表沒有這張表。</summary>
     public (string Name, string Type)[]? Columns { get; set; } = { ("LoanNo", "int"), ("ReaderNo", "varchar") };
 
+    /// <summary>哪一欄是計算資料行；null 代表沒有。</summary>
+    public string? ComputedColumn { get; set; }
+
     public int OpenTransactions { get; set; }
 
     /// <summary><c>NOEXEC</c>、<c>SHOWPLAN</c>：命令送得出去，一列都不會回來。</summary>
@@ -72,7 +75,7 @@ internal sealed class FakeWindowConnection : FakeDbConnection
         foreach (var (column, order) in (Columns ?? Array.Empty<(string, string)>()).Select((column, order) => (column, order)))
         {
             table.Rows.Add(
-                order + 1, column.Item1, column.Item2, (short)10, (byte)0, (byte)0, true, false, false, order == 0, null, null, false);
+                order + 1, column.Item1, column.Item2, (short)10, (byte)0, (byte)0, true, false, column.Item1 == ComputedColumn, order == 0, null, null, false);
         }
 
         return table;

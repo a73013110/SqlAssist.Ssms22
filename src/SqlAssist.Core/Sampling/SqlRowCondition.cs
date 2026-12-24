@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
+using SqlAssist.Core.Parsing;
 
 namespace SqlAssist.Core.Sampling;
 
@@ -242,7 +243,7 @@ public sealed class SqlRowCondition
 
                 // 另一條連線看不到查詢視窗裡建立的東西；等伺服器回「無效的物件名稱」
                 // 只會讓使用者去查一張明明存在的暫存資料表。
-                case NamedTableReference { SchemaObject.BaseIdentifier.Value: { Length: > 0 } name } when !_inQueryWindow && name[0] == '#':
+                case NamedTableReference { SchemaObject.BaseIdentifier.Value: { } name } when !_inQueryWindow && SqlIdentifier.IsTemporary(name):
                     Error ??= ConditionText.OtherSession(name);
                     break;
             }

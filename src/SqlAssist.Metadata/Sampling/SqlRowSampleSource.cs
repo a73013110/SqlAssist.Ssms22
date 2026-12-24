@@ -14,7 +14,7 @@ public sealed class SqlRowSampleSource
     public SqlRowSampleSource(SqlObjectStructure structure)
     {
         if (structure is null) throw new ArgumentNullException(nameof(structure));
-        if (!Supports(structure.Object)) throw new ArgumentException(structure.Object.Kind.ToString(), nameof(structure));
+        if (!Supports(structure)) throw new ArgumentException(structure.Object.Kind.ToString(), nameof(structure));
 
         Object = structure.Object;
         // 暫存資料表沒有記憶體最佳化或外部資料表那些形式。
@@ -64,11 +64,19 @@ public sealed class SqlRowSampleSource
     /// 要看到資料都得重跑他寫的東西，而那段程式可能寫入資料。
     ///
     /// 連結伺服器上的不列：抽頁與估計列數都要在那一台上做，從這一台只能把整張表拉過來。
+    ///
+    /// 暫存資料表不看有沒有欄位：手上那一份來自指令碼，常常讀不出來，真正的欄位讀的時候才問。
     /// </remarks>
-    public static bool Supports(SqlObjectInfo target)
+    public static bool Supports(SqlObjectStructure structure)
     {
-        if (target is null) throw new ArgumentNullException(nameof(target));
-        return target.Kind is SqlObjectKind.Table or SqlObjectKind.View or SqlObjectKind.TemporaryTable && target.ServerName is null;
+        if (structure is null) throw new ArgumentNullException(nameof(structure));
+
+        return structure.Object.ServerName is null && structure.Object.Kind switch
+        {
+            SqlObjectKind.Table or SqlObjectKind.View => structure.Columns.Count > 0,
+            SqlObjectKind.TemporaryTable => true,
+            _ => false
+        };
     }
 
     /// <summary>同一張表、欄位也一樣；畫面靠它決定要不要留著使用者調過的欄寬與排序。</summary>

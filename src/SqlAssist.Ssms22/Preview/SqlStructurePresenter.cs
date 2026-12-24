@@ -177,14 +177,14 @@ internal sealed class SqlStructurePresenter : ISqlRowSampleHost, IDisposable
         // 先讓「讀取中」畫出來；接下來這段時間畫面不會更新。
         await _dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, cancellationToken).Task.ConfigureAwait(true);
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         var window = SqlWindowSession.Find(moniker);
 
-        return window switch
-        {
-            { IsBusy: true } => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Unavailable, RowPreviewText.WindowBusy),
-            { Connection: { } connection } => SqlRowSampleLoader.LoadFromSession(connection, request),
-            _ => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Unavailable, RowPreviewText.WindowUnavailable)
-        };
+        return window.Use(connection => SqlRowSampleLoader.LoadFromSession(connection, request)) ??
+               SqlRowSampleResult.Failed(
+                   SqlRowSampleFailureKind.Unavailable,
+                   window.IsBusy ? RowPreviewText.WindowBusy : RowPreviewText.WindowUnavailable);
     }
 
     /// <remarks>

@@ -49,6 +49,15 @@ internal static class SsmsReflection
     public static object? Property(object instance, string name) =>
         instance.GetType().GetProperty(name, Any)?.GetValue(instance);
 
+    /// <summary>寫一個屬性；沒有這個屬性或不能寫時回傳 <c>false</c>。</summary>
+    public static bool SetProperty(object instance, string name, object value)
+    {
+        if (instance.GetType().GetProperty(name, Any) is not { CanWrite: true } property) return false;
+
+        property.SetValue(instance, value);
+        return true;
+    }
+
     /// <summary>讀一個欄位，基底型別宣告的也算；沒有這個欄位時回傳 <c>null</c>。</summary>
     public static object? Field(object instance, string name) =>
         instance.GetType().GetField(name, Any)?.GetValue(instance);

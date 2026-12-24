@@ -68,7 +68,14 @@ public static class SqlIdentifier
     /// </remarks>
     public static bool IsScriptScoped(string name)
     {
-        return !string.IsNullOrEmpty(name) && (name[0] == '#' || IsVariable(name));
+        return !string.IsNullOrEmpty(name) && (IsTemporary(name) || IsVariable(name));
+    }
+
+    /// <summary>名稱是不是暫存物件：井號開頭，<c>##</c> 的也算。</summary>
+    /// <remarks>資料表與程序都這樣取名，光看名稱分不出是哪一種。</remarks>
+    public static bool IsTemporary(string name)
+    {
+        return !string.IsNullOrEmpty(name) && name[0] == '#';
     }
 
     /// <summary>名稱是不是變數：小老鼠開頭，包含資料表變數。</summary>

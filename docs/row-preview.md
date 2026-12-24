@@ -25,15 +25,18 @@
 （`Ssms22/Connections/SqlWindowSession`；SSMS 公開的服務每次都交回新連線，只能反射）。`##` 開頭的走同一條。
 欄位、索引與大小每次重問 `tempdb`：同一個名稱常常卸除再建成另一個樣子，`SELECT … INTO` 在文字裡也沒有型別。
 
-借用不得留下痕跡，規則集中在 `Metadata/Querying/SqlQuerySession.TryRunOn`：
+借用不得留下痕跡，也不得害到他的交易：
 
-- 命令一定帶參數，驅動程式才會走 `sp_executesql`，裡面的 `SET` 回來時自動還原。沒有參數的命令是一般批次，
-  隔離層級與 `XACT_ABORT` 會留在使用者身上。
-- 使用者有還沒結束的交易時**不執行他打的條件**：型別轉不過去、欄名打錯都會讓 SQL Server 回復整個交易，
-  `XACT_ABORT OFF` 也擋不住。沒有條件的查詢由我們組、欄名剛核對過，照樣可以看。
+- 命令一定帶參數，驅動程式才會走 `sp_executesql`，裡面的 `SET` 回來時自動還原（`Metadata/Querying/SqlQuerySession.TryRunOn`）。
+  沒有參數的命令是一般批次，隔離層級與 `XACT_ABORT` 會留在使用者身上。
+- SSMS 要這條連線**把伺服器錯誤當成訊息、不丟例外**（`FireInfoMessageEventOnUserErrors`）。`SqlWindowSession.Use` 借用
+  期間改回丟例外、用完還原，否則寫錯的條件會變成「讀到 0 列」。拿一般連線測不出這件事，驗證時要把它打開。
+- 有還沒結束的交易時**不執行使用者寫的運算式**，也就是條件與計算資料行（光是選取就會算）：型別轉不過去時
+  SQL Server 會回復整個交易，`XACT_ABORT OFF` 也擋不住。其餘的查詢由我們組、欄名剛核對過，照樣可以看。
 - 在 UI 執行緒上同步讀，不放到背景：那條連線一次只能跑一條命令，背景還沒讀完時使用者按 F5，
-  錯誤會出現在他的查詢上。代價由兩秒的時限與固定頁數封頂；視窗正在執行時直接說明，不排隊。
-- 不換資料庫（目錄用 `SqlCatalogQualifier.ForDatabase` 加限定字）、不關閉、不存起來。
+  錯誤會出現在他的查詢上。代價由整輪兩秒的時限與固定頁數封頂；視窗正在執行時直接說明，不排隊。
+- 目錄也用 `READ UNCOMMITTED` 讀：任何一條連線在交易裡建了暫存資料表，`tempdb` 的目錄就有列鎖著。
+- 不換資料庫（目錄用 `SqlCatalogQualifier.ForDatabase` 加限定字）、不關閉；連線只在 `Use` 裡面拿得到。
 
 讀到的資料不留到下一次，也沒有「開啟新的查詢視窗」：那個視窗是另一條連線，看不到這張表。
 

@@ -1,9 +1,6 @@
 using System;
 using System.ComponentModel;
 using System.Data;
-using Microsoft.VisualStudio;
-using Microsoft.VisualStudio.Shell;
-using Microsoft.VisualStudio.Shell.Interop;
 
 namespace SqlAssist.Ssms22.Connections;
 
@@ -15,63 +12,57 @@ namespace SqlAssist.Ssms22.Connections;
 /// <c>#</c> 開頭的暫存資料表只有建立它的連線看得到。SSMS 公開的服務每次都交回新建的連線，
 /// 所以只能反射。拿不到就是這一輪不做。
 ///
-/// 借出去的規則：只在 UI 執行緒上用、用完才放手、不關閉、不換資料庫、不存起來。
+/// 連線只借給 <see cref="Use{T}"/> 裡的那一段，不交出去：留在別處的參考遲早會在使用者的查詢
+/// 跑到一半時被用到。那一段只在 UI 執行緒上跑，不關閉連線、不換資料庫。
 /// </remarks>
-internal readonly struct SqlWindowSession
+internal readonly partial struct SqlWindowSession
 {
     [Localizable(false)]
     private const string EditorTypeName =
         "Microsoft.SqlServer.Management.UI.VSIntegration.Editors.ScriptAndResultsEditorControl";
 
+    [Localizable(false)]
+    private const string ErrorsAsMessages = "FireInfoMessageEventOnUserErrors";
+
+    private readonly IDbConnection? _connection;
+
     private SqlWindowSession(IDbConnection? connection, bool isBusy)
     {
-        Connection = connection;
+        _connection = connection;
         IsBusy = isBusy;
     }
-
-    /// <summary>沒有視窗、沒有連線或同時連著多部伺服器時為 null。</summary>
-    public IDbConnection? Connection { get; }
 
     /// <summary>正在執行查詢；這時候碰那條連線，出錯的會是使用者的查詢。</summary>
     public bool IsBusy { get; }
 
-    /// <summary>找出 <paramref name="moniker"/> 那個查詢視窗；認視窗的規則與 SSMS 自己的服務相同。</summary>
-    public static SqlWindowSession Find(string? moniker)
+    /// <summary>
+    /// 借連線跑一段；沒有視窗、沒有連線或同時連著多部伺服器時不跑，回 null。
+    /// </summary>
+    /// <remarks>
+    /// SSMS 要連線把伺服器錯誤當成訊息發出來，不丟例外：寫錯的條件、等不到的鎖在這裡都會變成
+    /// 「讀到 0 列」。借用期間改回丟例外，用完還原，否則使用者的查詢一出錯，後面的結果就不見了。
+    /// </remarks>
+    public T? Use<T>(Func<IDbConnection, T> run)
+        where T : class
     {
-        ThreadHelper.ThrowIfNotOnUIThread();
+        if (run is null) throw new ArgumentNullException(nameof(run));
+        if (_connection is not { } connection) return null;
 
-        if (string.IsNullOrEmpty(moniker) ||
-            Package.GetGlobalService(typeof(SVsUIShell)) is not IVsUIShell shell ||
-            ErrorHandler.Failed(shell.GetDocumentWindowEnum(out var frames)) || frames is null)
+        var original = SsmsReflection.Property<bool>(connection, ErrorsAsMessages);
+        if (original is null || !SsmsReflection.SetProperty(connection, ErrorsAsMessages, false)) return null;
+
+        try
         {
-            return default;
+            return run(connection);
         }
-
-        var next = new IVsWindowFrame[1];
-
-        while (frames.Next(1, next, out var fetched) == VSConstants.S_OK && fetched == 1)
+        finally
         {
-            // 上次開著、這次還沒點過的分頁不去叫醒：問它的內容會讓 SSMS 當場載入。
-            if (ErrorHandler.Succeeded(next[0].GetProperty((int)__VSFPROPID6.VSFPROPID_PendingInitialization, out var pending)) &&
-                pending is true)
-            {
-                continue;
-            }
-
-            if (ErrorHandler.Succeeded(next[0].GetProperty((int)__VSFPROPID.VSFPROPID_DocView, out var view)) &&
-                view is not null &&
-                SsmsReflection.InheritsFrom(view.GetType(), EditorTypeName) &&
-                string.Equals(SsmsReflection.Property(view, "Moniker") as string, moniker, StringComparison.Ordinal))
-            {
-                return Read(view);
-            }
+            SsmsReflection.SetProperty(connection, ErrorsAsMessages, original.Value);
         }
-
-        return default;
     }
 
     /// <summary>從查詢視窗的控制項讀出連線與執行狀態。</summary>
-    private static SqlWindowSession Read(object editor)
+    internal static SqlWindowSession Read(object editor)
     {
         switch (SsmsReflection.Property<bool>(editor, "IsExecuting"))
         {

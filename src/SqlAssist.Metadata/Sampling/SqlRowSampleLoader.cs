@@ -20,8 +20,8 @@ public enum SqlRowSampleFailureKind
     /// <summary>超過時間，自己停下來的。</summary>
     Timeout,
 
-    /// <summary>條件沒有送出去：現在跑它可能害到使用者的交易。</summary>
-    ConditionRefused,
+    /// <summary>沒有送出去：使用者寫的運算式現在跑，可能害到他的交易。</summary>
+    ExpressionRefused,
 
     /// <summary>查詢視窗的連線現在讀不到；訊息已經說明原因，排除之後可以再試。</summary>
     Unavailable
@@ -61,7 +61,7 @@ public static class SqlRowSampleLoader
     public const int SearchWholeTimeoutSeconds = 30;
 
     /// <summary>
-    /// 借查詢視窗的連線讀時，每一條命令的上限。
+    /// 借查詢視窗的連線讀時，整輪的上限。
     /// </summary>
     /// <remarks>那時在 UI 執行緒上等，使用者整個 SSMS 都動不了；見 <see cref="LoadFromSession"/>。</remarks>
     public const int SessionTimeoutSeconds = 2;
@@ -95,10 +95,10 @@ public static class SqlRowSampleLoader
     /// 欄位每次重問：同一個名稱常常卸除再建成另一個樣子，而 <c>SELECT … INTO</c> 寫在指令碼裡的本來就
     /// 沒有型別。結果的 <see cref="SqlRowSampleRequest.Source"/> 因此是剛讀到的這一份，不是傳進來的那一份。
     ///
-    /// 只送我們自己組、欄名剛剛才核對過的查詢，所以使用者有交易時照樣可以看。他打的條件不行：
-    /// 型別轉不過去這一類錯誤會讓 SQL Server 回復整個交易，看一眼資料不值得賠上還沒提交的變更。
+    /// 使用者有交易時照樣可以看，但不執行他寫的運算式（<see cref="SqlRowSampleRequest.RunsUserExpressions"/>）：
+    /// 看一眼資料不值得賠上還沒提交的變更。
     /// </remarks>
-    /// <param name="connection">要開著而且閒著；用完原樣還回去。</param>
+    /// <param name="connection">要開著、閒著，而且伺服器錯誤會丟例外；用完原樣還回去。</param>
     public static SqlRowSampleResult LoadFromSession(IDbConnection connection, SqlRowSampleRequest request)
     {
         if (connection is null) throw new ArgumentNullException(nameof(connection));
@@ -114,18 +114,21 @@ public static class SqlRowSampleLoader
                    CancellationToken.None,
                    session =>
                    {
-                       var table = SqlSessionTable.Read(session, target);
-
-                       return table switch
+                       if (SqlSessionTable.Read(session, target) is not { } table)
                        {
-                           null => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Unavailable, RowSampleText.NotExecuting),
-                           { Structure: null } => SqlRowSampleResult.Failed(
-                               SqlRowSampleFailureKind.Unavailable, RowSampleText.TableNotFound(target.Name)),
-                           { HasOpenTransaction: true } when !request.Condition.IsEmpty => SqlRowSampleResult.Failed(
-                               SqlRowSampleFailureKind.ConditionRefused, RowSampleText.OpenTransaction),
-                           { Structure: { } structure } => SqlRowSampleResult.Loaded(
-                               Load(session, request.WithSource(new SqlRowSampleSource(structure)), table.Size))
-                       };
+                           return SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Unavailable, RowSampleText.NotExecuting);
+                       }
+
+                       if (table.Structure is not { } structure)
+                       {
+                           return SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Unavailable, RowSampleText.TableNotFound(target.Name));
+                       }
+
+                       var current = request.WithSource(new SqlRowSampleSource(structure));
+
+                       return table.HasOpenTransaction && current.RunsUserExpressions
+                           ? SqlRowSampleResult.Failed(SqlRowSampleFailureKind.ExpressionRefused, RowSampleText.OpenTransaction)
+                           : SqlRowSampleResult.Loaded(Load(session, current, table.Size));
                    },
                    out var failure) ??
                SqlRowSampleResult.Failed(KindOf(failure), failure?.Message ?? "");

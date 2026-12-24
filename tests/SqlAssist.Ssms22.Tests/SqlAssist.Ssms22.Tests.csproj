@@ -96,6 +96,8 @@
     <Compile Include="..\..\src\SqlAssist.Ssms22\Search\SqlSearchDefinition.cs" Link="Product\Search\SqlSearchDefinition.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Search\SqlSearchBrowserModel.cs" Link="Product\Search\SqlSearchBrowserModel.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Search\SqlSearchCoverage.cs" Link="Product\Search\SqlSearchCoverage.cs" />
+    <Compile Include="..\..\src\SqlAssist.Ssms22\SsmsReflection.cs" Link="Product\SsmsReflection.cs" />
+    <Compile Include="..\..\src\SqlAssist.Ssms22\Connections\SqlWindowSession.cs" Link="Product\Connections\SqlWindowSession.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Connections\SqlCatalogDatabases.cs" Link="Product\Connections\SqlCatalogDatabases.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Search\SqlSearchProviders.cs" Link="Product\Search\SqlSearchProviders.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Connections\SqlCatalogConnection.cs" Link="Product\Connections\SqlCatalogConnection.cs" />

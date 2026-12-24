@@ -113,7 +113,7 @@ public static class SqlScopeAliasSuggestions
         table.DatabaseName is null &&
         table.ServerName is null &&
         !string.IsNullOrEmpty(table.ObjectName) &&
-        (table.ObjectName.StartsWith("#", StringComparison.Ordinal) ||
+        (SqlIdentifier.IsTemporary(table.ObjectName) ||
             resolver.FindCommonTableExpression(table.ObjectName, table.Start) is not null);
 
     private static SqlSuggestion Create(string alias, SqlTableReference table)
@@ -122,7 +122,7 @@ public static class SqlScopeAliasSuggestions
         var named = string.IsNullOrEmpty(table.Alias);
         var kind = !named
             ? SqlKindText.Alias
-            : alias.StartsWith("#", StringComparison.Ordinal) ? SqlKindText.TemporaryTable : SqlKindText.CommonTableExpression;
+            : SqlIdentifier.IsTemporary(alias) ? SqlKindText.TemporaryTable : SqlKindText.CommonTableExpression;
 
         return new SqlSuggestion(
             alias,

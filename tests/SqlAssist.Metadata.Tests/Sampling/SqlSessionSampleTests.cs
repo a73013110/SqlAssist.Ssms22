@@ -42,6 +42,7 @@ public sealed class SqlSessionSampleTests
             Assert.NotEmpty(command.Parameters);
             Assert.StartsWith("SET STATISTICS XML OFF;", command.CommandText);
             Assert.Contains("SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF;", command.CommandText);
+            Assert.Contains("SET TEXTSIZE -1; SET LOCK_TIMEOUT 1000; SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;", command.CommandText);
             Assert.Equal(SqlRowSampleLoader.SessionTimeoutSeconds, command.CommandTimeout);
         });
         Assert.False(connection.IsDisposed);
@@ -95,16 +96,24 @@ public sealed class SqlSessionSampleTests
         Assert.Single(connection.Commands);
     }
 
-    /// <summary>條件出錯時 SQL Server 會回復整個交易；沒有條件的那一條是我們自己組的，照樣可以看。</summary>
-    [Fact]
-    public void 有交易時不執行使用者打的條件()
+    /// <summary>
+    /// 運算式出錯時 SQL Server 會回復整個交易；計算資料行光是選取就會算，與條件同一種風險。
+    /// </summary>
+    /// <remarks>其餘的查詢是我們自己組的，照樣可以看。</remarks>
+    [Theory]
+    [InlineData("ReaderNo = 1", null)]
+    [InlineData("", "ReaderNo")]
+    public void 有交易時不執行使用者寫的運算式(string condition, string? computed)
     {
-        var refused = new FakeWindowConnection { OpenTransactions = 1 };
-        var result = Load(refused, Declared(), "ReaderNo = 1");
+        var refused = new FakeWindowConnection { OpenTransactions = 1, ComputedColumn = computed };
+        var result = Load(refused, Declared(), condition);
 
-        Assert.Equal(SqlRowSampleFailureKind.ConditionRefused, result.Failure);
+        Assert.Equal(SqlRowSampleFailureKind.ExpressionRefused, result.Failure);
         Assert.Equal(RowSampleText.OpenTransaction, result.Message);
         Assert.Single(refused.Commands);
+
+        var idle = new FakeWindowConnection { ComputedColumn = computed }.Answer(new object?[] { 1, "R1" });
+        Assert.NotNull(Load(idle, Declared(), condition).Sample);
 
         var allowed = new FakeWindowConnection { OpenTransactions = 1 }.Answer(new object?[] { 1, "R1" });
         Assert.NotNull(Load(allowed, Declared()).Sample);

@@ -134,7 +134,7 @@ public sealed class SqlRowSampleColumn
                     return Preview(name);
 
                 case Form.Rendered:
-                    return Preview("CONVERT(nvarchar(max), " + name + RenderedStyle + ")");
+                    return Preview(Render(name));
 
                 case Form.ByteCount:
                     return "DATALENGTH(" + name + ")";
@@ -151,11 +151,23 @@ public sealed class SqlRowSampleColumn
     private static string Preview(string expression) =>
         "SUBSTRING(" + expression + ", 1, " + (PreviewLength + 1).ToString(CultureInfo.InvariantCulture) + ")";
 
-    // 121 讓日期寫成 ISO 而不是「Mar  4 2024」；xml 與 json 不收樣式引數。
-    private string RenderedStyle =>
-        Column.Script.TypeSchemaName is null && SqlTypeName.BaseOf(Column.Script.TypeName) is "xml" or "json" or "vector"
-            ? ""
-            : ", 121";
+    private string Render(string name)
+    {
+        // 121 讓日期寫成 ISO 而不是「Mar  4 2024」。
+        var styled = "CONVERT(nvarchar(max), " + name + ", 121)";
+
+        return Column.Script.TypeSchemaName is not null ? styled : SqlTypeName.BaseOf(Column.Script.TypeName) switch
+        {
+            // 這三種不收樣式引數。
+            "xml" or "json" or "vector" => "CONVERT(nvarchar(max), " + name + ")",
+
+            // 裝著二進位值時 121 是錯誤 281，一列就讓整條查詢失敗；1 是十六進位。
+            "sql_variant" => "CASE WHEN SQL_VARIANT_PROPERTY(" + name + ", 'BaseType') IN ('binary', 'varbinary') " +
+                "THEN CONVERT(nvarchar(max), CONVERT(varbinary(8000), " + name + "), 1) ELSE " + styled + " END",
+
+            _ => styled
+        };
+    }
 
     /// <summary>
     /// 同一個值算得出 <c>CHECKSUM</c> 而且便宜的欄位；隨機篩選要一個隨資料列變動的引數。
