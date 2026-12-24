@@ -57,6 +57,33 @@ public sealed class SqlTextEditorTests
         });
     }
 
+    /// <summary>底線畫在每個字的最底下；裁切框往上偏一點，它就是第一個消失的東西。</summary>
+    [Theory]
+    [InlineData("Consolas", 13, 0)]
+    [InlineData("Consolas", 13, 4)]
+    [InlineData("Cascadia Mono", 18, 4)]
+    [InlineData("Segoe UI", 11, 4)]
+    public void 底線不會被著色層的裁切框切掉(string font, double size, int maximumLines)
+    {
+        WpfTest.Run(() =>
+        {
+            var editor = new SqlTextEditor("Copy_No = 1", maximumLines: maximumLines);
+            editor.Resources[ScriptResource.FontFamily] = new FontFamily(font);
+            editor.Resources[ScriptResource.FontSize] = size;
+            editor.Resources[ScriptResource.Foreground] = Plain;
+            var host = new StackPanel { Children = { editor } };
+            host.Measure(new Size(320, 400)); host.Arrange(new Rect(0, 0, 320, 400)); host.UpdateLayout();
+
+            var layer = Assert.IsType<Grid>(editor.Content).Children[1];
+            var clip = Flatten(VisualTreeHelper.GetDrawing(layer)).OfType<DrawingGroup>()
+                .Select(group => group.ClipGeometry).First(geometry => geometry is not null).Bounds;
+            // 量字形本身；GlyphRunDrawing.Bounds 會往外多留反鋸齒的那一圈。
+            var glyphs = Glyphs(editor).Select(glyph => glyph.GlyphRun.BuildGeometry().Bounds).Aggregate(Rect.Union);
+            clip.Inflate(0.01, 0.01);
+            Assert.True(clip.Contains(glyphs), $"裁切 {clip}，文字 {glyphs}");
+        });
+    }
+
     private static TextBox Input(SqlTextEditor editor) =>
         Assert.IsType<Grid>(editor.Content).Children.OfType<TextBox>().Single();
 

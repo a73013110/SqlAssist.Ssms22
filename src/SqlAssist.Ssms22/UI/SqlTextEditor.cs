@@ -26,7 +26,9 @@ internal sealed class SqlTextEditor : UserControl
     private readonly SqlTextEditState _state;
     private IReadOnlyList<SqlToken> _tokens = Array.Empty<SqlToken>();
     private string? _tokenizedText;
-    private ScrollViewer? _viewport;
+
+    /// <summary>TextBox 自己裁切文字的那一塊；著色層照它裁，不另外推算。</summary>
+    private ScrollContentPresenter? _textArea;
     private bool? _colorize;
     private bool _dirty = true;
 
@@ -81,7 +83,7 @@ internal sealed class SqlTextEditor : UserControl
         };
         _text.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => Invalidate()));
         _text.SizeChanged += (_, _) => Invalidate();
-        _text.Loaded += (_, _) => { _viewport = null; Invalidate(); };
+        _text.Loaded += (_, _) => { _textArea = null; Invalidate(); };
         _text.LayoutUpdated += (_, _) => { if (_dirty) Redraw(); };
         _layer.DpiChanged += (_, _) => Invalidate();
     }
@@ -126,8 +128,12 @@ internal sealed class SqlTextEditor : UserControl
         var first = _text.GetFirstVisibleLineIndex();
         var last = _text.GetLastVisibleLineIndex();
         if (first < 0 || last < first) return;
-        _viewport ??= _text.Template?.FindName("PART_ContentHost", _text) as ScrollViewer;
-        if (_viewport is null) return;
+        // 問捲動區裡面那一塊，不問 ScrollViewer 的外框加 ViewportHeight：外框含內距而 ViewportHeight 不含，
+        // 裁切框因此往上偏一個內距，切掉的正好是每個字最底下的底線。
+        _textArea ??= (_text.Template?.FindName("PART_ContentHost", _text) as ScrollViewer)?.Content is DependencyObject content
+            ? SqlAssistChrome.FindAncestor<ScrollContentPresenter>(content)
+            : null;
+        if (_textArea is null) return;
 
         var text = _state.Text;
         if (!ReferenceEquals(_tokenizedText, text))
@@ -135,8 +141,7 @@ internal sealed class SqlTextEditor : UserControl
             _tokens = SqlTokenizer.TokenizeWithComments(text);
             _tokenizedText = text;
         }
-        var origin = _viewport.TranslatePoint(new Point(), _text);
-        context.PushClip(new RectangleGeometry(new Rect(origin, new Size(_viewport.ViewportWidth, _viewport.ViewportHeight))));
+        context.PushClip(new RectangleGeometry(new Rect(_textArea.TranslatePoint(new Point(), _text), _textArea.RenderSize)));
         var style = new TextStyle(new Typeface(_text.FontFamily, _text.FontStyle, _text.FontWeight, _text.FontStretch),
             _text.FontSize, TextOptions.GetTextFormattingMode(_text), VisualTreeHelper.GetDpi(_text).PixelsPerDip,
             ResourceBrush(ScriptResource.Foreground));
