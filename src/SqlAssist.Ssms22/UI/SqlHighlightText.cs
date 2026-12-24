@@ -40,6 +40,10 @@ internal sealed class SqlHighlightText : TextBlock
         nameof(Spans), typeof(IReadOnlyList<MatchSpan>), typeof(SqlHighlightText),
         new PropertyMetadata(null, OnContentChanged));
 
+    public static readonly DependencyProperty MaximumLengthProperty = DependencyProperty.Register(
+        nameof(MaximumLength), typeof(int), typeof(SqlHighlightText),
+        new PropertyMetadata(0, OnContentChanged));
+
     // 單行省略寫成這個型別的預設值而不是建構子裡的本地值：本地值的優先權高過樣式，
     // 資料格的換行樣式會整個失效，症狀是開了換行列只變高、長字照樣被省略。
     static SqlHighlightText() =>
@@ -60,6 +64,19 @@ internal sealed class SqlHighlightText : TextBlock
         set => SetValue(SpansProperty, value);
     }
 
+    /// <summary>
+    /// 最多排幾個字，超過就截斷並以省略號收尾；0 是不限。
+    /// </summary>
+    /// <remarks>
+    /// 限制高度省不下排版：折行時 WPF 照樣把看不見的那些行全部排完，一格一萬多字就要十幾毫秒，
+    /// 一頁二十幾列一起算就是看得出來的停頓。全文仍在 <see cref="SourceText"/>。
+    /// </remarks>
+    public int MaximumLength
+    {
+        get => (int)GetValue(MaximumLengthProperty);
+        set => SetValue(MaximumLengthProperty, value);
+    }
+
     public static TextMatcher? GetMatcher(DependencyObject element) => (TextMatcher?)element.GetValue(MatcherProperty);
 
     public static void SetMatcher(DependencyObject element, TextMatcher? value) => element.SetValue(MatcherProperty, value);
@@ -73,9 +90,17 @@ internal sealed class SqlHighlightText : TextBlock
         if (sender is SqlHighlightText text) text.Rebuild();
     }
 
+    private static string Shorten(string text, int maximum)
+    {
+        if (maximum <= 0 || text.Length <= maximum) return text;
+
+        // 不從一對 surrogate 中間切開，否則最後一個字變成亂碼。
+        return text.Substring(0, char.IsHighSurrogate(text[maximum - 1]) ? maximum - 1 : maximum) + "…";
+    }
+
     private void Rebuild()
     {
-        var text = SourceText ?? "";
+        var text = Shorten(SourceText ?? "", MaximumLength);
         var spans = Spans ?? (GetMatcher(this) is { } matcher ? MatchHighlights.Locate(matcher, text).Spans : null);
 
         Inlines.Clear();

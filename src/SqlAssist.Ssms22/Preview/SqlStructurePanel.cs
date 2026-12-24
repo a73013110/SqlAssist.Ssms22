@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -22,7 +24,6 @@ using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Settings;
 using SqlAssist.Ssms22.UI;
 using static SqlAssist.Ssms22.Preview.SqlStructureRows;
-using GridColumn = SqlAssist.Ssms22.Preview.SqlStructureGrids.GridColumn;
 
 namespace SqlAssist.Ssms22.Preview;
 
@@ -46,30 +47,6 @@ namespace SqlAssist.Ssms22.Preview;
 /// </remarks>
 internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposable
 {
-    /// <summary>
-    /// 一張內建對照表的分頁。
-    /// </summary>
-    /// <remarks>
-    /// 重複使用而不是每次顯示都建一組新的：建立資料格會連帶建立一份內容選單，
-    /// 而那份選單會被登記到 <c>_contextMenus</c> 裡跟著視窗一輩子。
-    /// 欄位標題與可見性每次重設，欄數上限是四。
-    /// </remarks>
-    private sealed class ReferenceTab
-    {
-        public ReferenceTab(TabItem item, SqlTabHeader header, DataGrid grid)
-        {
-            Item = item;
-            Header = header;
-            Grid = grid;
-        }
-
-        public TabItem Item { get; }
-
-        public SqlTabHeader Header { get; }
-
-        public DataGrid Grid { get; }
-    }
-
     /// <summary>
     /// 手上就有的一份說明：內建名稱或片段。
     /// </summary>
@@ -125,46 +102,113 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     }
 
     /// <summary>
-    /// 一個資料格分頁的完整宣告。
+    /// 一個資料格分頁：資料列真的要看或要搜尋時才建，換內容之前只建一次。
     /// </summary>
     /// <remarks>
-    /// 可見性、內容與「這一頁要不要等第四層」寫在同一個地方。分散成三段
-    /// if-else 的症狀是新增一個分頁時漏掉其中一段——漏可見性是空分頁留在畫面上，
-    /// 漏填入是切過去一片空白，而兩者都不會編譯失敗。
-    ///
-    /// 數量與資料列分成兩個委派：可見性與分頁上的數字在每一次換物件時都要問，
-    /// 而資料列只有使用者真的切過去（或搜尋要數命中）才建。
+    /// 重複使用而不是每次顯示都建一組新的：建立資料格會連帶建立一份內容選單，
+    /// 而那份選單會被登記到 <see cref="_contextMenus"/> 裡跟著視窗一輩子。
     /// </remarks>
-    private sealed class GridTab
+    private class GridTab
     {
-        public GridTab(
-            string header,
-            SqlIcon icon,
-            DataGrid grid,
-            bool requiresStructure,
-            Func<SqlObjectStructure, int> count,
-            Func<SqlObjectStructure, System.Collections.IEnumerable> rows)
+        private int _count;
+        private Func<IEnumerable>? _rows;
+
+        public GridTab(string label, SqlIcon icon, SqlPreviewGrid grid)
         {
-            Header = new SqlTabHeader(header, icon);
-            Item = SqlAssistChrome.CreateTab(Header, grid);
+            Header = new SqlTabHeader(label, icon);
+            Item = SqlAssistChrome.CreateTab(Header, grid.Control);
             Grid = grid;
-            RequiresStructure = requiresStructure;
-            Count = count;
-            Rows = rows;
         }
 
         public TabItem Item { get; }
 
         public SqlTabHeader Header { get; }
 
-        public DataGrid Grid { get; }
+        public SqlPreviewGrid Grid { get; }
 
-        /// <summary>第四層還沒到齊時，空清單不是答案而是「還沒問到」。</summary>
-        public bool RequiresStructure { get; }
+        /// <summary>換上一份內容。數量馬上就要寫在分頁上，資料列等到有人看。</summary>
+        public void Show(int count, Func<IEnumerable> rows)
+        {
+            Clear();
+            _count = count;
+            _rows = rows;
+            Item.Visibility = Visibility.Visible;
+        }
 
-        public Func<SqlObjectStructure, int> Count { get; }
+        public void Hide()
+        {
+            Clear();
+            Item.Visibility = Visibility.Collapsed;
+        }
 
-        public Func<SqlObjectStructure, System.Collections.IEnumerable> Rows { get; }
+        /// <summary>丟掉內容而留著分頁：換物件的空檔裡分頁列不閃。</summary>
+        public void Clear()
+        {
+            _rows = null;
+            Grid.SetRows(null);
+            Header.ShowTotal(null);
+        }
+
+        public void Load()
+        {
+            if (Grid.Rows is null && _rows is { } rows) Grid.SetRows(rows());
+        }
+
+        /// <summary>分頁上的數字：沒有搜尋時是總數，有搜尋時是命中數。</summary>
+        /// <remarks>還沒切過去的分頁也要數：命中落在哪一頁正是使用者要從分頁上讀到的事。</remarks>
+        public void ShowCount(bool isSearching)
+        {
+            if (_rows is null) return;
+
+            if (isSearching)
+            {
+                Load();
+                Header.ShowHits(Grid.HitCount ?? 0);
+            }
+            else
+            {
+                Header.ShowTotal(_count);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 內容來自物件結構的分頁。
+    /// </summary>
+    /// <remarks>
+    /// 可見性、內容與「這一頁要不要等第四層」寫在同一個宣告裡。分散成三段
+    /// if-else 的症狀是新增一個分頁時漏掉其中一段——漏可見性是空分頁留在畫面上，
+    /// 漏填入是切過去一片空白，而兩者都不會編譯失敗。
+    /// </remarks>
+    private sealed class StructureTab : GridTab
+    {
+        private readonly bool _requiresStructure;
+        private readonly Func<SqlObjectStructure, int> _countOf;
+        private readonly Func<SqlObjectStructure, IEnumerable> _rowsOf;
+
+        /// <param name="requiresStructure">第四層還沒到齊時，空清單不是答案而是「還沒問到」。</param>
+        public StructureTab(
+            string label,
+            SqlIcon icon,
+            SqlPreviewGrid grid,
+            bool requiresStructure,
+            Func<SqlObjectStructure, int> count,
+            Func<SqlObjectStructure, IEnumerable> rows)
+            : base(label, icon, grid)
+        {
+            _requiresStructure = requiresStructure;
+            _countOf = count;
+            _rowsOf = rows;
+        }
+
+        /// <summary>空的分頁留在畫面上只會讓人多點一次才知道沒東西。</summary>
+        public void Show(SqlObjectStructure structure)
+        {
+            var count = structure.IsStructurePending && _requiresStructure ? 0 : _countOf(structure);
+
+            if (count > 0) Show(count, () => _rowsOf(structure));
+            else Hide();
+        }
     }
 
     /// <summary>
@@ -179,13 +223,28 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// <summary>搜尋框的寬度；夠打一個欄名，又不把分頁擠出這一列。</summary>
     private const double SearchWidth = 168;
 
+    /// <summary>
+    /// 超過這個長度的指令碼不折行：折行要把整份排完才知道多高，拖曳視窗邊緣的每一步都重算一次，
+    /// 兩萬字就已經是每步幾十毫秒。
+    /// </summary>
+    private const int MaximumWrappedScript = 20_000;
+
+    /// <summary>
+    /// 長文字要不要換行；所有預覽共用。
+    /// </summary>
+    /// <remarks>預設就換行：說明與運算式多半放不下一行，每開一個預覽都要再按一次等於沒有預設。</remarks>
+    private static bool _wrapsText = true;
+
     private readonly SqlStructureHeader _header = new();
     private readonly SqlStructureGrids _grids;
     private readonly TextBlock _status;
     private readonly TabControl _tabs;
 
-    /// <summary>資料格分頁，順序就是畫面上的順序。</summary>
-    private readonly GridTab[] _gridTabs;
+    /// <summary>物件結構的分頁，順序就是畫面上的順序。</summary>
+    private readonly StructureTab[] _structureTabs;
+
+    /// <summary>內建對照表的分頁，依需要長出來之後就留著重複使用。</summary>
+    private readonly List<GridTab> _referenceTabs = new();
 
     private readonly SqlTabHeader _rowsHeader;
     private readonly TabItem _rowsTab;
@@ -213,25 +272,13 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
     private int _openContextMenuCount;
 
-    /// <summary>已經填過內容的分頁；換了物件就整批清掉。</summary>
-    private readonly HashSet<TabItem> _populated = new();
-
-    /// <summary>已經建好的資料列；填入與搜尋數命中共用，換了物件就整批清掉。</summary>
-    private readonly Dictionary<GridTab, System.Collections.IEnumerable> _rows = new();
-
-    /// <summary>每張資料格看得見的欄的文字；每打一個字只比對字串，換了物件就整批清掉。</summary>
-    private readonly Dictionary<DataGrid, SqlDataGridText.SearchIndex> _searchIndexes = new();
-
-    /// <summary>這一輪搜尋字在每張資料格上符合的列；列篩選與分頁數字讀同一份，不比兩次。</summary>
-    private readonly Dictionary<DataGrid, HashSet<object>> _hits = new();
+    /// <summary>指令碼分頁上已經是目前這一份；組指令碼與著色都貴，切過去才做。</summary>
+    private bool _isScriptShown;
 
     /// <summary>這一輪搜尋字在指令碼上的命中；分頁數字與畫面上的高亮讀同一份。</summary>
     private MatchHighlightSet? _scriptHits;
 
     private readonly List<ContextMenu> _contextMenus = new();
-
-    /// <summary>內建對照表的分頁，依需要長出來之後就留著重複使用。</summary>
-    private readonly List<ReferenceTab> _referenceTabs = new();
 
     /// <summary>目前畫的是手上就有的一份說明（內建名稱或片段），而不是資料庫物件。</summary>
     private DocumentView? _document;
@@ -265,88 +312,88 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             ("#", nameof(ColumnRow.Ordinal)),
             (SqlKindText.Column, nameof(ColumnRow.Name)),
             (CommonText.Type, nameof(ColumnRow.DataType)),
-            new GridColumn(CommonText.Description, nameof(ColumnRow.Description), optional: true, fill: true),
-            new GridColumn(PreviewText.HeaderComputed, nameof(ColumnRow.Computed), GridColumn.TextWidth, optional: true),
-            new GridColumn(PreviewText.HeaderDefault, nameof(ColumnRow.Default), GridColumn.TextWidth, optional: true));
-
-        // NULL、PK、IDENTITY 三個文字欄收成一欄膠囊，插在型別後面。
-        // 它與文字欄一樣可收：一張全部可為 NULL、又沒有主索引鍵的表一個徽章都沒有。
-        _grids.InsertTemplate(
-            columns, 3, PreviewText.HeaderFlags, nameof(ColumnRow.Flags),
-            metrics => PreviewChrome.CreateFlagsCellTemplate(nameof(ColumnRow.FlagList), metrics));
+            // NULL、PK、IDENTITY 三個文字欄收成一欄膠囊。它與文字欄一樣可收：
+            // 一張全部可為 NULL、又沒有主索引鍵的表一個徽章都沒有。
+            new SqlPreviewColumn(PreviewText.HeaderFlags, nameof(ColumnRow.Flags), optional: true)
+            {
+                Template = metrics => PreviewChrome.CreateFlagsCellTemplate(nameof(ColumnRow.FlagList), metrics)
+            },
+            new SqlPreviewColumn(CommonText.Description, nameof(ColumnRow.Description), optional: true, fill: true),
+            new SqlPreviewColumn(PreviewText.HeaderComputed, nameof(ColumnRow.Computed), SqlPreviewColumn.TextWidth, optional: true),
+            new SqlPreviewColumn(PreviewText.HeaderDefault, nameof(ColumnRow.Default), SqlPreviewColumn.TextWidth, optional: true));
 
         var indexes = _grids.Create(
             (PreviewText.HeaderIndex, nameof(IndexRow.Name)),
             (CommonText.Kind, nameof(IndexRow.Kind)),
-            (PreviewText.HeaderKeyColumns, nameof(IndexRow.KeyColumns)),
-            new GridColumn("INCLUDE", nameof(IndexRow.IncludedColumns), optional: true),
-            new GridColumn(PreviewText.HeaderFilter, nameof(IndexRow.Filter), GridColumn.TextWidth, optional: true),
-            new GridColumn(PreviewText.HeaderOptions, nameof(IndexRow.Options), optional: true),
-            new GridColumn(PreviewText.HeaderLocation, nameof(IndexRow.Location), optional: true));
+            new SqlPreviewColumn(PreviewText.HeaderKeyColumns, nameof(IndexRow.KeyColumns), SqlPreviewColumn.TextWidth),
+            new SqlPreviewColumn("INCLUDE", nameof(IndexRow.IncludedColumns), SqlPreviewColumn.TextWidth, optional: true),
+            new SqlPreviewColumn(PreviewText.HeaderFilter, nameof(IndexRow.Filter), SqlPreviewColumn.TextWidth, optional: true),
+            new SqlPreviewColumn(PreviewText.HeaderOptions, nameof(IndexRow.Options), SqlPreviewColumn.TextWidth, optional: true),
+            new SqlPreviewColumn(PreviewText.HeaderLocation, nameof(IndexRow.Location), optional: true));
 
         var foreignKeys = _grids.Create(
             (PreviewText.HeaderForeignKey, nameof(ForeignKeyRow.Name)),
-            new GridColumn(PreviewText.HeaderReferences, nameof(ForeignKeyRow.Columns), fill: true),
-            new GridColumn(PreviewText.HeaderActions, nameof(ForeignKeyRow.Actions), optional: true),
-            new GridColumn(CommonText.Status, nameof(ForeignKeyRow.State), optional: true));
+            new SqlPreviewColumn(PreviewText.HeaderReferences, nameof(ForeignKeyRow.Columns), fill: true),
+            new SqlPreviewColumn(PreviewText.HeaderActions, nameof(ForeignKeyRow.Actions), optional: true),
+            new SqlPreviewColumn(CommonText.Status, nameof(ForeignKeyRow.State), optional: true));
 
         var checks = _grids.Create(
             (SqlKindText.Constraint, nameof(CheckRow.Name)),
-            new GridColumn(SqlKindText.Column, nameof(CheckRow.Column), optional: true),
-            new GridColumn(CommonText.Definition, nameof(CheckRow.Definition), fill: true),
-            new GridColumn(CommonText.Status, nameof(CheckRow.State), optional: true));
+            new SqlPreviewColumn(SqlKindText.Column, nameof(CheckRow.Column), optional: true),
+            new SqlPreviewColumn(CommonText.Definition, nameof(CheckRow.Definition), fill: true),
+            new SqlPreviewColumn(CommonText.Status, nameof(CheckRow.State), optional: true));
 
         var triggers = _grids.Create(
             (SqlKindText.Trigger, nameof(TriggerRow.Name)),
-            new GridColumn(CommonText.Status, nameof(TriggerRow.State), optional: true));
+            new SqlPreviewColumn(CommonText.Status, nameof(TriggerRow.State), optional: true));
 
         var parameters = _grids.Create(
             ("#", nameof(ParameterRow.Ordinal)),
             (SqlKindText.Parameter, nameof(ParameterRow.Name)),
             (CommonText.Type, nameof(ParameterRow.DataType)),
-            new GridColumn(PreviewText.HeaderDirection, nameof(ParameterRow.Direction), optional: true));
+            new SqlPreviewColumn(PreviewText.HeaderDirection, nameof(ParameterRow.Direction), optional: true));
 
         // 順序照使用者要問的次序：這張表有什麼（欄位）、它怎麼被找到（索引）、
         // 它跟誰有關（外來鍵）、什麼資料進得來（條件約束）、寫進去之後還會發生
         // 什麼（觸發程序）。參數只有模組有，與上面五個互斥。
-        _gridTabs = new[]
+        _structureTabs = new[]
         {
-            new GridTab(
+            new StructureTab(
                 SqlKindText.Columns,
                 SqlIcon.Column,
                 columns,
                 requiresStructure: false,
                 structure => structure.Columns.Count,
                 structure => Map(structure.Columns, column => new ColumnRow(column))),
-            new GridTab(
+            new StructureTab(
                 PreviewText.TabIndexes,
                 SqlIcon.Index,
                 indexes,
                 requiresStructure: true,
                 structure => structure.Indexes.Count,
                 structure => Map(structure.Indexes, index => new IndexRow(index))),
-            new GridTab(
+            new StructureTab(
                 PreviewText.TabForeignKeys,
                 SqlIcon.ForeignKey,
                 foreignKeys,
                 requiresStructure: true,
                 structure => structure.ForeignKeys.Count,
                 structure => Map(structure.ForeignKeys, key => new ForeignKeyRow(key))),
-            new GridTab(
+            new StructureTab(
                 SqlKindText.Constraints,
                 SqlIcon.CheckConstraint,
                 checks,
                 requiresStructure: true,
                 structure => structure.CheckConstraints.Count,
                 structure => Map(structure.CheckConstraints, check => new CheckRow(check))),
-            new GridTab(
+            new StructureTab(
                 SqlKindText.Triggers,
                 SqlIcon.Trigger,
                 triggers,
                 requiresStructure: true,
                 structure => structure.Triggers.Count,
                 structure => Map(structure.Triggers, trigger => new TriggerRow(trigger))),
-            new GridTab(
+            new StructureTab(
                 SqlKindText.Parameters,
                 SqlIcon.Parameter,
                 parameters,
@@ -371,7 +418,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             Template = SqlAssistChrome.CreateTabControlTemplate()
         }.WithTheme(TabControl.BackgroundProperty, ThemeBrush.ListBackground);
 
-        foreach (var tab in _gridTabs)
+        foreach (var tab in _structureTabs)
         {
             _tabs.Items.Add(tab.Item);
         }
@@ -384,7 +431,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         {
             Report = ShowStatus
         };
-        _rowSample.RowsChanged += (_, grid) => OnRowsChanged(grid);
+        _rowSample.RowsChanged += (_, _) => ShowRowHits();
         _rowsHeader = new SqlTabHeader(RowPreviewText.Tab, SqlIcon.Preview);
         _rowsTab = SqlAssistChrome.CreateTab(_rowsHeader, _rowSample);
         _rowsTab.Visibility = Visibility.Collapsed;
@@ -426,8 +473,10 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         // 換行是一個維持著的狀態不是一次動作，所以是開關不是按鈕。
         _wrap = SqlAssistChrome.CreateIconToggle(SqlIcon.Wrap, PreviewText.WrapToggle);
         _wrap.Focusable = false;
+        _wrap.IsChecked = _wrapsText;
         _wrap.Checked += (_, _) => SqlAssistPlatformGuard.Run("預覽換行", () => SetWrap(true));
         _wrap.Unchecked += (_, _) => SqlAssistPlatformGuard.Run("預覽取消換行", () => SetWrap(false));
+        _grids.SetWrap(_wrapsText);
 
         // 一顆複製：有選取就複製選取，沒有就是完整的 CREATE 指令碼——那是按下去的人多半要的；
         // 「整個表格」這種少用的留在右鍵選單。
@@ -478,11 +527,16 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         // 點進來才接受焦點，那時才需要能夠拉選文字或輸入搜尋字。
         Focusable = false;
 
-        // 看不見時不再握著鍵盤：切到別的分頁時浮動預覽整個藏起來，搜尋框卻還記著自己在交還按鍵。
-        IsVisibleChanged += (_, _) => SqlAssistPlatformGuard.Run("放開結構預覽搜尋的按鍵", () =>
+        IsVisibleChanged += (_, _) => SqlAssistPlatformGuard.Run("顯示或藏起結構預覽", () =>
         {
-            if (!IsVisible)
+            if (IsVisible)
             {
+                // 別的預覽可能切過換行。
+                _wrap.IsChecked = _wrapsText;
+            }
+            else
+            {
+                // 看不見時不再握著鍵盤：切到別的分頁時浮動預覽整個藏起來，搜尋框卻還記著自己在交還按鍵。
                 ShellKeyCapture.End(this);
             }
         });
@@ -625,9 +679,9 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _header.SetLead(document.Signature, document.Summary);
         _status.Text = string.Empty;
 
-        foreach (var tab in _gridTabs)
+        foreach (var tab in _structureTabs)
         {
-            tab.Item.Visibility = Visibility.Collapsed;
+            tab.Hide();
         }
 
         _scriptText = document.Sql;
@@ -639,14 +693,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         {
             var tab = EnsureReferenceTab(index);
 
-            if (index >= document.References.Count)
-            {
-                tab.Item.Visibility = Visibility.Collapsed;
-                tab.Grid.ItemsSource = null;
-                continue;
-            }
-
-            FillReference(tab, document.References[index]);
+            if (index < document.References.Count) ShowReference(tab, document.References[index]);
+            else tab.Hide();
         }
 
         // 落在對照表而不是範例：使用者是從提示點進來的，那段範例他剛剛才看過，
@@ -659,49 +707,30 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         UpdateSearchResults();
     }
 
-    private void FillReference(ReferenceTab tab, SqlBuiltInReference reference)
+    private static void ShowReference(GridTab tab, SqlBuiltInReference reference)
     {
+        var paths = new[]
+        {
+            nameof(ReferenceRow.Cell1), nameof(ReferenceRow.Cell2), nameof(ReferenceRow.Cell3), nameof(ReferenceRow.Cell4)
+        };
+
         tab.Header.Label = reference.Title;
-        tab.Item.Visibility = Visibility.Visible;
-
-        for (var column = 0; column < tab.Grid.Columns.Count; column++)
-        {
-            var used = column < reference.Columns.Count;
-            tab.Grid.Columns[column].Header = used ? reference.Columns[column] : string.Empty;
-            tab.Grid.Columns[column].Visibility = SqlAssistChrome.VisibleWhen(used);
-        }
-
-        var rows = new List<ReferenceRow>(reference.Rows.Count);
-
-        foreach (var row in reference.Rows)
-        {
-            rows.Add(new ReferenceRow(row));
-        }
-
-        tab.Grid.ItemsSource = rows;
-        tab.Header.ShowTotal(rows.Count);
-        ApplyFilter(tab.Grid);
+        // 第一欄是代碼或名稱，要完整看得見；其餘是說明。
+        tab.Grid.SetColumns(reference.Columns
+            .Select((header, index) => new SqlPreviewColumn(header, paths[index], index == 0 ? 0 : SqlPreviewColumn.TextWidth))
+            .ToArray());
+        tab.Show(reference.Rows.Count, () => Map(reference.Rows, row => new ReferenceRow(row)));
     }
 
-    private ReferenceTab EnsureReferenceTab(int index)
+    private GridTab EnsureReferenceTab(int index)
     {
         if (index < _referenceTabs.Count)
         {
             return _referenceTabs[index];
         }
 
-        var grid = _grids.Create(
-            (string.Empty, nameof(ReferenceRow.Cell1)),
-            new GridColumn(string.Empty, nameof(ReferenceRow.Cell2), GridColumn.TextWidth),
-            new GridColumn(string.Empty, nameof(ReferenceRow.Cell3), GridColumn.TextWidth),
-            new GridColumn(string.Empty, nameof(ReferenceRow.Cell4), GridColumn.TextWidth));
-
-        var header = new SqlTabHeader(string.Empty, SqlIcon.Reference);
-        var item = SqlAssistChrome.CreateTab(header, grid);
-        item.Visibility = Visibility.Collapsed;
-
-        _tabs.Items.Add(item);
-        var tab = new ReferenceTab(item, header, grid);
+        var tab = new GridTab(string.Empty, SqlIcon.Reference, _grids.Create());
+        _tabs.Items.Add(tab.Item);
         _referenceTabs.Add(tab);
         return tab;
     }
@@ -742,13 +771,9 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         // 切頁可能同步回報顯示失敗，不能在填入之後再把那句訊息清掉。
         _status.Text = string.Empty;
 
-        // 空的分頁留在畫面上只會讓人多點一次才知道沒東西。第四層還沒到齊時，
-        // 靠它的那幾頁一律不顯示——空清單在那個時候不是答案。
-        foreach (var tab in _gridTabs)
+        foreach (var tab in _structureTabs)
         {
-            var count = tab.Count(structure);
-            tab.Item.Visibility = SqlAssistChrome.VisibleWhen((!structure.IsStructurePending || !tab.RequiresStructure) && count > 0);
-            tab.Header.ShowTotal(count);
+            tab.Show(structure);
         }
 
         _scriptTab.Visibility = SqlAssistChrome.VisibleWhen(!structure.IsStructurePending);
@@ -838,41 +863,40 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             return;
         }
 
-        if (!_populated.Add(tab))
-        {
-            return;
-        }
-
         try
         {
             if (ReferenceEquals(tab, _scriptTab))
             {
+                if (_isScriptShown) return;
+
                 ShowScript();
+                _isScriptShown = true;
             }
             else if (ReferenceEquals(tab, _rowsTab))
             {
                 _rowSample.Present();
             }
-            else if (FindGridTab(tab) is { } grid && _structure is { } structure)
+            else
             {
-                grid.Grid.ItemsSource = GetRows(grid, structure);
-                ApplyFilter(grid.Grid);
+                GridTabs.FirstOrDefault(item => ReferenceEquals(item.Item, tab))?.Load();
             }
         }
         catch (Exception exception)
         {
             // 不走 SqlAssistPlatformGuard：使用者是自己切到這個分頁的，
             // 一片空白而沒有任何說明會被當成資料真的是空的。
-            _populated.Remove(tab);
             SqlAssistDiagnostics.WriteAlways($"填入預覽分頁失敗：{exception}");
             _status.Text = PreviewText.DisplayFailed(exception.Message);
         }
     }
 
+    private IEnumerable<GridTab> GridTabs => _structureTabs.Concat(_referenceTabs);
+
     /// <summary>指令碼連同命中一起換上；有命中就停在第一處。</summary>
     private void ShowScript()
     {
         var highlights = ScriptHits();
+        ApplyScriptWrap();
         _scriptMatches.Show(GetScript(), highlights);
 
         // 少標了一定要說，否則使用者按到最後一處就以為看完了。
@@ -882,54 +906,18 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         }
     }
 
-    /// <summary>
-    /// 這一頁的資料列；第一次建出來時順便照這份資料收好空欄。
-    /// </summary>
-    /// <remarks>
-    /// 收欄跟著資料列只做一次：填入與搜尋數命中都從這裡拿列，而還沒切過去的分頁，欄的收合
-    /// 還停在上一個物件——上一張表沒有說明、這一張有的話，說明裡的命中就數不到。
-    /// </remarks>
-    private System.Collections.IEnumerable GetRows(GridTab tab, SqlObjectStructure structure)
-    {
-        if (!_rows.TryGetValue(tab, out var rows))
-        {
-            rows = tab.Rows(structure);
-            _rows.Add(tab, rows);
-            _grids.CollapseEmptyColumns(tab.Grid, rows);
-        }
-
-        return rows;
-    }
-
-    private GridTab? FindGridTab(TabItem item)
-    {
-        foreach (var tab in _gridTabs)
-        {
-            if (ReferenceEquals(tab.Item, item))
-            {
-                return tab;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>換一份內容之前丟掉上一份留下的東西：填過的分頁與建好的資料列。</summary>
+    /// <summary>換一份內容之前丟掉上一份指令碼留下的東西；資料格換內容時自己丟。</summary>
     private void ResetContent()
     {
-        _populated.Clear();
-        _rows.Clear();
-        _searchIndexes.Clear();
-        _hits.Clear();
+        _isScriptShown = false;
         _scriptHits = null;
     }
 
     private void ClearTabs()
     {
-        foreach (var tab in _gridTabs)
+        foreach (var tab in _structureTabs)
         {
-            tab.Grid.ItemsSource = null;
-            tab.Header.ShowTotal(null);
+            tab.Clear();
         }
 
         _rowSample.SetStructure(null);
@@ -938,23 +926,12 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _scriptMatches.Clear();
     }
 
-    /// <summary>「資料」分頁換了一批列或換了看得見的欄：上一批的索引與命中不能再用。</summary>
-    private void OnRowsChanged(DataGrid grid)
-    {
-        _searchIndexes.Remove(grid);
-        _hits.Remove(grid);
-        ApplyFilter(grid);
-        ShowRowHits();
-    }
-
     /// <summary>「資料」分頁的數字只有命中數：總數是取樣上限，寫在分頁上會被當成資料表的列數。</summary>
     private void ShowRowHits()
     {
-        var grid = _rowSample.VisibleGrid;
-
-        if (_rowSample.HasRows && grid.ItemsSource is { } rows && FindHits(grid, rows) is { } hits)
+        if (_rowSample.HitCount is { } hits)
         {
-            _rowsHeader.ShowHits(hits.Count);
+            _rowsHeader.ShowHits(hits);
         }
         else
         {
@@ -981,8 +958,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
         foreach (var tab in _referenceTabs)
         {
-            tab.Item.Visibility = Visibility.Collapsed;
-            tab.Grid.ItemsSource = null;
+            tab.Hide();
         }
     }
 
@@ -1081,69 +1057,25 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         }
 
         _matcher = pattern.Length == 0 ? null : new TextMatcher(pattern, TextMatchOptions.None);
-        _hits.Clear();
         _scriptHits = null;
-
-        foreach (var grid in _grids.All)
-        {
-            if (grid.ItemsSource is not null)
-            {
-                ApplyFilter(grid);
-            }
-        }
+        _grids.SetMatcher(_matcher);
 
         // 儲存格裡的高亮讀的是繼承下去的比對器，換一個值看得見的格子一起重畫。放在篩選之後：
         // 篩選已經把舊的列收掉，先換比對器的話那些馬上要丟掉的格子會白白重畫一次。
         SqlHighlightText.SetMatcher(_tabs, _matcher);
 
         // 指令碼只在眼前時重排：整份重新著色是這條路上最貴的一步，看不到的那一份等切過去再排。
-        if (ReferenceEquals(_tabs.SelectedItem, _scriptTab) && _populated.Contains(_scriptTab))
+        if (ReferenceEquals(_tabs.SelectedItem, _scriptTab) && _isScriptShown)
         {
             _status.Text = string.Empty;
             ShowScript();
         }
         else
         {
-            _populated.Remove(_scriptTab);
+            _isScriptShown = false;
         }
 
         UpdateSearchResults();
-    }
-
-    private void ApplyFilter(DataGrid grid)
-    {
-        grid.Items.Filter = grid.ItemsSource is { } rows && FindHits(grid, rows) is { } hits
-            ? new Predicate<object>(hits.Contains)
-            : null;
-    }
-
-    /// <summary>
-    /// 這一輪搜尋字在一張資料格上符合的列；沒有搜尋字時 null。
-    /// </summary>
-    /// <remarks>
-    /// 索引跟著資料列與欄的收合走，一個物件建一次；比對結果跟著搜尋字走，一個字比一次，
-    /// 列篩選與分頁上的數字都從這裡拿。還沒切過去的分頁沒有綁上資料列，由呼叫端交進來。
-    /// </remarks>
-    private HashSet<object>? FindHits(DataGrid grid, System.Collections.IEnumerable rows)
-    {
-        if (_matcher is not { } matcher)
-        {
-            return null;
-        }
-
-        if (!_hits.TryGetValue(grid, out var hits))
-        {
-            if (!_searchIndexes.TryGetValue(grid, out var index))
-            {
-                index = SqlDataGridText.CreateSearchIndex(grid, rows);
-                _searchIndexes.Add(grid, index);
-            }
-
-            hits = index.Match(matcher);
-            _hits.Add(grid, hits);
-        }
-
-        return hits;
     }
 
     private MatchHighlightSet ScriptHits() => _scriptHits ??= MatchHighlights.Locate(_matcher, GetScript());
@@ -1151,65 +1083,46 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// <summary>
     /// 分頁上的數字：沒有搜尋時是總數，有搜尋時是命中數。
     /// </summary>
-    /// <remarks>
-    /// 還沒切過去的分頁也要數：命中落在哪一頁正是使用者要從分頁上讀到的事。資料列建一次
-    /// 就留著給填入用；指令碼只在搜尋時才組，那時使用者本來就在找東西。
-    /// </remarks>
+    /// <remarks>指令碼只在搜尋時才組，那時使用者本來就在找東西。</remarks>
     private void UpdateSearchResults()
     {
-        if (_matcher is null)
-        {
-            RestoreTotals();
-            return;
-        }
+        var isSearching = _matcher is not null;
 
-        foreach (var tab in _gridTabs)
+        foreach (var tab in GridTabs)
         {
-            if (tab.Item.Visibility == Visibility.Visible && _structure is { } structure)
-            {
-                tab.Header.ShowHits(FindHits(tab.Grid, GetRows(tab, structure))?.Count ?? 0);
-            }
-        }
-
-        foreach (var tab in _referenceTabs)
-        {
-            if (tab.Item.Visibility == Visibility.Visible && tab.Grid.ItemsSource is { } rows)
-            {
-                tab.Header.ShowHits(FindHits(tab.Grid, rows)?.Count ?? 0);
-            }
+            tab.ShowCount(isSearching);
         }
 
         ShowRowHits();
 
-        if (_scriptTab.Visibility == Visibility.Visible)
+        if (isSearching && _scriptTab.Visibility == Visibility.Visible)
         {
             _scriptHeader.ShowHits(ScriptHits().Count);
         }
-    }
-
-    private void RestoreTotals()
-    {
-        if (_structure is { } structure)
+        else
         {
-            foreach (var tab in _gridTabs)
-            {
-                tab.Header.ShowTotal(tab.Count(structure));
-            }
+            _scriptHeader.ShowTotal(null);
         }
-
-        foreach (var tab in _referenceTabs)
-        {
-            tab.Header.ShowTotal(tab.Grid.ItemsSource is ICollection<ReferenceRow> rows ? rows.Count : null);
-        }
-
-        _rowsHeader.ShowTotal(null);
-        _scriptHeader.ShowTotal(null);
     }
 
     private void SetWrap(bool wrap)
     {
+        _wrapsText = wrap;
         _grids.SetWrap(wrap);
-        _script.SetWrap(wrap);
+
+        if (_isScriptShown) ApplyScriptWrap();
+    }
+
+    private void ApplyScriptWrap()
+    {
+        var isTooLong = GetScript().Length > MaximumWrappedScript;
+        _script.SetWrap(_wrapsText && !isTooLong);
+
+        // 開關開著而這一份沒有折行，不說的話看起來像是按了沒用。
+        if (_wrapsText && isTooLong && ReferenceEquals(_tabs.SelectedItem, _scriptTab))
+        {
+            _status.Text = PreviewText.ScriptTooLongToWrap;
+        }
     }
 
     /// <summary>Esc 一次收一層：搜尋字、資料分頁裡開著的建議或單筆，都沒有了才關視窗。</summary>

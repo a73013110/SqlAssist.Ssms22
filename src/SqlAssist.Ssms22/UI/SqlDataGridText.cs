@@ -82,20 +82,29 @@ internal static class SqlDataGridText
         return rows.Count == 0 ? string.Empty : SqlTabularText.ToTsv(tabular, rows);
     }
 
-    /// <summary>無法解析的欄一律保留，避免把實際有值的欄藏起來。</summary>
-    public static bool HasAnyValue(DataGridColumn column, IEnumerable rows)
+    /// <summary>
+    /// 一欄裡最寬的那一格有多寬；整欄都是空的時候是 0，讀不出這一欄時是 null。
+    /// </summary>
+    /// <param name="measure">一格文字的寬度。</param>
+    /// <param name="limit">到這麼寬就不必再往下看。</param>
+    /// <remarks>
+    /// 空欄收合與欄寬問的是同一批文字，走一次就好。讀不出來與空的要分開：把看不懂的欄藏起來，
+    /// 症狀會是「資料明明查到了卻不見了」。
+    /// </remarks>
+    public static double? FindWidest(DataGridColumn column, IEnumerable rows, Func<string, double> measure, double limit)
     {
         var reader = new ValueReader();
+        var widest = 0d;
         foreach (var row in rows)
         {
-            var value = reader.Read(column, row);
-            if (value is null || !string.IsNullOrWhiteSpace(value))
-            {
-                return true;
-            }
+            if (reader.Read(column, row) is not { } value) return null;
+            if (string.IsNullOrWhiteSpace(value)) continue;
+
+            widest = Math.Max(widest, measure(value));
+            if (widest >= limit) return limit;
         }
 
-        return false;
+        return widest;
     }
 
     /// <summary>

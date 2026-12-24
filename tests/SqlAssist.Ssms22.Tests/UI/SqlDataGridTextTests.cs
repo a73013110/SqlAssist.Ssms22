@@ -81,13 +81,15 @@ public sealed class SqlDataGridTextTests
         {
             var rows = new[] { new Row { Name = "Loan", Description = " \n" } };
             var grid = CreateGrid(rows);
-            Assert.False(SqlDataGridText.HasAnyValue(grid.Columns[1], rows));
+            Assert.Equal(0, Widest(grid.Columns[1]));
             var template = new DataGridTemplateColumn { Header = "旗標", SortMemberPath = nameof(Row.Name) };
             grid.Columns.Add(template);
-            Assert.True(SqlDataGridText.HasAnyValue(template, rows));
+            Assert.Equal(4, Widest(template));
             Assert.Contains("Loan\t\" \n\"\tLoan", SqlDataGridText.Build(grid, selectedOnly: false));
             template.SortMemberPath = "Missing";
-            Assert.True(SqlDataGridText.HasAnyValue(template, rows));
+            Assert.Null(Widest(template));
+
+            double? Widest(DataGridColumn column) => SqlDataGridText.FindWidest(column, rows, text => text.Length, 100);
         });
     }
 

@@ -35,6 +35,7 @@
   "SearchToolTip": "在名稱、型別、說明與指令碼裡找；Enter／Shift+Enter 在指令碼裡跳到下一處／上一處",
   "SearchName": "搜尋結構",
   "WrapToggle": "長文字換行顯示",
+  "ScriptTooLongToWrap": "指令碼太長，不自動換行",
   "CopyButton": "複製選取內容；沒有選取時複製完整指令碼",
   "PinToggle": "釘住：預覽固定在這裡，之後的預覽都在這扇窗裡換內容；拖曳抬頭可以搬到別處，只有 Esc 或關閉才收",
   "DockButton": "移到工具窗：跨分頁留著，可以停靠或拖到別的螢幕",

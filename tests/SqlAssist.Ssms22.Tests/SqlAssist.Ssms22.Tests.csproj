@@ -140,6 +140,9 @@
     <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlDataGridText.cs" Link="Product\UI\SqlDataGridText.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlReaderColumn.cs" Link="Product\UI\SqlReaderColumn.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlGridHeader.cs" Link="Product\UI\SqlGridHeader.cs" />
+    <Compile Include="..\..\src\SqlAssist.Ssms22\UI\SqlTextWidth.cs" Link="Product\UI\SqlTextWidth.cs" />
+    <Compile Include="..\..\src\SqlAssist.Ssms22\Preview\SqlPreviewColumn.cs" Link="Product\Preview\SqlPreviewColumn.cs" />
+    <Compile Include="..\..\src\SqlAssist.Ssms22\Preview\SqlPreviewGrid.cs" Link="Product\Preview\SqlPreviewGrid.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Preview\SqlStructureGrids.cs" Link="Product\Preview\SqlStructureGrids.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Preview\ISqlRowSampleHost.cs" Link="Product\Preview\ISqlRowSampleHost.cs" />
     <Compile Include="..\..\src\SqlAssist.Ssms22\Preview\SqlRowSampleItem.cs" Link="Product\Preview\SqlRowSampleItem.cs" />

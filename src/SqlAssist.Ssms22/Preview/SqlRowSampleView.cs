@@ -13,6 +13,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.Sampling;
+using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Metadata.Sampling;
 using SqlAssist.Ssms22.UI;
@@ -70,11 +71,13 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         }
     }
 
-    private readonly SqlStructureGrids _grids;
     private readonly SqlRowSampleHistory _history;
     private readonly Action<Action> _guard;
     private readonly SqlRowConditionBar _bar = new();
     private readonly SqlStateSurface _surface;
+    private readonly SqlPreviewGrid _rows;
+
+    /// <summary><see cref="_rows"/> 的控制項；選取、捲動與排序直接問它。</summary>
     private readonly DataGrid _grid;
     private readonly SqlRowRecordView _record;
     private readonly TextBlock _summary;
@@ -107,11 +110,12 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
     /// <param name="guard">包住每一個介面事件；這裡丟出的例外不得傳回 SSMS。</param>
     public SqlRowSampleView(SqlStructureGrids grids, SqlRowSampleHistory history, Action<Action> guard)
     {
-        _grids = grids ?? throw new ArgumentNullException(nameof(grids));
+        if (grids is null) throw new ArgumentNullException(nameof(grids));
         _history = history ?? throw new ArgumentNullException(nameof(history));
         _guard = guard ?? throw new ArgumentNullException(nameof(guard));
 
-        _grid = grids.Create();
+        _rows = grids.Create();
+        _grid = _rows.Control;
         // 一百多欄的表一次只看得到幾欄，其餘的格子不必先排版。
         _grid.EnableColumnVirtualization = true;
         _grid.Sorting += (_, args) => { args.Handled = true; _guard(() => Sort(args.Column)); };
@@ -120,7 +124,7 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
 
         _record = new SqlRowRecordView(grids) { Visibility = Visibility.Collapsed };
         _record.CloseRequested += (_, _) => _guard(() => CloseRecord(restoreFocus: true));
-        _record.RecordChanged += (_, _) => RowsChanged?.Invoke(this, _record.Grid);
+        _record.RecordChanged += (_, _) => RowsChanged?.Invoke(this, EventArgs.Empty);
 
         AddFilterCommands(_grid, canOpenRecord: true);
         AddFilterCommands(_record.Grid, canOpenRecord: false);
@@ -178,8 +182,8 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         Render();
     }
 
-    /// <summary>某一張資料格換了一批列或換了看得見的欄；搜尋要照新的重算。</summary>
-    public event EventHandler<DataGrid>? RowsChanged;
+    /// <summary>眼前的列或看得見的欄換了；<see cref="HitCount"/> 跟著變。</summary>
+    public event EventHandler? RowsChanged;
 
     /// <summary>連線與查詢視窗；建好面板之後才接上。</summary>
     public ISqlRowSampleHost? Host { get; set; }
@@ -193,7 +197,8 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
     /// <summary>眼前這一張資料格：清單，或單筆檢視。</summary>
     public DataGrid VisibleGrid => IsShowingRecord ? _record.Grid : _grid;
 
-    public bool HasRows => _items.Length > 0;
+    /// <summary>眼前這一張符合搜尋字的列數；沒有搜尋字或還沒有資料時 null。</summary>
+    public int? HitCount => IsShowingRecord ? _record.HitCount : _rows.HitCount;
 
     private bool IsShowingRecord => _record.Visibility == Visibility.Visible;
 
@@ -424,20 +429,20 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
             _columnsSource = sample.Request.Source;
             _sort = null;
             _showsEmptyColumns = false;
-            _grids.SetColumns(_grid, CreateColumns(sample.Columns));
+            _rows.SetColumns(CreateColumns(sample.Columns));
             _grid.FrozenColumnCount = Math.Min(MaximumFrozenColumns, sample.Request.Source.KeyColumnCount);
         }
 
-        _grid.ItemsSource = _items;
-        ApplySort();
         ApplyEmptyColumns();
+        _rows.SetRows(_items.Length > 0 ? _items : null);
+        ApplySort();
 
         (_state, _nextStep) = _items.Length > 0 ? (SqlSurfaceState.None, NextStep.None)
             : sample.CanSearchWhole ? (SqlSurfaceState.Empty(RowPreviewText.NoMatchesInSample,
                 RowPreviewText.NoMatchesInSampleDetail, RowPreviewText.SearchWhole), NextStep.SearchWhole)
             : (SqlSurfaceState.Empty(sample.Request.Condition.IsEmpty ? RowPreviewText.NoRows : RowPreviewText.NoMatches), NextStep.None);
         Render();
-        RowsChanged?.Invoke(this, _grid);
+        RowsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ClearRows()
@@ -447,31 +452,25 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         if (_items.Length == 0) return;
 
         _items = Array.Empty<SqlRowSampleItem>();
-        _grid.ItemsSource = null;
-        RowsChanged?.Invoke(this, _grid);
+        _rows.SetRows(null);
+        RowsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private static IReadOnlyList<SqlStructureGrids.GridColumn> CreateColumns(IReadOnlyList<SqlRowSampleColumn> columns)
-    {
-        // 整張表都沒寫說明時，不為它留一行空白。
-        var hasDescriptions = columns.Any(column => !string.IsNullOrWhiteSpace(column.Column.Description));
-
-        return columns.Select((column, index) =>
+    private static IReadOnlyList<SqlPreviewColumn> CreateColumns(IReadOnlyList<SqlRowSampleColumn> columns) =>
+        columns.Select((column, index) =>
         {
             var info = column.Column;
             var toolTip = string.Join("\n", new[] { info.Name, info.DataType, info.Description }
                 .Where(text => !string.IsNullOrWhiteSpace(text)));
             var path = "[" + index.ToString(CultureInfo.InvariantCulture) + "].";
 
-            return new SqlStructureGrids.GridColumn(
-                info.Name, path + nameof(SqlRowSampleCell.Line), SqlStructureGrids.GridColumn.TextWidth)
+            return new SqlPreviewColumn(info.Name, path + nameof(SqlRowSampleCell.Line), SqlPreviewColumn.TextWidth)
             {
-                Caption = new SqlGridHeader(info.Name, hasDescriptions ? info.Description ?? "" : null, toolTip),
+                Caption = new SqlGridHeader(info.Name, SqlDescriptionText.Collapse(info.Description), toolTip),
                 DimPath = path + nameof(SqlRowSampleCell.IsNull),
                 Read = item => ((SqlRowSampleItem)item)[index].Text
             };
         }).ToArray();
-    }
 
     private void Render()
     {
@@ -507,10 +506,7 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
     {
         if (_sample is not { } sample) return;
 
-        for (var index = 0; index < _grid.Columns.Count; index++)
-        {
-            _grid.Columns[index].Visibility = SqlAssistChrome.VisibleWhen(_showsEmptyColumns || !sample.IsEmptyColumn(index));
-        }
+        _rows.ShowColumns(index => _showsEmptyColumns || !sample.IsEmptyColumn(index));
     }
 
     private void ToggleEmptyColumns()
@@ -518,7 +514,7 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         _showsEmptyColumns = !_showsEmptyColumns;
         ApplyEmptyColumns();
         Render();
-        RowsChanged?.Invoke(this, _grid);
+        RowsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>點抬頭：升冪、降冪、回到原本的次序。只排眼前這一批，不重新查詢。</summary>
@@ -572,7 +568,7 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         _grid.Visibility = Visibility.Visible;
         Render();
         // 分頁上的命中數跟著眼前這一張走。
-        RowsChanged?.Invoke(this, _grid);
+        RowsChanged?.Invoke(this, EventArgs.Empty);
 
         if (!restoreFocus || _record.Current is not { } current) return;
 

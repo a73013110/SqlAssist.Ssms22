@@ -24,6 +24,7 @@
   "SearchToolTip": "Search names, types, descriptions, and the script; Enter/Shift+Enter jumps to the next/previous match in the script",
   "SearchName": "Search structure",
   "WrapToggle": "Wrap long text",
+  "ScriptTooLongToWrap": "The script is too long to wrap",
   "CopyButton": "Copy the selection, or the complete script if nothing is selected",
   "PinToggle": "Pin: keeps the preview here, and later previews change content in this window; drag the header to move it. Only Esc or Close dismisses it",
   "DockButton": "Move to tool window: stays across tabs and can be docked or dragged to another monitor",

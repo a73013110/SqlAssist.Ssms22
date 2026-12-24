@@ -24,9 +24,9 @@
 | 清單多選：以 Id 為鍵的勾選、錨點、全部符合、動作派送、勾選欄與外觀 | `Ssms22/UI/SqlCardSelection.cs`（清單端 `SqlCardListBase.EnableSelection`）、`SqlRowCheck.cs`、`SqlAssistChrome.Selection.cs` |
 | 蓋在輸入列上的選取工具列（筆數、全選、動作、進度） | `Ssms22/UI/SqlSelectionBar.cs` |
 | 剪貼簿寫入純文字或 TSV＋HTML、鎖住時重試 | `Ssms22/UI/SqlClipboard.cs`；在同一個視窗的狀態列說結果用 `SqlStatusCopy` |
-| 列操作的外觀、繫結路徑與分隔（卡片、結果列、時間軸、預覽工具列與快捷選單同一份） | `Ssms22/UI/SqlRowCommand.cs`；建按鈕在 `SqlAssistChrome.Commands.cs`，選單在 `SqlAssistChrome.Menus.cs` |
+| 列操作的外觀、繫結路徑與分隔（卡片、結果列、時間軸、工具列與選單同一份） | `Ssms22/UI/SqlRowCommand.cs`；建按鈕在 `SqlAssistChrome.Commands.cs`，選單在 `SqlAssistChrome.Menus.cs` |
 | 可選取列與膠囊的停駐、選取、焦點，以及淡入滑入 | `SqlAssistChrome.Parts.cs` 的 `AddSelectableStates`、`FadeAndSlide` |
-| 資料格文字欄；兩行抬頭；自訂讀法的欄 | `SqlAssistChrome.CreateTextColumn`；`SqlGridHeader.cs`；`SqlReaderColumn.cs` |
+| 資料格文字欄；兩段抬頭；自訂讀法的欄；估文字寬度 | `SqlAssistChrome.CreateTextColumn`；`SqlGridHeader.cs`；`SqlReaderColumn.cs`；`SqlTextWidth.cs` |
 | 選取驅動的去彈跳、取消與 stale guard | `Ssms22/UI/SqlSelectionLoader.cs` |
 | 載入、空、失敗、權限不足、不完整與行內忙碌狀態 | `Ssms22/UI/SqlStateSurface.cs`、`SqlSurfaceState.cs`、`SqlBusyNotice.cs` |
 | 清單上方的進度條、說明與停止 | `Ssms22/UI/SqlProgressStrip.cs`（進度條沿用 `SqlUsageMeter`） |
@@ -41,8 +41,8 @@
 | 宿主筆刷、主題色階、動作對比與動態資源刷新 | `Ssms22/UI/VsThemeBrushes.cs`、`ThemePalette.cs`、`TextSelectionColors.cs`、`ThemeColorMath.cs`、`ThemeResourceSet.cs`、`ThemeRefreshQueue.cs` |
 | 通知島的形態狀態機、浮層定位、表面、提醒檢視、附條、對齊基準、狀態圖示與換字 | `Ssms22/Notifications/NotificationIslandState.cs`、`NotificationPlacement.cs`、`Ssms22/UI/NotificationIsland.cs`、`NotificationPromptView.cs`、`NotificationActivityStrip.cs`、`NotificationLayout.cs`、`NotificationTicker.cs` |
 | 通知專屬的動畫節奏；可中斷的彈簧 | `Ssms22/UI/NotificationMotion.cs`、`SpringMotion.cs` |
-| 浮層（通知島、浮動預覽）的進出場、進度圈、膠囊與狀態圖示 | `Ssms22/UI/SurfaceMotion.cs`、`SurfaceCapsule.cs`、`SurfaceStatusIcon.cs` |
-| 結構預覽的內容與分層載入（浮動與工具窗共用）；浮動外殼 | `Ssms22/Preview/SqlStructurePanel.cs`（抬頭 `SqlStructureHeader.cs`、資料格 `SqlStructureGrids.cs`、資料列 `SqlStructureRows.cs`）、`SqlStructurePresenter.cs`；`PreviewSurface.cs` |
+| 浮層的進出場、進度圈、膠囊與狀態圖示 | `Ssms22/UI/SurfaceMotion.cs`、`SurfaceCapsule.cs`、`SurfaceStatusIcon.cs` |
+| 結構預覽的內容與分層載入；浮動外殼 | `Ssms22/Preview/SqlStructurePanel.cs`（抬頭 `SqlStructureHeader.cs`、資料格 `SqlPreviewGrid.cs`、資料列 `SqlStructureRows.cs`）、`SqlStructurePresenter.cs`；`PreviewSurface.cs` |
 | 浮層的圓角與柔影 | `Ssms22/UI/SqlAssistChrome.Surfaces.cs` |
 | 通知內容、活動期限、全域控制器、右下浮層與提醒按鈕派送 | `Ssms22/Notifications/NotificationPresenter.cs`、`NotificationLifecycle.cs`、`NotificationIslandController.cs`、`NotificationOverlay.cs`、`NotificationActionRouter.cs` |
 

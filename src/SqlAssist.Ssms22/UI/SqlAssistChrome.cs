@@ -71,6 +71,9 @@ internal static partial class SqlAssistChrome
             RowHeight = Math.Round(baseSize + 11);
         }
 
+        /// <summary>固定行高：限制行數的文字以它換算高度，字型退到中文時也不會多佔或切掉半行。</summary>
+        public static double LineHeight(double fontSize) => Math.Ceiling(fontSize * 1.35);
+
         /// <summary>資料格與分頁標籤。</summary>
         public double Body { get; }
 
@@ -1156,6 +1159,47 @@ internal static partial class SqlAssistChrome
         style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
             new Binding(nameof(TextBlock.Text)) { RelativeSource = RelativeSource.Self }));
         return style;
+    }
+
+    /// <summary>
+    /// 讀得完長文字的 Tooltip：折行，太長時截斷。
+    /// </summary>
+    /// <param name="path">從掛上它的那個元素讀文字的屬性路徑。</param>
+    /// <remarks>
+    /// 直接把字串設成 Tooltip 時平台不折行，一段說明排成一長行、超出螢幕的部分就看不到了。
+    /// 樣式與樣板裡的所有元素共用同一個實例，一次只會開一個。
+    /// </remarks>
+    public static ToolTip CreateTextToolTip(string path)
+    {
+        var text = new FrameworkElementFactory(typeof(SqlHighlightText));
+        text.SetBinding(SqlHighlightText.SourceTextProperty, new Binding());
+        text.SetValue(SqlHighlightText.MaximumLengthProperty, 2000);
+        text.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        text.SetValue(FrameworkElement.MaxWidthProperty, 480d);
+
+        var toolTip = new ToolTip { ContentTemplate = new DataTemplate { VisualTree = text } };
+        toolTip.SetBinding(ContentControl.ContentProperty, new Binding(nameof(ToolTip.PlacementTarget) + "." + path)
+        {
+            RelativeSource = RelativeSource.Self
+        });
+        return toolTip;
+    }
+
+    /// <summary>
+    /// 一段文字最多排幾行，放不下的以省略號收尾。
+    /// </summary>
+    /// <remarks>
+    /// WPF 的 <see cref="TextBlock"/> 沒有行數上限，只能固定行高再限制高度。一行時不折行：折在字詞邊界會讓
+    /// 省略號前面空一大段。原文自己帶換行時同樣只留這幾行，不會把列高撐破。
+    /// </remarks>
+    public static void LimitLines(Style style, double fontSize, int lines)
+    {
+        var height = Metrics.LineHeight(fontSize);
+        style.Setters.Add(new Setter(TextBlock.TextWrappingProperty, lines > 1 ? TextWrapping.Wrap : TextWrapping.NoWrap));
+        style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+        style.Setters.Add(new Setter(TextBlock.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight));
+        style.Setters.Add(new Setter(TextBlock.LineHeightProperty, height));
+        style.Setters.Add(new Setter(FrameworkElement.MaxHeightProperty, height * lines));
     }
 
     /// <summary>

@@ -57,7 +57,7 @@ internal sealed class SqlRowRecordView : DockPanel
         }
     }
 
-    private readonly SqlStructureGrids _grids;
+    private readonly SqlPreviewGrid _grid;
     private readonly TextBlock _position;
     private readonly Button _previous;
     private readonly Button _next;
@@ -68,14 +68,12 @@ internal sealed class SqlRowRecordView : DockPanel
 
     public SqlRowRecordView(SqlStructureGrids grids)
     {
-        _grids = grids;
-        Grid = grids.Create(
+        _grid = grids.Create(
             (SqlKindText.Column, nameof(Field.Name)),
-            new SqlStructureGrids.GridColumn(
-                CommonText.Description, nameof(Field.Description), SqlStructureGrids.GridColumn.TextWidth, optional: true),
-            new SqlStructureGrids.GridColumn(RowPreviewText.HeaderValue, nameof(Field.Text), fill: true)
+            new SqlPreviewColumn(CommonText.Description, nameof(Field.Description), SqlPreviewColumn.TextWidth, optional: true),
+            new SqlPreviewColumn(RowPreviewText.HeaderValue, nameof(Field.Text), fill: true)
             {
-                AlwaysWrap = true,
+                ShowsFullText = true,
                 DimPath = nameof(Field.IsNull)
             });
         AutomationProperties.SetName(Grid, RowPreviewText.MenuOpenRecord);
@@ -107,7 +105,10 @@ internal sealed class SqlRowRecordView : DockPanel
     /// <summary>換到另一筆，同一批欄位的值全部換過。</summary>
     public event EventHandler? RecordChanged;
 
-    public DataGrid Grid { get; }
+    public DataGrid Grid => _grid.Control;
+
+    /// <inheritdoc cref="SqlPreviewGrid.HitCount"/>
+    public int? HitCount => _grid.HitCount;
 
     /// <summary>眼前這一筆；還沒打開過時 null。</summary>
     public SqlRowSampleItem? Current => _index < _items.Count ? _items[_index] : null;
@@ -118,8 +119,7 @@ internal sealed class SqlRowRecordView : DockPanel
         _items = items;
         _index = index;
         _fields = columns.Select((column, order) => new Field(column, order, items[index])).ToArray();
-        Grid.ItemsSource = _fields;
-        _grids.CollapseEmptyColumns(Grid, _fields);
+        _grid.SetRows(_fields);
         ShowPosition();
         RecordChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -131,6 +131,7 @@ internal sealed class SqlRowRecordView : DockPanel
 
         _index = index;
         foreach (var field in _fields) field.Item = _items[index];
+        _grid.Refresh();
         ShowPosition();
         RecordChanged?.Invoke(this, EventArgs.Empty);
     }

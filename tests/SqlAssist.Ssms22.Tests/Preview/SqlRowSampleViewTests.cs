@@ -427,7 +427,7 @@ public sealed class SqlRowSampleViewTests
             view.Type("LoanNo > 0 AND 狀");
             Save("suggestions");
 
-            view.Type("Status = 'A' AND Amount >");
+            view.Type("Status = 'A' AND Due_Date >");
             view.Press(Key.Enter);
             Save("error");
 
@@ -471,7 +471,7 @@ public sealed class SqlRowSampleViewTests
             {
                 Column("Status", "varchar", "狀態", maxLength: 10),
                 Column("LoanNo", "int", isPrimaryKey: true),
-                Column("Note", "nvarchar", "備註", maxLength: 100),
+                Column("Note", "nvarchar", "備註；逾期、遺失與賠償的處理經過\r\n都記在這裡，一次一行，不要刪掉前面的紀錄", maxLength: 100),
                 Column("Amount", "int")
             }), structurePending: isPending);
 
