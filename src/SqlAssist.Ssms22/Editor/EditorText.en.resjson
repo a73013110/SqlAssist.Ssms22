@@ -7,7 +7,7 @@
   "NoObjectAtCaret": "No recognized database object at cursor.",
   "DeclaredInScript": "{name} is declared in this script; definition is in the current query window.",
   "NotDeclaredInScript": "The statement that creates {name} isn't in the current query window.",
-  "StructureUnavailable": "Cannot get the structure of {name}; the connection may be lost or permissions insufficient.",
+  "StructureUnavailable": "Cannot get the structure of {name}; it may have been dropped, the connection lost or permissions insufficient.",
   "DefinitionOpened": "Opened the definition of {name} in a new query window",
   "NewWindowNotEmpty": "The new query window is not empty; the definition was not written.",
   "QueryWindowClosed": "The query window is closed; cannot show the object structure.",

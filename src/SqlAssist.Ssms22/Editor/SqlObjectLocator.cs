@@ -150,7 +150,7 @@ internal static class SqlObjectLocator
         }
 
         var matches = await catalog
-            .FindObjectsAsync(lookup.Reference.Name, schemaName, cancellationToken)
+            .FindObjectsAsync(lookup.Reference.Name, schemaName, SqlMetadataFreshness.Cached, cancellationToken)
             .ConfigureAwait(false);
 
         return lookup.ToCandidate(matches);

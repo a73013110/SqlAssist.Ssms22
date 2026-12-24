@@ -85,9 +85,10 @@ public sealed class SqlTextColumnTests
             var box = harness.BeginEdit();
             Assert.True(box.AcceptsReturn);
             box.CaretIndex = box.Text.Length;
+            // 沒有鍵盤焦點時這個指令直接忽略，而平行跑的測試隨時會把焦點帶到別的視窗。
+            // 取得焦點與執行之間不讓 Dispatcher 跑，焦點就不會在中途被拿走。
+            Keyboard.Focus(box);
             EditingCommands.EnterLineBreak.Execute(null, box);
-            // 輸入排在 Dispatcher 上，機器忙的時候不是下一輪就寫進去。
-            WpfTest.PumpUntil(() => box.LineCount == 2);
             box.SelectedText = "此資料表不開放維護";
             Assert.Equal(TwoLines, box.Text);
 

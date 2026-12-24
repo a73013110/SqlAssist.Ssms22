@@ -11,7 +11,7 @@
   "DeclaredInScript": "{name} 是這份指令碼自己宣告的，定義就在目前的查詢視窗裡。",
   // 暫存資料表的名稱認得出來，建立它的那一句卻不在目前的文字裡。
   "NotDeclaredInScript": "目前的查詢視窗裡找不到建立 {name} 的語句。",
-  "StructureUnavailable": "取不到 {name} 的結構，可能是連線已中斷或權限不足。",
+  "StructureUnavailable": "取不到 {name} 的結構，可能是物件已刪除、連線已中斷或權限不足。",
   "DefinitionOpened": "已在新查詢視窗開啟 {name} 的定義",
   "NewWindowNotEmpty": "新查詢視窗不是空的，已取消寫入定義。",
   "QueryWindowClosed": "查詢視窗已關閉，無法顯示物件結構。",

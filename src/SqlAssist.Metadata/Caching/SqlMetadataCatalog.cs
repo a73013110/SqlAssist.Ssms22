@@ -134,7 +134,7 @@ public sealed class SqlMetadataCatalog
     /// 只清掉單一物件的明細與結構。
     /// </summary>
     /// <remarks>
-    /// 使用者在結構面板按重新整理時要的是「這一張表」，
+    /// 給自己剛改過那個物件的呼叫端（SQL Dictionary 寫回說明）：知道變的是哪一個，
     /// 沒有理由連整個資料庫的物件清單一起丟掉，那會讓下一次按鍵重新等一輪查詢。
     /// </remarks>
     public void InvalidateObject(int objectId) => _objects.Remove(objectId);
@@ -482,22 +482,39 @@ public sealed class SqlMetadataCatalog
     /// 沒有限定字時一個字都不多查：<c>FROM triggers</c> 在 T-SQL 裡本來就不成立，
     /// 為它載一份一兩千筆的清單只是每一次按鍵多付一輪查詢。
     /// </remarks>
+    /// <param name="freshness">
+    /// 清單上找不到這個名稱時，「沒有」這個答案能有多舊；剛建好的資料表不在快取的清單裡。
+    /// 找得到就直接用：編號換過由 <see cref="GetDetailAsync"/> 處理。
+    /// </param>
     public async Task<IReadOnlyList<SqlObjectInfo>> FindObjectsAsync(
         string name,
         string? schemaName,
+        SqlMetadataFreshness freshness,
         CancellationToken cancellationToken)
     {
         var snapshot = await GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
         var matches = snapshot.Find(name, schemaName);
 
-        if (matches.Count > 0 || !SqlSystemSchemas.IsSystem(schemaName))
+        if (matches.Count > 0)
         {
             return matches;
         }
 
-        // 併進快照的是這一支自己，載完之後要讀回最新的那一份。
-        await GetSystemObjectsAsync(cancellationToken).ConfigureAwait(false);
-        return CachedSnapshot.Find(name, schemaName);
+        if (SqlSystemSchemas.IsSystem(schemaName))
+        {
+            // 併進快照的是這一支自己，載完之後要讀回最新的那一份。
+            await GetSystemObjectsAsync(cancellationToken).ConfigureAwait(false);
+            return CachedSnapshot.Find(name, schemaName);
+        }
+
+        if (freshness.Accepts(snapshot.LoadedAt))
+        {
+            return matches;
+        }
+
+        snapshot = await LoadSnapshotAsync(
+            loaded => freshness.Accepts(loaded.LoadedAt), NotificationOrigin.Typing, cancellationToken).ConfigureAwait(false);
+        return snapshot.Find(name, schemaName);
     }
 
     /// <summary>
@@ -706,36 +723,42 @@ public sealed class SqlMetadataCatalog
     }
 
     /// <summary>向資料庫讀一個物件的明細並記進快取；編號已經換過時改讀現在那一個。</summary>
+    /// <returns>讀不到，或資料庫上已經沒有這個物件時為 null；兩者都不得拿快取裡那一份頂替。</returns>
     private async Task<SqlObjectDetail?> LoadDetailAsync(
         SqlObjectInfo objectInfo,
         NotificationOrigin origin,
         CancellationToken cancellationToken)
     {
-        var ticket = _objects.Begin();
-        var loaded = await ReadAsync(objectInfo).ConfigureAwait(false);
-
         // 迴圈而不是一次：手上的清單可能也過期，它指的那一個同樣已經卸除。
-        while (loaded is { Exists: false } &&
-               await FindSuccessorAsync(objectInfo, origin, cancellationToken).ConfigureAwait(false) is { } successor)
+        while (true)
         {
+            var target = objectInfo;
+            var ticket = _objects.Begin();
+            var rows = await LoadAsync(
+                NotificationCatalog.LoadingColumns, origin,
+                () => LoadDetail(target, cancellationToken), target.QualifiedName, cancellationToken).ConfigureAwait(false);
+
+            if (rows is null)
+            {
+                return null;
+            }
+
+            if (rows.Count > 0)
+            {
+                _objects.Store(rows[0], ticket);
+                return rows[0];
+            }
+
             // 舊編號那一筆留著的話，手上還拿著舊物件的呼叫端會一直命中它。
-            _objects.Remove(objectInfo.ObjectId);
+            _objects.Remove(target.ObjectId);
+
+            if (await FindSuccessorAsync(target, origin, cancellationToken).ConfigureAwait(false) is not { } successor)
+            {
+                return null;
+            }
+
             objectInfo = successor;
-            ticket = _objects.Begin();
-            loaded = await ReadAsync(objectInfo).ConfigureAwait(false);
         }
-
-        if (loaded is null)
-        {
-            return null;
-        }
-
-        _objects.Store(loaded.Detail, ticket);
-        return loaded.Detail;
-
-        Task<LoadedDetail?> ReadAsync(SqlObjectInfo target) => LoadAsync(
-            NotificationCatalog.LoadingColumns, origin,
-            () => LoadDetail(target, cancellationToken), target.QualifiedName, cancellationToken);
     }
 
     /// <summary>
@@ -757,14 +780,14 @@ public sealed class SqlMetadataCatalog
             return null;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var current = SqlMetadataFreshness.Current;
 
         if (Match(CachedSnapshot) is { } known)
         {
             return known;
         }
 
-        return Match(await LoadSnapshotAsync(snapshot => snapshot.LoadedAt > now, origin, cancellationToken)
+        return Match(await LoadSnapshotAsync(snapshot => current.Accepts(snapshot.LoadedAt), origin, cancellationToken)
             .ConfigureAwait(false));
 
         SqlObjectInfo? Match(SqlDatabaseSnapshot snapshot)
@@ -1127,7 +1150,8 @@ public sealed class SqlMetadataCatalog
             .FindAll(info => info.Kind != SqlObjectKind.Unknown);
     }
 
-    private LoadedDetail LoadDetail(SqlObjectInfo objectInfo, CancellationToken cancellationToken)
+    /// <summary>讀一個物件的明細；資料庫上沒有這個編號時是空的。</summary>
+    private List<SqlObjectDetail> LoadDetail(SqlObjectInfo objectInfo, CancellationToken cancellationToken)
     {
         var batch = new SqlMetadataBatch();
 
@@ -1156,26 +1180,17 @@ public sealed class SqlMetadataCatalog
             Run(connection, batch, cancellationToken, objectInfo.ObjectId);
         }
 
-        var (implementation, text) = definition();
-
-        return new LoadedDetail(
-            new SqlObjectDetail(
-                objectInfo, columns, parameters, text, description.Count > 0 ? description[0] : null, implementation),
-            exists: description.Count > 0);
-    }
-
-    /// <summary>讀回來的明細，以及那個編號此刻是不是真的有東西。</summary>
-    private sealed class LoadedDetail
-    {
-        public LoadedDetail(SqlObjectDetail detail, bool exists)
+        if (description.Count == 0)
         {
-            Detail = detail;
-            Exists = exists;
+            return new List<SqlObjectDetail>();
         }
 
-        public SqlObjectDetail Detail { get; }
+        var (implementation, text) = definition();
 
-        public bool Exists { get; }
+        return new List<SqlObjectDetail>
+        {
+            new(objectInfo, columns, parameters, text, description[0], implementation)
+        };
     }
 
     /// <summary>把「這一種物件的定義從哪裡來」加進這一批；讀完之後再取結果。</summary>

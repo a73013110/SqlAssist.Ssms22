@@ -74,7 +74,7 @@
   "HeaderConnect": "When you press F5, SSMS will ask for a connection: connect to {server} before executing.",
   "HeaderConnectDatabase": "When you press F5, SSMS will ask for a connection: connect to {server} and switch the database to {database} before executing.",
   "NoDefinitionToOpen": "This result has no definition to open.",
-  "StructureMissing": "Cannot retrieve structure for {name} in {database}; the connection may be down or permissions may be insufficient.",
+  "StructureMissing": "Cannot retrieve structure for {name} in {database}; it may have been dropped, the connection may be down or permissions may be insufficient.",
   "NoExplorerNode": "This result has no node in Object Explorer.",
   "NoExplorerConnection": "Object Explorer has no connection to {server}; connect there and then press this button again.",
   "ExplorerNodeUnresolved": "This result cannot resolve to a node in Object Explorer.",
@@ -100,5 +100,5 @@
   "ServerUnreachable": "Cannot reach {server}; that server may be down.",
   "NoServerForDefinition": "No search server selected yet; cannot retrieve object definitions.",
   "DefinitionFailed": "Cannot retrieve definition for {name}: {error}",
-  "DefinitionMissing": "Cannot retrieve definition for {name} in {database}; the connection may be down or permissions may be insufficient."
+  "DefinitionMissing": "Cannot retrieve definition for {name} in {database}; it may have been dropped, the connection may be down or permissions may be insufficient."
 }

@@ -82,7 +82,7 @@ internal sealed class DatabaseAuditCatalog : IAuditCatalog
             var schema = position >= 2 && tokens[position - 1].IsPunctuation(".") ? tokens[position - 2].Value : null;
             var matches = string.Equals(schema, "sys", StringComparison.OrdinalIgnoreCase) ||
                           string.Equals(schema, "INFORMATION_SCHEMA", StringComparison.OrdinalIgnoreCase)
-                ? await _catalog.FindObjectsAsync(token.Value, schema, cancellationToken).ConfigureAwait(false)
+                ? await _catalog.FindObjectsAsync(token.Value, schema, SqlMetadataFreshness.Cached, cancellationToken).ConfigureAwait(false)
                 : snapshot.Find(token.Value);
 
             foreach (var match in matches)

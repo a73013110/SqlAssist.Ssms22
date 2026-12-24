@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using System.Linq;
@@ -107,16 +108,42 @@ public sealed class SqlMetadataFreshnessTests
     }
 
     [Fact]
-    public async Task 真的卸除了就回沒有內容的明細_不停在找後繼()
+    public async Task 真的卸除了就是沒有_不給空的明細也不留舊的()
     {
         var server = new ProcedureServer { Body = "舊版" };
         var catalog = new SqlMetadataCatalog(server, Long);
         var listed = Assert.Single((await catalog.GetSnapshotAsync(CancellationToken.None)).Objects);
 
+        await Read(catalog, listed, SqlMetadataFreshness.Cached);
         server.Drop();
 
-        Assert.Null((await Read(catalog, listed, SqlMetadataFreshness.Current))!.Definition);
+        Assert.Null(await Read(catalog, listed, SqlMetadataFreshness.Current));
+        Assert.Null(catalog.FindCachedDetail(listed.ObjectId));
         Assert.Empty(catalog.CachedSnapshot.Objects);
+    }
+
+    /// <summary>剛建好的不在快取的清單裡；使用者按下展開的那一次不該先要他去按重新整理。</summary>
+    [Fact]
+    public async Task 要執行的查不到名稱時重讀清單_給人看的不重讀()
+    {
+        var server = new ProcedureServer { Body = "舊版" };
+        var catalog = new SqlMetadataCatalog(server, Long);
+        await catalog.GetSnapshotAsync(CancellationToken.None);
+        server.Name = "usp_Checkout";
+        var attempts = server.Attempts;
+
+        Assert.Empty(await Find(SqlMetadataFreshness.Cached));
+        Assert.Equal(attempts, server.Attempts);
+
+        Assert.Single(await Find(SqlMetadataFreshness.Current));
+        Assert.Equal(attempts + 1, server.Attempts);
+
+        // 找得到的不必為了名稱再問一次。
+        Assert.Single(await Find(SqlMetadataFreshness.Current));
+        Assert.Equal(attempts + 1, server.Attempts);
+
+        Task<IReadOnlyList<SqlObjectInfo>> Find(SqlMetadataFreshness freshness) =>
+            catalog.FindObjectsAsync("usp_Checkout", "dbo", freshness, CancellationToken.None);
     }
 
     [Fact]
@@ -186,9 +213,10 @@ public sealed class SqlMetadataFreshnessTests
         public string ServerCacheKey => "library-server";
         public string DatabaseName => "Library";
         public string Body { get; set; } = "";
+        public string Name { get; set; } = "usp_Renew";
         public bool IsDown { get; set; }
         public int Attempts => Volatile.Read(ref _attempts);
-        public SqlObjectInfo Current => new(_objectId, "dbo", "usp_Renew", SqlObjectKind.Procedure);
+        public SqlObjectInfo Current => new(_objectId, "dbo", Name, SqlObjectKind.Procedure);
 
         public void Drop() => _exists = false;
 
@@ -216,7 +244,7 @@ public sealed class SqlMetadataFreshnessTests
             bool Is(string known) => query == known.Trim().TrimEnd(';');
             var found = _exists && objectId == _objectId;
 
-            if (Is(SqlMetadataQueries.Objects)) return Rows(_exists ? [_objectId, "dbo", "usp_Renew", "P"] : null);
+            if (Is(SqlMetadataQueries.Objects)) return Rows(_exists ? [_objectId, "dbo", Name, "P"] : null);
             if (Is(SqlMetadataQueries.ObjectDescription)) return Rows(found ? [DBNull.Value] : null);
             if (Is(SqlMetadataQueries.Definition)) return Rows(found ? ["P", Body] : null);
             return Rows(null);

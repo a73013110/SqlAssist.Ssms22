@@ -233,7 +233,7 @@ public sealed class SqlCatalogCompletionMetadata : ISqlCompletionMetadata
             // PeekColumns 沒有別的機會等到它，症狀是 SELECT | 與
             // WHERE | 永遠列不出系統檢視的欄位，而打出 t. 卻列得出來。
             var matches = await catalog
-                .FindObjectsAsync(table.ObjectName, table.SchemaName, cancellationToken)
+                .FindObjectsAsync(table.ObjectName, table.SchemaName, SqlMetadataFreshness.Cached, cancellationToken)
                 .ConfigureAwait(false);
 
             if (matches.Count == 0)
@@ -272,7 +272,7 @@ public sealed class SqlCatalogCompletionMetadata : ISqlCompletionMetadata
 
         var timer = Stopwatch.StartNew();
         var matches = await catalog
-            .FindObjectsAsync(module.ObjectName, module.SchemaName, cancellationToken)
+            .FindObjectsAsync(module.ObjectName, module.SchemaName, SqlMetadataFreshness.Cached, cancellationToken)
             .ConfigureAwait(false);
 
         if (matches.Count == 0 || !matches[0].Kind.IsExecutable())

@@ -24,11 +24,12 @@ public readonly struct SqlMetadataFreshness
     /// <summary>快取裡有就用；過期怎麼補由 <see cref="SqlMetadataCatalog"/> 決定。</summary>
     public static SqlMetadataFreshness Cached => default;
 
-    /// <summary>一定重新問資料庫；問不到就是沒有，不拿舊的頂替。</summary>
-    public static SqlMetadataFreshness Current => Since(DateTimeOffset.UtcNow);
-
-    /// <summary>這一刻之後才開始載入的才算；使用者按了重新整理，之後的每一次讀取都帶著那一刻。</summary>
-    public static SqlMetadataFreshness Since(DateTimeOffset moment) => new(moment);
+    /// <summary>取得這個值之後才出發的查詢才算；問不到就是沒有，不拿舊的頂替。</summary>
+    /// <remarks>
+    /// 當場傳進去就是一定重讀。留著重複用就是「那一刻之後的都行」：使用者按了重新整理，
+    /// 之後的每一次讀取都帶著那一刻，每個物件只重讀一次。
+    /// </remarks>
+    public static SqlMetadataFreshness Current => new(DateTimeOffset.UtcNow);
 
     internal bool Accepts(DateTimeOffset loadedAt) => loadedAt > _after;
 }

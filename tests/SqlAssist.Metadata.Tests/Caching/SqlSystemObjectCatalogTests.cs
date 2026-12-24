@@ -25,12 +25,12 @@ public sealed class SqlSystemObjectCatalogTests
         var source = new CatalogSource();
         var catalog = Create(source);
 
-        var user = await catalog.FindObjectsAsync("Lib_Reader", "dbo", CancellationToken.None);
+        var user = await catalog.FindObjectsAsync("Lib_Reader", "dbo", SqlMetadataFreshness.Cached, CancellationToken.None);
 
         Assert.Single(user);
         Assert.DoesNotContain(source.Commands, text => text.Contains("sys.all_objects"));
 
-        var system = await catalog.FindObjectsAsync("triggers", "sys", CancellationToken.None);
+        var system = await catalog.FindObjectsAsync("triggers", "sys", SqlMetadataFreshness.Cached, CancellationToken.None);
 
         Assert.Equal("sys", Assert.Single(system).SchemaName);
     }
@@ -45,8 +45,8 @@ public sealed class SqlSystemObjectCatalogTests
         var source = new CatalogSource();
         var catalog = Create(source);
 
-        await catalog.FindObjectsAsync("triggers", "sys", CancellationToken.None);
-        await catalog.FindObjectsAsync("columns", "sys", CancellationToken.None);
+        await catalog.FindObjectsAsync("triggers", "sys", SqlMetadataFreshness.Cached, CancellationToken.None);
+        await catalog.FindObjectsAsync("columns", "sys", SqlMetadataFreshness.Cached, CancellationToken.None);
 
         Assert.Equal(1, Count(source.Commands, "sys.all_objects"));
     }
@@ -62,7 +62,7 @@ public sealed class SqlSystemObjectCatalogTests
         var source = new CatalogSource();
         var catalog = Create(source);
 
-        await catalog.FindObjectsAsync("triggers", "sys", CancellationToken.None);
+        await catalog.FindObjectsAsync("triggers", "sys", SqlMetadataFreshness.Cached, CancellationToken.None);
 
         Assert.Single(catalog.CachedSnapshot.Find("triggers", "sys"));
         Assert.Single(catalog.CachedSnapshot.Objects);
@@ -78,11 +78,11 @@ public sealed class SqlSystemObjectCatalogTests
         var source = new CatalogSource();
         var catalog = Create(source);
 
-        await catalog.FindObjectsAsync("triggers", "sys", CancellationToken.None);
+        await catalog.FindObjectsAsync("triggers", "sys", SqlMetadataFreshness.Cached, CancellationToken.None);
         catalog.Invalidate();
 
         Assert.Empty(catalog.CachedSnapshot.Find("triggers", "sys"));
-        Assert.Single(await catalog.FindObjectsAsync("triggers", "sys", CancellationToken.None));
+        Assert.Single(await catalog.FindObjectsAsync("triggers", "sys", SqlMetadataFreshness.Cached, CancellationToken.None));
         Assert.Equal(2, Count(source.Commands, "sys.all_objects"));
     }
 

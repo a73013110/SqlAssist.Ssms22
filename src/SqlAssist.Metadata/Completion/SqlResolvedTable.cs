@@ -32,7 +32,7 @@ public readonly struct SqlResolvedTable
 
     /// <summary>把資料來源解析成物件與欄位明細，允許查詢資料庫；查不到時回傳 null。</summary>
     /// <param name="catalog">目前這條連線的目錄；跨資料庫與跨伺服器的來源在這裡換過去。</param>
-    /// <param name="freshness">明細能接受多舊的。</param>
+    /// <param name="freshness">名稱與明細能接受多舊的。</param>
     public static async Task<SqlResolvedTable?> ResolveAsync(
         SqlMetadataCatalog? catalog,
         SqlTableReference? table,
@@ -54,7 +54,7 @@ public readonly struct SqlResolvedTable
         // 走目錄那一支而不是自己比對快照：sys.triggers 這一類名稱的答案不在第一層，
         // 而那一份只有被指名時才載入。
         var matches = await catalog
-            .FindObjectsAsync(table.ObjectName, table.SchemaName, cancellationToken)
+            .FindObjectsAsync(table.ObjectName, table.SchemaName, freshness, cancellationToken)
             .ConfigureAwait(false);
 
         if (matches.Count == 0)

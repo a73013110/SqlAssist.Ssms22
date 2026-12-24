@@ -327,7 +327,9 @@ internal sealed class SqlStructurePresenter : ISqlRowSampleHost, IDisposable
 
                 if (structure is null)
                 {
-                    _panel.ShowMessage(objectInfo.QualifiedName, PreviewText.NoConnection);
+                    _panel.ShowMessage(objectInfo.QualifiedName, connection is null
+                        ? PreviewText.NoConnection
+                        : EditorText.StructureUnavailable(objectInfo.QualifiedName));
                 }
                 else
                 {

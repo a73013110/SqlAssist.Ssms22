@@ -101,7 +101,7 @@
   "HeaderConnectDatabase": "按 F5 時 SSMS 會要求連線：請連到 {server}，並把資料庫切到 {database} 再執行。",
   // ── 按下之後的通知 ──
   "NoDefinitionToOpen": "這一筆沒有可以開啟的定義。",
-  "StructureMissing": "在 {database} 取不到 {name} 的結構，可能是連線已中斷或權限不足。",
+  "StructureMissing": "在 {database} 取不到 {name} 的結構，可能是物件已刪除、連線已中斷或權限不足。",
   "NoExplorerNode": "這一筆在物件總管上沒有自己的節點。",
   "NoExplorerConnection": "物件總管上沒有連到 {server} 的連線；在那裡連上這一台之後再按一次。",
   "ExplorerNodeUnresolved": "這一筆在物件總管上指不到節點。",
@@ -130,5 +130,5 @@
   "ServerUnreachable": "連不上 {server}，那一台可能已經中斷。",
   "NoServerForDefinition": "還沒選要搜尋的伺服器，讀不到物件定義。",
   "DefinitionFailed": "取不到 {name} 的定義：{error}",
-  "DefinitionMissing": "在 {database} 取不到 {name} 的定義，可能是連線已中斷或權限不足。"
+  "DefinitionMissing": "在 {database} 取不到 {name} 的定義，可能是物件已刪除、連線已中斷或權限不足。"
 }
