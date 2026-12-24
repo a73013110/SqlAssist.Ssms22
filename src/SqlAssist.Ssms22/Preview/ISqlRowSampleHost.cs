@@ -10,9 +10,14 @@ namespace SqlAssist.Ssms22.Preview;
 internal interface ISqlRowSampleHost
 {
     /// <summary>
-    /// 在背景讀一批資料；沒有可用的連線時為 null。
+    /// 讀一批資料；沒有可用的連線時為 null。
     /// </summary>
-    /// <remarks>失敗一律寫在結果裡，只有取消會丟例外：畫面靠回來的結果離開「讀取中」。</remarks>
+    /// <remarks>
+    /// 平常在背景讀。暫存資料表（<see cref="SqlRowSampleSource.IsSessionBound"/>）只有查詢視窗自己的
+    /// 連線看得到，那一種在 UI 執行緒上讀，時限很短也取消不了。
+    /// 回來的來源可能不是送出的那一份：暫存資料表的欄位讀的時候才知道。
+    /// 失敗一律寫在結果裡，只有取消會丟例外：畫面靠回來的結果離開「讀取中」。
+    /// </remarks>
     Task<SqlRowSampleResult?> LoadAsync(SqlRowSampleRequest request, CancellationToken cancellationToken);
 
     /// <summary>把同一個條件寫成查詢，開在新的查詢視窗。</summary>

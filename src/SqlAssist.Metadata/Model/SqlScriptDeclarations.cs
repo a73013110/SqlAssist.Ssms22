@@ -85,11 +85,9 @@ public sealed class SqlScriptDeclarations
         if (SqlIdentifier.IsScriptScoped(name))
         {
             // 帶型別的宣告與 SELECT … INTO 投影出來的那一份走同一條，順序與取捨都在
-            // FindScriptTable 裡。資料行一個都讀不出來時交回 null——空的資料行清單會
-            // 讓提示寫出「沒有欄位」，而那是假話；呼叫端交回 null 時說的則是實情。
-            var table = _resolver.FindScriptTable(name, position);
-
-            return table is { } declared && declared.Columns.Count > 0
+            // FindScriptTable 裡。資料行一個都讀不出來（SELECT * INTO #Copy）時照樣交出宣告，
+            // 與 CTE 同一種說法：物件是哪一個、宣告原文在哪裡都知道，只有名單不知道。
+            return _resolver.FindScriptTable(name, position) is { } declared
                 ? SqlScriptTableDetail.Create(declared, _text)
                 : null;
         }

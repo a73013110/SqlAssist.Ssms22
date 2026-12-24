@@ -44,6 +44,22 @@ public sealed class SqlCatalogQualifier
         DatabaseName = databaseName;
     }
 
+    /// <summary>同一台伺服器的另一個資料庫，而連線不准換過去。</summary>
+    /// <remarks>
+    /// 平常是換連線，SQL 一個字都不必改。借用查詢視窗自己的連線時不行：<c>ChangeDatabase</c>
+    /// 換掉的是使用者的資料庫，他的下一次執行就跑錯地方。
+    /// </remarks>
+    [Localizable(false)]
+    public static SqlCatalogQualifier ForDatabase(string databaseName)
+    {
+        if (string.IsNullOrWhiteSpace(databaseName))
+        {
+            throw new ArgumentException("資料庫名稱不可為空。", nameof(databaseName));
+        }
+
+        return new SqlCatalogQualifier(null, databaseName);
+    }
+
     /// <summary>連結伺服器上的一個資料庫。</summary>
     [Localizable(false)]
     public static SqlCatalogQualifier ForLinkedServer(string serverName, string databaseName)
@@ -104,10 +120,9 @@ public sealed class SqlCatalogQualifier
             throw new ArgumentNullException(nameof(query));
         }
 
-        // 本機與跨資料庫：決定查哪一個資料庫的是連線，不是 SQL。
         if (!IsRemote)
         {
-            return query;
+            return InDatabase(query);
         }
 
         // 先代入編號再加限定字：反過來的話，名稱裡剛好有參數名稱的資料庫會被改名。
@@ -115,17 +130,20 @@ public sealed class SqlCatalogQualifier
             ? query.Replace(SqlMetadataQueries.ObjectIdParameterName, id.ToString(CultureInfo.InvariantCulture))
             : query;
 
-        if (DatabaseName is not null)
-        {
-            // 用委派不用取代字串：資料庫名稱裡的 $& 或 $' 在取代字串裡是指令，不是文字。
-            var catalog = SqlIdentifier.Quote(DatabaseName) + ".sys.";
-            inner = CatalogViewReference.Replace(inner, _ => catalog);
-        }
-
         return "SELECT * FROM OPENQUERY(" +
                SqlIdentifier.Quote(ServerName!) +
                ", " +
-               SqlStringLiteral.Quote(inner, unicode: false) +
+               SqlStringLiteral.Quote(InDatabase(inner), unicode: false) +
                ");";
+    }
+
+    /// <summary>目錄檢視加上資料庫；沒有指定時原樣，由連線決定。</summary>
+    private string InDatabase(string query)
+    {
+        if (DatabaseName is null) return query;
+
+        // 用委派不用取代字串：資料庫名稱裡的 $& 或 $' 在取代字串裡是指令，不是文字。
+        var catalog = SqlIdentifier.Quote(DatabaseName) + ".sys.";
+        return CatalogViewReference.Replace(query, _ => catalog);
     }
 }

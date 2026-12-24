@@ -7,7 +7,7 @@ using SqlAssist.Metadata.Querying;
 
 namespace SqlAssist.Metadata.Sampling;
 
-/// <summary>取樣用到的兩條查詢：先問多大，再讀資料。</summary>
+/// <summary>取樣用到的查詢：先問多大，再讀資料；暫存資料表先問它現在長什麼樣子。</summary>
 internal static class SqlRowSampleQueries
 {
     /// <summary>
@@ -26,6 +26,20 @@ internal static class SqlRowSampleQueries
      INNER JOIN sys.partitions AS p ON p.object_id = i.object_id AND p.index_id = i.index_id
      INNER JOIN sys.allocation_units AS a ON a.container_id IN (p.hobt_id, p.partition_id)
      WHERE i.object_id = @objectId AND i.index_id IN (0, 1)) AS page_count;";
+
+    /// <summary>
+    /// 認出暫存資料表：編號，以及連線上還有幾層交易。
+    /// </summary>
+    /// <remarks>
+    /// 編號宣告成變數，後面幾條目錄查詢接在同一批裡用，一趟往返就問完。一列都沒有代表這條連線
+    /// 根本沒有執行（<c>NOEXEC</c>、<c>SHOWPLAN</c>、<c>FMTONLY</c>），不是資料表不存在。
+    /// </remarks>
+    internal const string SessionTable = @"DECLARE @objectId int = OBJECT_ID(@name, N'U');
+SELECT @objectId AS object_id, @@TRANCOUNT AS open_transactions;";
+
+    /// <summary><see cref="SessionTable"/> 的參數；括號與單引號都跟著值走，不進本文。</summary>
+    internal static SqlQueryParameter SessionTableName(string name) =>
+        new("@name", System.Data.DbType.String, "tempdb.." + SqlIdentifier.Quote(name));
 
     /// <summary>
     /// 讀的人不等寫的人，也不讓寫的人等。
@@ -60,8 +74,8 @@ internal static class SqlRowSampleQueries
                 .Append(index == source.Columns.Count - 1 ? "" : ",").Append(newLine);
         }
 
-        builder.Append("FROM ").Append(SqlIdentifier.Quote(source.Object.SchemaName))
-            .Append('.').Append(SqlIdentifier.Quote(source.Object.Name));
+        // 暫存資料表沒有結構描述，前綴是空的。
+        builder.Append("FROM ").Append(source.Object.SchemaPrefix).Append(SqlIdentifier.Quote(source.Object.Name));
 
         if (plan.Percent is { } percent)
         {

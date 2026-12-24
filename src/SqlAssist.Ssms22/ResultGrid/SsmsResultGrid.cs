@@ -79,7 +79,7 @@ internal sealed class SsmsResultGrid
 
         var chosen = Choose(found);
 
-        if (GridReflection.Property(chosen, "GridStorage") is not { } storage)
+        if (SsmsReflection.Property(chosen, "GridStorage") is not { } storage)
         {
             failure = ResultGridWindowText.GridHasNoData;
             return false;
@@ -97,8 +97,8 @@ internal sealed class SsmsResultGrid
         ThreadHelper.ThrowIfNotOnUIThread();
         table = null;
 
-        var totalColumns = GridReflection.Property<int>(_storage, "NumberOfDataColumns") ?? 0;
-        var totalRows = GridReflection.Property<long>(_storage, "TotalNumberOfRows") ?? 0L;
+        var totalColumns = SsmsReflection.Property<int>(_storage, "NumberOfDataColumns") ?? 0;
+        var totalRows = SsmsReflection.Property<long>(_storage, "TotalNumberOfRows") ?? 0L;
 
         if (!TryCheckColumnOrder(totalColumns, out failure))
         {
@@ -160,8 +160,8 @@ internal sealed class SsmsResultGrid
         column = null;
         value = null;
 
-        var totalColumns = GridReflection.Property<int>(_storage, "NumberOfDataColumns") ?? 0;
-        var totalRows = GridReflection.Property<long>(_storage, "TotalNumberOfRows") ?? 0L;
+        var totalColumns = SsmsReflection.Property<int>(_storage, "NumberOfDataColumns") ?? 0;
+        var totalRows = SsmsReflection.Property<long>(_storage, "TotalNumberOfRows") ?? 0L;
 
         if (!TryCheckColumnOrder(totalColumns, out failure))
         {
@@ -204,8 +204,8 @@ internal sealed class SsmsResultGrid
     /// </remarks>
     private Func<long, int, object?>? BindCells()
     {
-        var getCellData = GridReflection.BindCell(_storage, "GetCellData");
-        var isCellDataNull = GridReflection.BindCellFlag(_storage, "IsCellDataNull");
+        var getCellData = SsmsReflection.BindCell(_storage, "GetCellData");
+        var isCellDataNull = SsmsReflection.BindCellFlag(_storage, "IsCellDataNull");
 
         return getCellData is null || isCellDataNull is null
             ? null
@@ -230,7 +230,7 @@ internal sealed class SsmsResultGrid
     private bool TryCheckColumnOrder(int totalColumns, out string failure)
     {
         failure = string.Empty;
-        var original = GridReflection.BindByIndex(_grid, "GetOriginalColumnIndex");
+        var original = SsmsReflection.BindByIndex(_grid, "GetOriginalColumnIndex");
 
         if (original is null)
         {
@@ -261,7 +261,7 @@ internal sealed class SsmsResultGrid
     {
         var blocks = new List<ResultGridSelectionBlock>();
 
-        if (GridReflection.Property(_grid, "SelectedCells") is not IEnumerable selected)
+        if (SsmsReflection.Property(_grid, "SelectedCells") is not IEnumerable selected)
         {
             return blocks;
         }
@@ -273,10 +273,10 @@ internal sealed class SsmsResultGrid
                 continue;
             }
 
-            var x = GridReflection.Property<int>(block, "X") ?? 0;
-            var width = GridReflection.Property<int>(block, "Width") ?? 0;
-            var y = GridReflection.Property<long>(block, "Y") ?? 0L;
-            var height = GridReflection.Property<long>(block, "Height") ?? 0L;
+            var x = SsmsReflection.Property<int>(block, "X") ?? 0;
+            var width = SsmsReflection.Property<int>(block, "Width") ?? 0;
+            var y = SsmsReflection.Property<long>(block, "Y") ?? 0L;
+            var height = SsmsReflection.Property<long>(block, "Height") ?? 0L;
 
             var left = Math.Max(x, RowNumberColumns) - RowNumberColumns;
             var right = Math.Min(x + width - 1 - RowNumberColumns, totalColumns - 1);
@@ -295,8 +295,8 @@ internal sealed class SsmsResultGrid
     private ResultGridColumn[] ReadColumns(IReadOnlyList<int> columns)
     {
         var names = ReadColumnNames();
-        var serverType = GridReflection.BindByIndex(_storage, "GetServerDataTypeName");
-        var schemaRow = GridReflection.BindByIndex(_storage, "GetSchemaRow");
+        var serverType = SsmsReflection.BindByIndex(_storage, "GetServerDataTypeName");
+        var schemaRow = SsmsReflection.BindByIndex(_storage, "GetSchemaRow");
         var descriptors = new ResultGridColumn[columns.Count];
 
         for (var index = 0; index < columns.Count; index++)
@@ -358,7 +358,7 @@ internal sealed class SsmsResultGrid
     {
         var names = new List<string>();
 
-        if (GridReflection.Property(_storage, "ColumnNames") is IEnumerable source)
+        if (SsmsReflection.Property(_storage, "ColumnNames") is IEnumerable source)
         {
             foreach (var name in source)
             {
@@ -377,7 +377,7 @@ internal sealed class SsmsResultGrid
     {
         foreach (var candidate in candidates)
         {
-            if (GridReflection.Property<bool>(candidate, "Focused") == true)
+            if (SsmsReflection.Property<bool>(candidate, "Focused") == true)
             {
                 return candidate;
             }
@@ -385,7 +385,7 @@ internal sealed class SsmsResultGrid
 
         foreach (var candidate in candidates)
         {
-            if (GridReflection.Property(candidate, "SelectedCells") is IEnumerable selected)
+            if (SsmsReflection.Property(candidate, "SelectedCells") is IEnumerable selected)
             {
                 foreach (var block in selected)
                 {
@@ -430,7 +430,7 @@ internal sealed class SsmsResultGrid
             return;
         }
 
-        if (GridReflection.InheritsFrom(control.GetType(), GridControlTypeName))
+        if (SsmsReflection.InheritsFrom(control.GetType(), GridControlTypeName))
         {
             found.Add(control);
 
@@ -438,7 +438,7 @@ internal sealed class SsmsResultGrid
             return;
         }
 
-        if (GridReflection.Property(control, "Controls") is not IEnumerable children)
+        if (SsmsReflection.Property(control, "Controls") is not IEnumerable children)
         {
             return;
         }

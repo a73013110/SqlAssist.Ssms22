@@ -34,6 +34,17 @@ public sealed class SqlRowSampleRequest
 
     /// <summary>使用者明白說要整張表找；大表會讀得比較久。</summary>
     public bool SearchWhole { get; }
+
+    /// <summary>讀多久還沒好就停。</summary>
+    public int TimeoutSeconds => (Source.IsSessionBound, SearchWhole) switch
+    {
+        (true, false) => SqlRowSampleLoader.SessionTimeoutSeconds,
+        (true, true) => SqlRowSampleLoader.SessionSearchWholeTimeoutSeconds,
+        (false, false) => SqlRowSampleLoader.TimeoutSeconds,
+        (false, true) => SqlRowSampleLoader.SearchWholeTimeoutSeconds
+    };
+
+    internal SqlRowSampleRequest WithSource(SqlRowSampleSource source) => new(source, Condition, SearchWhole);
 }
 
 /// <summary>一批資料列，已經照閱讀順序排好。</summary>

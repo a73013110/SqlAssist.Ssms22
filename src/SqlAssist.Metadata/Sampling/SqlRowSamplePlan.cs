@@ -1,4 +1,5 @@
 using System;
+using System.Data;
 using SqlAssist.Core.Sampling;
 
 namespace SqlAssist.Metadata.Sampling;
@@ -16,6 +17,10 @@ internal readonly struct SqlRowSampleSize
 
     /// <summary>抽頁會抽到的那些頁；長文字另外存放的頁不算。</summary>
     public long Pages { get; }
+
+    /// <summary>問不出來時為 null：沒有權限看配置單位時，頁數是 NULL。</summary>
+    internal static SqlRowSampleSize? Read(IDataRecord record) =>
+        record.IsDBNull(0) || record.IsDBNull(1) ? null : new SqlRowSampleSize(record.GetInt64(0), record.GetInt64(1));
 }
 
 /// <summary>

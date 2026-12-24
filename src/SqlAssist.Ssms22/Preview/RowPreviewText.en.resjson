@@ -24,6 +24,8 @@
   "NoMatchesInSampleDetail": "The table is large, so only part of it was searched. Search the entire table to be sure.",
   "TimedOut": "Stopped after {seconds} seconds without finishing.",
   "SearchTimedOut": "The search was stopped after {seconds} seconds. A condition on an indexed column is much faster, or run it in a query window.",
+  "WindowBusy": "The query window is running a query. Try again when it finishes.",
+  "WindowUnavailable": "Only the query window that created a temporary table can see it, and that window is closed, disconnected, or connected to multiple servers.",
   "UncommittedNote": "Reads don't wait for other transactions, so uncommitted changes may appear.",
   "MenuOnlyThis": "Show Only This Value",
   "MenuExclude": "Exclude This Value",

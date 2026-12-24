@@ -85,7 +85,7 @@ SSMS 自己的「複製」給的是 TSV，而那份文字裡資料庫的 `NULL` 
 按下命令到看見結果之間，最貴的是取值那一段：178 欄 × 1000 列就是 17.8 萬次呼叫。
 
 - 反射方法一律先用運算式樹編成強型別委派再呼叫，並依「型別＋方法名」快取
-  （`Ssms22/ResultGrid/GridReflection.cs`）。`MethodInfo.Invoke` 每次都要配置
+  （`Ssms22/SsmsReflection.cs`）。`MethodInfo.Invoke` 每次都要配置
   引數陣列並裝箱，而那正是這裡最貴的一段。
 - `IsCellDataNull` 另外綁一個回傳 `bool` 的委派，不裝箱。
 - 字面值只轉一次，同一份結果餵給長度估算與字串組裝

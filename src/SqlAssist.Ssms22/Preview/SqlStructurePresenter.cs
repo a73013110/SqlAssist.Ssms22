@@ -133,7 +133,9 @@ internal sealed class SqlStructurePresenter : ISqlRowSampleHost, IDisposable
     /// </remarks>
     async Task<SqlRowSampleResult?> ISqlRowSampleHost.LoadAsync(SqlRowSampleRequest request, CancellationToken cancellationToken)
     {
-        if (Subject?.Connection?.Catalog is not { } connection)
+        var connection = Subject?.Connection?.Catalog;
+
+        if (connection is null && !request.Source.IsSessionBound)
         {
             return null;
         }
@@ -144,7 +146,9 @@ internal sealed class SqlStructurePresenter : ISqlRowSampleHost, IDisposable
 
         try
         {
-            var result = await SqlMetadataService.LoadRowSampleAsync(connection, request, cancellationToken).ConfigureAwait(false);
+            var result = request.Source.IsSessionBound
+                ? await LoadFromWindowAsync(Service?.EditorMoniker, request, cancellationToken).ConfigureAwait(true)
+                : await SqlMetadataService.LoadRowSampleAsync(connection, request, cancellationToken).ConfigureAwait(false);
             if (result?.Sample is null) notification.Fail();
             return result;
         }
@@ -159,6 +163,28 @@ internal sealed class SqlStructurePresenter : ISqlRowSampleHost, IDisposable
             notification.Fail();
             return SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Server, exception.Message);
         }
+    }
+
+    /// <summary>借查詢視窗自己的連線讀，用完就還。</summary>
+    /// <remarks>
+    /// <b>刻意留在 UI 執行緒上。</b>那條連線一次只能跑一條命令；放到背景的話，使用者在這段時間按 F5、
+    /// 換資料庫或關視窗都會撞上我們還沒讀完的結果，而錯誤出現在他的查詢上。SSMS 自己在這條連線上
+    /// 問交易狀態也是這樣做的。代價由短逾時與固定的讀取頁數封頂，而且只有使用者按了才會發生。
+    /// </remarks>
+    private async Task<SqlRowSampleResult> LoadFromWindowAsync(
+        string? moniker, SqlRowSampleRequest request, CancellationToken cancellationToken)
+    {
+        // 先讓「讀取中」畫出來；接下來這段時間畫面不會更新。
+        await _dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, cancellationToken).Task.ConfigureAwait(true);
+
+        var window = SqlWindowSession.Find(moniker);
+
+        return window switch
+        {
+            { IsBusy: true } => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Unavailable, RowPreviewText.WindowBusy),
+            { Connection: { } connection } => SqlRowSampleLoader.LoadFromSession(connection, request),
+            _ => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Unavailable, RowPreviewText.WindowUnavailable)
+        };
     }
 
     /// <remarks>
@@ -214,8 +240,7 @@ internal sealed class SqlStructurePresenter : ISqlRowSampleHost, IDisposable
             }
             else
             {
-                // 名稱認得出來、資料行讀不出來——SELECT * INTO #Loan FROM dbo.Loan 的欄位只有
-                // 中繼資料知道，而這條路徑不等查詢。說出實情，不要畫一個空的結構讓人以為它真的沒有欄位。
+                // 名稱認得出來，宣告卻不在目前的文字裡。說出實情，不要畫一個空的結構讓人以為它真的沒有欄位。
                 _panel.ShowMessage(objectInfo.QualifiedName, PreviewText.ScriptDeclaredNoColumns);
             }
 

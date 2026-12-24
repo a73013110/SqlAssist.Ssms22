@@ -85,6 +85,7 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
     private readonly Button _searchWhole;
     private readonly Button _emptyColumns;
     private readonly Button _stop;
+    private readonly Button _openQuery;
 
     private SqlObjectStructure? _structure;
 
@@ -161,15 +162,15 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         });
         _bar.Edited += (_, _) => _guard(RememberCondition);
 
-        var openQuery = SqlAssistChrome.CreateIconButton(SqlIcon.Open, RowPreviewText.OpenQuery);
-        openQuery.Focusable = false;
-        openQuery.VerticalAlignment = VerticalAlignment.Top;
-        openQuery.Margin = new Thickness(4, 1, 0, 0);
-        openQuery.Click += (_, _) => _guard(OpenQuery);
+        _openQuery = SqlAssistChrome.CreateIconButton(SqlIcon.Open, RowPreviewText.OpenQuery);
+        _openQuery.Focusable = false;
+        _openQuery.VerticalAlignment = VerticalAlignment.Top;
+        _openQuery.Margin = new Thickness(4, 1, 0, 0);
+        _openQuery.Click += (_, _) => _guard(OpenQuery);
 
         var top = new DockPanel { Margin = new Thickness(10, 8, 10, 0) };
-        DockPanel.SetDock(openQuery, Dock.Right);
-        top.Children.Add(openQuery);
+        DockPanel.SetDock(_openQuery, Dock.Right);
+        top.Children.Add(_openQuery);
         top.Children.Add(_bar);
 
         var layout = new DockPanel();
@@ -238,14 +239,21 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         }
 
         var sample = _history.FindSample(structure);
-        _source = sample?.Request.Source ?? new SqlRowSampleSource(structure);
-        _bar.Columns = _source.Columns
-            .Select(column => new SqlConditionColumn(column.Name, column.Column.Description))
-            .ToArray();
+        SetSource(sample?.Request.Source ?? new SqlRowSampleSource(structure));
 
         if (sample is not null) ShowSample(sample);
         else if (_isWanted) Run();
         else Render();
+    }
+
+    private void SetSource(SqlRowSampleSource source)
+    {
+        _source = source;
+        _bar.Columns = source.Columns
+            .Select(column => new SqlConditionColumn(column.Name, column.Column.Description))
+            .ToArray();
+        // 新開的查詢視窗是另一條連線，那裡沒有這張暫存資料表。
+        _openQuery.Visibility = SqlAssistChrome.VisibleWhen(!source.IsSessionBound);
     }
 
     /// <summary>使用者自己切到這一頁：還沒讀過就讀。</summary>
@@ -310,7 +318,7 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
 
         _isWanted = false;
 
-        if (SqlRowCondition.TryParse(_bar.Text, out var error) is not { } condition)
+        if (SqlRowCondition.TryParse(_bar.Text, out var error, inQueryWindow: source.IsSessionBound) is not { } condition)
         {
             _bar.ShowError(error);
             return;
@@ -349,14 +357,17 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
     {
         if (result?.Sample is { } sample)
         {
-            _history.Remember(structure, sample);
+            // 暫存資料表隨時會被下一次執行換掉，留著的那一份看起來會像現在的。
+            if (!sample.Request.Source.IsSessionBound) _history.Remember(structure, sample);
+            if (!ReferenceEquals(_source, sample.Request.Source)) SetSource(sample.Request.Source);
             ShowSample(sample);
             return;
         }
 
-        if (result is { Failure: SqlRowSampleFailureKind.Server } && !request.Condition.IsEmpty)
+        if (result is { Failure: SqlRowSampleFailureKind.Server or SqlRowSampleFailureKind.ConditionRefused } &&
+            !request.Condition.IsEmpty)
         {
-            // 多半是欄名打錯或型別轉不過去：錯在條件，說明就寫在條件下面，原本那一批留著對照。
+            // 多半是欄名打錯或型別轉不過去：問題在條件，說明就寫在條件下面，原本那一批留著對照。
             Render();
             _bar.ShowError(result.Message);
             return;
@@ -367,10 +378,10 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         {
             null => (SqlSurfaceState.Unreadable(PreviewText.NoConnection, RowPreviewText.Retry), NextStep.Retry),
             { Failure: SqlRowSampleFailureKind.Denied } => (SqlSurfaceState.Denied(result.Message), NextStep.None),
-            { Failure: SqlRowSampleFailureKind.Timeout } when request.SearchWhole => (SqlSurfaceState.Unreadable(
-                RowPreviewText.SearchTimedOut(Seconds(SqlRowSampleLoader.SearchWholeTimeoutSeconds)), RowPreviewText.OpenQuery), NextStep.OpenQuery),
+            { Failure: SqlRowSampleFailureKind.Timeout } when request is { SearchWhole: true, Source.IsSessionBound: false } => (SqlSurfaceState.Unreadable(
+                RowPreviewText.SearchTimedOut(Seconds(request.TimeoutSeconds)), RowPreviewText.OpenQuery), NextStep.OpenQuery),
             { Failure: SqlRowSampleFailureKind.Timeout } => (SqlSurfaceState.Unreadable(
-                RowPreviewText.TimedOut(Seconds(SqlRowSampleLoader.TimeoutSeconds)), RowPreviewText.Retry), NextStep.Retry),
+                RowPreviewText.TimedOut(Seconds(request.TimeoutSeconds)), RowPreviewText.Retry), NextStep.Retry),
             _ => (SqlSurfaceState.Unreadable(result.Message, RowPreviewText.Retry), NextStep.Retry)
         };
         Render();
@@ -424,7 +435,7 @@ internal sealed class SqlRowSampleView : UserControl, IDisposable
         _sample = sample;
         _items = sample.Rows.Select((row, order) => new SqlRowSampleItem(row, order, sample.Columns.Count)).ToArray();
 
-        if (!ReferenceEquals(_columnsSource, sample.Request.Source))
+        if (!sample.Request.Source.HasSameShape(_columnsSource))
         {
             _columnsSource = sample.Request.Source;
             _sort = null;

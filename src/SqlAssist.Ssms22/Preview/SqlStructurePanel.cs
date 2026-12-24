@@ -777,8 +777,10 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         }
 
         _scriptTab.Visibility = SqlAssistChrome.VisibleWhen(!structure.IsStructurePending);
+        // 暫存資料表的欄位由資料分頁自己向查詢視窗問，文字裡讀不出來也看得到資料。
         _rowsTab.Visibility = SqlAssistChrome.VisibleWhen(
-            structure.Columns.Count > 0 && SqlRowSampleSource.Supports(structure.Object));
+            SqlRowSampleSource.Supports(structure.Object) &&
+            (structure.Columns.Count > 0 || structure.Object.Kind == SqlObjectKind.TemporaryTable));
         _rowSample.SetStructure(_rowsTab.Visibility == Visibility.Visible ? structure : null);
 
         if (_tabs.SelectedItem is not TabItem selected || selected.Visibility != Visibility.Visible)
@@ -789,7 +791,13 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         PopulateSelectedTab();
         UpdateSearchResults();
         ShowStructurePills(structure);
-        _header.SetLead(string.Empty, structure.Description);
+        // 一個空的欄位分頁會被當成「真的沒有欄位」，說出是文字裡讀不出來。
+        _header.SetLead(string.Empty, structure.Columns.Count > 0 ? structure.Description : structure.Object.Kind switch
+        {
+            SqlObjectKind.TemporaryTable => PreviewText.TemporaryTableNoColumns,
+            SqlObjectKind.CommonTableExpression => PreviewText.ScriptDeclaredNoColumns,
+            _ => structure.Description
+        });
     }
 
     private void ShowStructurePills(SqlObjectStructure structure)

@@ -85,16 +85,26 @@ public sealed class SqlScriptDeclarationsTests
     }
 
     /// <summary>
-    /// 投影不出資料行時交回 null。
+    /// 投影不出資料行時照樣交出宣告。
     /// </summary>
     /// <remarks>
-    /// <c>SELECT *</c> 的名單只有中繼資料知道。交回一份空的明細會讓提示寫出
-    /// 「沒有欄位」，而那是假話；交回 null 讓呼叫端說得出實情——讀不出資料行。
+    /// <c>SELECT *</c> 的名單只有中繼資料知道，但物件是哪一個、原文在哪裡都知道，
+    /// 而且執行過之後就看得到資料。當成認不得的名稱，Ctrl+F12 會說它不是資料庫物件。
     /// </remarks>
     [Fact]
-    public void 投影不出資料行就交回null()
+    public void 投影不出資料行也交得出宣告()
     {
-        Assert.Null(SqlScriptDeclarations.Create("SELECT * INTO #Copy FROM dbo.Loan;").Find("#Copy", int.MaxValue));
+        var detail = SqlScriptDeclarations.Create("SELECT * INTO #Copy FROM dbo.Loan;").Find("#Copy", int.MaxValue)!;
+
+        Assert.Equal(SqlObjectKind.TemporaryTable, detail.Object.Kind);
+        Assert.Empty(detail.Columns);
+        Assert.Equal("SELECT * INTO #Copy FROM dbo.Loan", detail.Definition);
+    }
+
+    [Fact]
+    public void 沒有宣告的名稱交回null()
+    {
+        Assert.Null(SqlScriptDeclarations.Create("SELECT CopyNo FROM #Copy;").Find("#Copy", int.MaxValue));
     }
 
     /// <summary>

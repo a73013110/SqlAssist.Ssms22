@@ -47,8 +47,9 @@ public sealed class SqlRowCondition
 
     /// <summary>剖析條件；空白是「沒有條件」，不是錯誤。</summary>
     /// <param name="error">寫法不對時要顯示的那一句；成功時為空字串。</param>
+    /// <param name="inQueryWindow">會在查詢視窗自己的連線上執行，看得到那裡的暫存資料表。</param>
     /// <returns>寫法不對時為 null。</returns>
-    public static SqlRowCondition? TryParse(string text, out string error)
+    public static SqlRowCondition? TryParse(string text, out string error, bool inQueryWindow = false)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));
 
@@ -64,7 +65,7 @@ public sealed class SqlRowCondition
             return null;
         }
 
-        var check = new ForbiddenReferences();
+        var check = new ForbiddenReferences(inQueryWindow);
         expression.Accept(check);
 
         if (check.Error is { } forbidden)
@@ -220,6 +221,10 @@ public sealed class SqlRowCondition
     /// <summary>剖析得過、但在這裡跑不得或一定跑不動的參考；記下第一個。</summary>
     private sealed class ForbiddenReferences : TSqlFragmentVisitor
     {
+        private readonly bool _inQueryWindow;
+
+        public ForbiddenReferences(bool inQueryWindow) => _inQueryWindow = inQueryWindow;
+
         public string? Error { get; private set; }
 
         public override void Visit(TableReference node)
@@ -235,14 +240,15 @@ public sealed class SqlRowCondition
                     Error ??= ConditionText.RemoteSource;
                     break;
 
-                // 這裡開的是另一條連線，查詢視窗裡宣告的東西它看不到；等伺服器回「無效的物件名稱」
+                // 另一條連線看不到查詢視窗裡建立的東西；等伺服器回「無效的物件名稱」
                 // 只會讓使用者去查一張明明存在的暫存資料表。
-                case NamedTableReference { SchemaObject.BaseIdentifier.Value: { Length: > 0 } name } when name[0] == '#':
+                case NamedTableReference { SchemaObject.BaseIdentifier.Value: { Length: > 0 } name } when !_inQueryWindow && name[0] == '#':
                     Error ??= ConditionText.OtherSession(name);
                     break;
             }
         }
 
-        public override void Visit(VariableReference node) => Error ??= ConditionText.OtherSession(node.Name);
+        // 變數只活到宣告它的那一批跑完，在哪一條連線上都一樣。
+        public override void Visit(VariableReference node) => Error ??= ConditionText.VariableOutOfScope(node.Name);
     }
 }

@@ -26,6 +26,8 @@
 | SQL 語言服務 GUID | `Ssms22/SqlLanguageService.cs` |
 | 抑制 SSMS 內建自動建議清單 | `Ssms22/Settings/NativeMemberList.cs` |
 | 查詢視窗的伺服器與資料庫、連線字串裡的伺服器名稱 | `Ssms22/Connections/SqlWindowConnections.cs` |
+| 借用查詢視窗正在用的連線（只給暫存資料表） | `Ssms22/Connections/SqlWindowSession.cs` |
+| SSMS 內部型別的反射存取 | `Ssms22/SsmsReflection.cs` |
 | UTF-8 輸出、SSMS 路徑與擴充 Id 探索 | `tools/SqlAssist.Tools.psm1` |
 | 部署預檢、SHA-256 與 VSIX 白名單 | `tools/SqlAssist.Deployment.psm1` |
 | 診斷紀錄的排隊、批次寫檔與倒出 | `Ssms22/SqlAssistDiagnostics.cs` |

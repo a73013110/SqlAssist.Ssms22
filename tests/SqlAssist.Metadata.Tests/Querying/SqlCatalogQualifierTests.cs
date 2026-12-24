@@ -18,6 +18,19 @@ namespace SqlAssist.Metadata.Tests.Querying;
 /// </remarks>
 public sealed class SqlCatalogQualifierTests
 {
+    /// <summary>借用查詢視窗的連線時不能換資料庫，只能改目錄檢視的限定字。</summary>
+    [Fact]
+    public void 同一台伺服器的另一個資料庫只加限定字()
+    {
+        var qualifier = SqlCatalogQualifier.ForDatabase("Lib]$&");
+
+        Assert.False(qualifier.IsRemote);
+        Assert.False(qualifier.IsServerRoot);
+        Assert.Equal(
+            "SELECT 'sys' FROM [Lib]]$&].sys.objects WHERE object_id = @objectId",
+            qualifier.Compose("SELECT 'sys' FROM sys.objects WHERE object_id = @objectId", 7));
+    }
+
     /// <summary>沒有被限定字前置的目錄檢視參考。</summary>
     private static readonly Regex UnqualifiedCatalogView = new(@"(?<!\]\.)\bsys\.");
 

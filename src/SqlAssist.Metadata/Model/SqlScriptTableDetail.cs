@@ -85,6 +85,15 @@ public static class SqlScriptTableDetail
     }
 
     /// <summary>
+    /// 文字裡沒有宣告、但名稱說得出是什麼的暫存資料表。
+    /// </summary>
+    /// <remarks>
+    /// 建立它的那一段可能早就執行完、從編輯器裡刪掉了，資料表還在查詢視窗的連線上。
+    /// </remarks>
+    public static SqlObjectDetail CreateUndeclared(string name) =>
+        new(new SqlObjectInfo(0, string.Empty, name, SqlObjectKind.TemporaryTable));
+
+    /// <summary>
     /// 把一個 CTE 換成物件描述。
     /// </summary>
     /// <remarks>

@@ -115,6 +115,41 @@ public sealed class SqlObjectLookupTests
         Assert.Same(candidate.ScriptDetail, lookup.Locate(candidate)!.Detail);
     }
 
+    /// <summary>
+    /// 欄位讀不出來、甚至宣告已經不在文字裡的暫存資料表，照樣認得出來。
+    /// </summary>
+    /// <remarks>建立它的那一段常常執行完就刪掉了，資料表還在查詢視窗的連線上。</remarks>
+    [Theory]
+    [InlineData("SELECT * INTO #Copy FROM dbo.Loan; SELECT * FROM #Copy", "#Copy")]
+    [InlineData("SELECT * FROM #Copy", "#Copy")]
+    [InlineData("SELECT * FROM #Copy AS c", "#Copy")]
+    [InlineData("SELECT * FROM #Copy AS c", "c")]
+    [InlineData("SELECT * FROM ##Copy", "##Copy")]
+    public void 讀不出欄位的暫存資料表也辨識得出來(string sql, string name)
+    {
+        var lookup = SqlObjectLookup.Create(sql, sql.LastIndexOf(name, StringComparison.Ordinal))!;
+        var candidate = lookup.FindCandidate(null)!;
+
+        Assert.False(candidate.NeedsColumn);
+        Assert.Equal(SqlObjectKind.TemporaryTable, candidate.Object.Kind);
+        Assert.EndsWith("#Copy", candidate.Object.Name);
+        Assert.Empty(lookup.Locate(candidate)!.Detail!.Columns);
+    }
+
+    /// <summary>不知道有哪些欄位，就不能說某個欄位是別張表的；暫存程序也不是資料表。</summary>
+    [Theory]
+    [InlineData("SELECT * INTO #Copy FROM dbo.Loan; SELECT CopyNo FROM #Copy", "CopyNo")]
+    [InlineData("SELECT * INTO #Copy FROM dbo.Loan; SELECT #Copy.CopyNo FROM #Copy", "CopyNo")]
+    [InlineData("SELECT * INTO #Copy FROM dbo.Loan; CREATE TABLE #Loan (CopyNo INT); SELECT CopyNo FROM #Loan, #Copy", "CopyNo")]
+    [InlineData("EXEC #Copy", "#Copy")]
+    public void 讀不出欄位時不亂猜(string sql, string name)
+    {
+        var lookup = SqlObjectLookup.Create(sql, sql.IndexOf(name, sql.LastIndexOf(';') + 1, StringComparison.Ordinal))!;
+        var candidate = lookup.FindCandidate(null);
+
+        Assert.Null(candidate is null ? null : lookup.Locate(candidate));
+    }
+
     /// <summary>限定字指向指令碼宣告的資料來源時，游標底下的是它的欄位。</summary>
     [Theory]
     [InlineData("CREATE TABLE #Loan (CopyNo INT); SELECT t.CopyNo FROM #Loan t")]

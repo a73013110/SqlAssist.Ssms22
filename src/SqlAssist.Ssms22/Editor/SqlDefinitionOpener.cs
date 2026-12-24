@@ -177,7 +177,9 @@ internal sealed class SqlDefinitionOpener
         // 交給下面那一段只會回報「取不到結構」，那句話還把原因說錯了。
         if (objectInfo.Kind.IsScriptDeclared())
         {
-            return EditorText.DeclaredInScript(objectInfo.QualifiedName);
+            return location.Detail?.Definition is null
+                ? EditorText.NotDeclaredInScript(objectInfo.QualifiedName)
+                : EditorText.DeclaredInScript(objectInfo.QualifiedName);
         }
 
         var structure = await _metadataService

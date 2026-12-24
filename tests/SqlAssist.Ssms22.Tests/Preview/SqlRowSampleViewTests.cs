@@ -181,6 +181,70 @@ public sealed class SqlRowSampleViewTests
         });
     }
 
+    /// <summary>
+    /// 暫存資料表的欄位讀的時候才知道；畫面跟著換成實際的那一份。
+    /// </summary>
+    /// <remarks>新開的查詢視窗看不到它，所以沒有那顆按鈕；資料也不留著，下一次執行可能就換掉了。</remarks>
+    [Fact]
+    public void 暫存資料表照讀回來的欄位顯示()
+    {
+        Run(view =>
+        {
+            var target = new SqlObjectInfo(0, "", "#Loan", SqlObjectKind.TemporaryTable);
+            var declared = new SqlObjectStructure(new SqlObjectDetail(target));
+            view.Host.Answer = request => view.Host.Load(
+                request.WithSource(new SqlRowSampleSource(new SqlObjectStructure(new SqlObjectDetail(target, Loan().Columns)))));
+
+            view.Show(declared);
+            Assert.Equal(3, view.Grid.Items.Count);
+            Assert.Contains("LoanNo", view.VisibleHeaders());
+            Assert.DoesNotContain(WpfTest.Descendants<Button>(view.View), button =>
+                button.IsVisible && AutomationProperties.GetName(button) == RowPreviewText.OpenQuery);
+
+            // 每次讀回來都是新的一份；欄位一樣時留著使用者排好的次序。
+            view.Sort("Amount");
+            view.Type("LoanNo IN (SELECT LoanNo FROM #Picked)");
+            view.Press(Key.Enter);
+            Assert.Equal(2, view.Host.Requests.Count);
+            Assert.NotNull(view.Grid.Columns.Single(column => column.Header.ToString() == "Amount").SortDirection);
+
+            view.View.SetStructure(Loan());
+            view.View.Present();
+            view.View.SetStructure(declared);
+            view.View.Present();
+            Assert.Empty(view.Grid.Items);
+            Assert.Equal(RowPreviewText.NotLoaded, view.Surface.State.Title);
+        });
+    }
+
+    [Fact]
+    public void 查詢視窗現在讀不了時說明原因_條件被擋時留著資料()
+    {
+        Run(view =>
+        {
+            var structure = new SqlObjectStructure(new SqlObjectDetail(
+                new SqlObjectInfo(0, "", "#Loan", SqlObjectKind.TemporaryTable), Loan().Columns));
+            view.Host.Answer = _ => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Unavailable, RowPreviewText.WindowBusy);
+            view.Show(structure);
+            Assert.Equal(RowPreviewText.WindowBusy, view.Surface.State.Detail);
+
+            view.Host.Answer = null;
+            view.Click(RowPreviewText.Retry);
+            Assert.Equal(3, view.Grid.Items.Count);
+
+            view.Host.Answer = _ => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.ConditionRefused, "有交易");
+            view.Type("Amount = 1");
+            view.Press(Key.Enter);
+            Assert.Equal(3, view.Grid.Items.Count);
+            Assert.Contains("有交易", view.Texts());
+
+            // 逾時時不叫他改到新的查詢視窗：那裡沒有這張表。
+            view.Host.Answer = _ => SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Timeout, "逾時");
+            view.Press(Key.Enter);
+            Assert.Equal(RowPreviewText.TimedOut("2"), view.Surface.State.Detail);
+        });
+    }
+
     [Fact]
     public void 讀不到時說明原因並給得出下一步()
     {

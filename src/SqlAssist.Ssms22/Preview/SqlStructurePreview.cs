@@ -573,9 +573,10 @@ internal sealed class SqlStructurePreview
         if (subject.Script is null ||
             !SqlPreviewSubject.IsSameObject(subject.Script.Object, objectInfo))
         {
-            subject.Script = FindDeclared(objectInfo.Name) is { } detail
-                ? new SqlObjectStructure(detail)
-                : null;
+            // 宣告已經不在文字裡的暫存資料表還是看得到資料；其餘兩種沒有宣告就什麼都沒有。
+            var detail = FindDeclared(objectInfo.Name) ??
+                (objectInfo.Kind == SqlObjectKind.TemporaryTable ? SqlScriptTableDetail.CreateUndeclared(objectInfo.Name) : null);
+            subject.Script = detail is null ? null : new SqlObjectStructure(detail);
         }
 
         return subject.Script is not null || !ReferenceEquals(subject, _selection.Subject);

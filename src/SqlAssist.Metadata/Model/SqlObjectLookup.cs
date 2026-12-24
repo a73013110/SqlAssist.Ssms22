@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SqlAssist.Core.Keywords;
 using SqlAssist.Core.Parsing;
 
@@ -208,15 +209,28 @@ public sealed class SqlObjectLookup
         // c 是 Loan，即使這份指令碼別的地方剛好有一個叫 c 的 CTE。
         if (_scope.TryResolve(Reference.Name, Reference.Start, out var aliased))
         {
-            return aliased.IsLocal && aliased.SchemaName is null && Declarations.Find(aliased.ObjectName, aliased.Start) is { } aliasedDetail
+            return aliased.IsLocal && aliased.SchemaName is null && FindScriptSource(aliased) is { } aliasedDetail
                 ? new Candidate(aliasedDetail.Object, needsColumn: false, aliasedDetail)
                 : null;
         }
 
-        return Declarations.Find(Reference.Name, Reference.Start) is { } detail
-            ? new Candidate(detail.Object, needsColumn: false, detail)
-            : null;
+        // 寫了別名的資料來源，上面只認得別名；停在它自己的名稱上時從來源清單找。
+        var detail = Declarations.Find(Reference.Name, Reference.Start) ??
+            _scope.ColumnTables
+                .Where(table => !table.IsDerived && string.Equals(table.ObjectName, Reference.Name, StringComparison.OrdinalIgnoreCase))
+                .Select(FindScriptSource)
+                .FirstOrDefault();
+
+        return detail is null ? null : new Candidate(detail.Object, needsColumn: false, detail);
     }
+
+    /// <summary>
+    /// 一個資料來源在這份指令碼裡是什麼；暫存資料表的宣告不在文字裡時照樣認得出來。
+    /// </summary>
+    /// <remarks>只問資料來源：<c>EXEC #p</c> 是暫存程序，光看名稱分不出來。</remarks>
+    private SqlObjectDetail? FindScriptSource(SqlTableReference table) =>
+        Declarations.Find(table.ObjectName, table.Start) ??
+        (table.ObjectName.StartsWith("#", StringComparison.Ordinal) ? SqlScriptTableDetail.CreateUndeclared(table.ObjectName) : null);
 
     /// <summary>
     /// 把沒有限定字的識別字解析成這條敘述某個資料來源的欄位。
@@ -369,7 +383,8 @@ public sealed class SqlObjectLookup
         // 順序與整支一樣：先問這份指令碼宣告了什麼，再問快照。
         if (table.IsLocal && table.SchemaName is null && Declarations.Find(table.ObjectName, table.Start) is { } declared)
         {
-            return (declared.Object, declared, true);
+            // 名單讀不出來就不能說「沒有這個欄位」，也不能替它挑另一張表。
+            return (declared.Object, declared.Columns.Count > 0 ? declared : null, true);
         }
 
         var sourceSnapshot = FindSourceSnapshot(table, snapshot, peekSnapshot);

@@ -40,7 +40,7 @@ internal abstract class FakeDbConnection : IDbConnection
     {
     }
 
-    public void Dispose()
+    public virtual void Dispose()
     {
     }
 }

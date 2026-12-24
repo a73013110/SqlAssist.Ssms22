@@ -286,9 +286,11 @@ public sealed class SqlRowSampleTests
     [InlineData(SqlObjectKind.View, null, true)]
     [InlineData(SqlObjectKind.Table, "LIBSQL02", false)]
     [InlineData(SqlObjectKind.TableType, null, false)]
-    [InlineData(SqlObjectKind.TemporaryTable, null, false)]
+    [InlineData(SqlObjectKind.TemporaryTable, null, true)]
+    [InlineData(SqlObjectKind.TableVariable, null, false)]
+    [InlineData(SqlObjectKind.CommonTableExpression, null, false)]
     [InlineData(SqlObjectKind.InlineTableFunction, null, false)]
-    public void 只有這台伺服器上的資料表與檢視看得到資料(SqlObjectKind kind, string? serverName, bool expected) =>
+    public void 只有這台伺服器上已經有列的物件看得到資料(SqlObjectKind kind, string? serverName, bool expected) =>
         Assert.Equal(expected, SqlRowSampleSource.Supports(
             new SqlObjectInfo(1, "dbo", "Loan", kind, serverName is null ? null : "Library", serverName)));
 

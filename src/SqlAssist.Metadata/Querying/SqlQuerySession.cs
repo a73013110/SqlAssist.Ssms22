@@ -23,13 +23,40 @@ namespace SqlAssist.Metadata.Querying;
 /// </remarks>
 internal sealed class SqlQuerySession
 {
+    /// <summary>
+    /// 借用別人的連線時，每一條命令前面都要有的設定。
+    /// </summary>
+    /// <remarks>
+    /// 命令一定帶參數，所以驅動程式走 <c>sp_executesql</c>，而它裡面的 <c>SET</c> 一回來就還原成
+    /// 使用者原本的值。每一句都是使用者設得出來、會讓這裡讀錯或害到他的：
+    /// <list type="bullet">
+    /// <item><c>XACT_ABORT</c> 開著時，連我們自己逾時都會把他的交易整個回復。</item>
+    /// <item><c>IMPLICIT_TRANSACTIONS</c> 開著時，一句 <c>SELECT</c> 就替他開了一個交易。</item>
+    /// <item><c>ROWCOUNT</c> 只讓目錄回前幾列；兩種 <c>STATISTICS</c> 在每一份結果後面多插一份計畫。</item>
+    /// <item><c>LOCK_TIMEOUT</c> 預設是一直等，而這裡等的是使用者的畫面。</item>
+    /// </list>
+    /// </remarks>
+    private const string BorrowedPrologue =
+        "SET STATISTICS XML OFF; SET STATISTICS PROFILE OFF; SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF; " +
+        "SET ROWCOUNT 0; SET LOCK_TIMEOUT 1000;\r\n";
+
+    /// <summary>沒有參數的命令會變成一般批次，那時 <see cref="BorrowedPrologue"/> 就留在使用者身上了。</summary>
+    private static readonly SqlQueryParameter ForcesNestedScope = new("@sqlAssist", DbType.Int32, 0);
+
     private readonly int _commandTimeoutSeconds;
+    private readonly bool _isBorrowed;
     private readonly CancellationToken _cancellationToken;
 
     private SqlQuerySession(
-        IDbConnection connection, string step, string subject, int commandTimeoutSeconds, CancellationToken cancellationToken)
+        IDbConnection connection,
+        bool isBorrowed,
+        string step,
+        string subject,
+        int commandTimeoutSeconds,
+        CancellationToken cancellationToken)
     {
         Connection = connection;
+        _isBorrowed = isBorrowed;
         Step = step;
         Subject = subject;
         _commandTimeoutSeconds = commandTimeoutSeconds;
@@ -69,6 +96,43 @@ internal sealed class SqlQuerySession
         where T : class
     {
         if (connectionSource is null) throw new ArgumentNullException(nameof(connectionSource));
+
+        return TryRun(connectionSource.OpenConnection, isBorrowed: false, step, subject, commandTimeoutSeconds, cancellationToken, run, out failure);
+    }
+
+    /// <summary>
+    /// 在別人正在用的連線上跑一輪；不關它，也不留下任何設定。其餘同上。
+    /// </summary>
+    /// <remarks>
+    /// 這條連線同一時間只能跑一條命令，呼叫端要確定它閒著。交易不受影響的前提是查詢本身不出錯：
+    /// 型別轉不過去或欄名不存在這一類錯誤，不管怎麼設，SQL Server 都會回復整個交易。
+    /// </remarks>
+    public static T? TryRunOn<T>(
+        IDbConnection connection,
+        [Localizable(false)] string step,
+        string subject,
+        int commandTimeoutSeconds,
+        CancellationToken cancellationToken,
+        Func<SqlQuerySession, T?> run,
+        out DbException? failure)
+        where T : class
+    {
+        if (connection is null) throw new ArgumentNullException(nameof(connection));
+
+        return TryRun(() => connection, isBorrowed: true, step, subject, commandTimeoutSeconds, cancellationToken, run, out failure);
+    }
+
+    private static T? TryRun<T>(
+        Func<IDbConnection> open,
+        bool isBorrowed,
+        string step,
+        string subject,
+        int commandTimeoutSeconds,
+        CancellationToken cancellationToken,
+        Func<SqlQuerySession, T?> run,
+        out DbException? failure)
+        where T : class
+    {
         if (run is null) throw new ArgumentNullException(nameof(run));
 
         failure = null;
@@ -76,8 +140,9 @@ internal sealed class SqlQuerySession
 
         try
         {
-            using var connection = connectionSource.OpenConnection();
-            session = new SqlQuerySession(connection, step, subject, commandTimeoutSeconds, cancellationToken);
+            var connection = open();
+            using var owned = isBorrowed ? null : connection;
+            session = new SqlQuerySession(connection, isBorrowed, step, subject, commandTimeoutSeconds, cancellationToken);
             return run(session);
         }
         catch (DbException) when (cancellationToken.IsCancellationRequested)
@@ -151,7 +216,7 @@ internal sealed class SqlQuerySession
         _cancellationToken.ThrowIfCancellationRequested();
 
         var command = Connection.CreateCommand();
-        command.CommandText = commandText;
+        command.CommandText = _isBorrowed ? BorrowedPrologue + commandText : commandText;
         command.CommandTimeout = _commandTimeoutSeconds;
 
         if (Transaction is not null) command.Transaction = Transaction;
@@ -160,6 +225,8 @@ internal sealed class SqlQuerySession
         {
             AddParameter(command, parameter);
         }
+
+        if (_isBorrowed && parameters.Length == 0) AddParameter(command, ForcesNestedScope);
 
         return command;
     }

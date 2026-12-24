@@ -7,5 +7,8 @@
   "MatchesAll": "Matching rows: {count:N0}",
   "MatchesFirst": "First matching rows: {count:N0}; there may be more",
   "MatchesInPart": "Matching rows: {count:N0}; there may be more",
-  "MatchesInSample": "Matching rows: {count:N0}; only part of the data was searched"
+  "MatchesInSample": "Matching rows: {count:N0}; only part of the data was searched",
+  "TableNotFound": "{name} hasn't been created in this query window yet, or it was dropped. Run the statement that creates it, then try again.",
+  "NotExecuting": "This query window is set not to run statements (SHOWPLAN, NOEXEC, or FMTONLY), so no data can be read.",
+  "OpenTransaction": "This query window has an open transaction, so the condition wasn't applied: an error in it would make SQL Server roll back the whole transaction. Commit or roll back, then try again."
 }

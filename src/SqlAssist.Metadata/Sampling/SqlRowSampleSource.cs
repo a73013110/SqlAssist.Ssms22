@@ -17,7 +17,8 @@ public sealed class SqlRowSampleSource
         if (!Supports(structure.Object)) throw new ArgumentException(structure.Object.Kind.ToString(), nameof(structure));
 
         Object = structure.Object;
-        HasRowPages = Object.Kind == SqlObjectKind.Table && structure.Storage.HasRowPages;
+        // 暫存資料表沒有記憶體最佳化或外部資料表那些形式。
+        HasRowPages = IsSessionBound || (Object.Kind == SqlObjectKind.Table && structure.Storage.HasRowPages);
 
         var encrypted = new HashSet<string>(
             structure.ColumnProtections.Where(item => item.EncryptionKeyName is not null).Select(item => item.ColumnName),
@@ -41,6 +42,10 @@ public sealed class SqlRowSampleSource
 
     public SqlObjectInfo Object { get; }
 
+    /// <summary>只有建立它的那條連線看得到，得借查詢視窗自己的連線來讀。</summary>
+    /// <remarks><c>##</c> 開頭的別條連線也看得到，照樣走這一條：少一種讀法，看到的又與使用者自己查的相同。</remarks>
+    public bool IsSessionBound => Object.Kind == SqlObjectKind.TemporaryTable;
+
     /// <summary>主索引鍵在最前面，其餘照資料表的次序。</summary>
     public IReadOnlyList<SqlRowSampleColumn> Columns { get; }
 
@@ -52,16 +57,30 @@ public sealed class SqlRowSampleSource
     internal bool HasRowPages { get; }
 
     /// <summary>
-    /// 這個物件看不看得到資料；只有資料庫裡的資料表與檢視有。
+    /// 這個物件看不看得到資料：已經有列放在那裡的才有。
     /// </summary>
     /// <remarks>
+    /// 只讀現成的列，不替使用者執行他的程式。資料表變數在那一批跑完時就沒了，CTE 只活在一句話裡，
+    /// 要看到資料都得重跑他寫的東西，而那段程式可能寫入資料。
+    ///
     /// 連結伺服器上的不列：抽頁與估計列數都要在那一台上做，從這一台只能把整張表拉過來。
     /// </remarks>
     public static bool Supports(SqlObjectInfo target)
     {
         if (target is null) throw new ArgumentNullException(nameof(target));
-        return target.Kind is SqlObjectKind.Table or SqlObjectKind.View && target.ServerName is null;
+        return target.Kind is SqlObjectKind.Table or SqlObjectKind.View or SqlObjectKind.TemporaryTable && target.ServerName is null;
     }
+
+    /// <summary>同一張表、欄位也一樣；畫面靠它決定要不要留著使用者調過的欄寬與排序。</summary>
+    public bool HasSameShape(SqlRowSampleSource? other) =>
+        ReferenceEquals(this, other) ||
+        (other is not null &&
+         string.Equals(Object.QualifiedName, other.Object.QualifiedName, StringComparison.OrdinalIgnoreCase) &&
+         KeyColumnCount == other.KeyColumnCount &&
+         Columns.Select(ShapeOf).SequenceEqual(other.Columns.Select(ShapeOf)));
+
+    private static (string Name, string Type, string? Description) ShapeOf(SqlRowSampleColumn column) =>
+        (column.Name, column.Column.DataType, column.Column.Description);
 
     /// <summary>條件有索引可以找，不管表多大都不必整張讀。</summary>
     internal bool CanSeek(SqlRowCondition condition) => condition.SeekColumns.Any(_seekableColumns.Contains);

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace SqlAssist.Ssms22.ResultGrid;
+namespace SqlAssist.Ssms22;
 
 /// <summary>
-/// SSMS 結果格線的反射存取，方法一律先編成委派再呼叫。
+/// SSMS 內部型別（結果格線、查詢視窗）的反射存取；逐格呼叫的方法先編成委派。
 /// </summary>
 /// <remarks>
 /// 全程反射、不新增組件參照，理由與當初的可行性探測相同：
@@ -22,7 +22,7 @@ namespace SqlAssist.Ssms22.ResultGrid;
 /// 委派而不是 <c>MethodInfo</c> 快取：後者省掉的只有查找，
 /// 每次呼叫仍然要包引數陣列，而那正是這裡最貴的一段。
 /// </remarks>
-internal static class GridReflection
+internal static class SsmsReflection
 {
     private const BindingFlags Any =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
@@ -48,6 +48,10 @@ internal static class GridReflection
     /// <summary>讀一個屬性；沒有這個屬性時回傳 <c>null</c>。</summary>
     public static object? Property(object instance, string name) =>
         instance.GetType().GetProperty(name, Any)?.GetValue(instance);
+
+    /// <summary>讀一個欄位，基底型別宣告的也算；沒有這個欄位時回傳 <c>null</c>。</summary>
+    public static object? Field(object instance, string name) =>
+        instance.GetType().GetField(name, Any)?.GetValue(instance);
 
     /// <summary>讀一個屬性並轉成 <typeparamref name="T"/>；型別對不上時回傳 <c>null</c>。</summary>
     public static T? Property<T>(object instance, string name)

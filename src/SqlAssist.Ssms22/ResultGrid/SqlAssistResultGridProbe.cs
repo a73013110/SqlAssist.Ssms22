@@ -219,7 +219,7 @@ internal static class SqlAssistResultGridProbe
 
                     mapped++;
 
-                    if (GridReflection.InheritsFrom(control.GetType(), GridControlTypeName) && !AlreadyFound(found, control))
+                    if (SsmsReflection.InheritsFrom(control.GetType(), GridControlTypeName) && !AlreadyFound(found, control))
                     {
                         found.Add(("HWND 0x" + window.ToInt64().ToString("X"), control));
                     }
@@ -253,7 +253,7 @@ internal static class SqlAssistResultGridProbe
             return;
         }
 
-        if (GridReflection.InheritsFrom(control.GetType(), GridControlTypeName))
+        if (SsmsReflection.InheritsFrom(control.GetType(), GridControlTypeName))
         {
             if (!AlreadyFound(found, control))
             {

@@ -67,9 +67,20 @@ public sealed class SqlRowConditionTests
     {
         using var language = SqlText.Use(SqlLanguage.Find("en")!);
 
-        SqlRowCondition.TryParse("LoanNo = @loanNo", out var error);
+        SqlRowCondition.TryParse("LoanNo IN (SELECT LoanNo FROM #picked)", out var error);
 
-        Assert.Equal("The preview uses its own connection and can't see @loanNo from the query window.", error);
+        Assert.Equal("The preview uses its own connection and can't see #picked from the query window.", error);
+    }
+
+    /// <summary>在查詢視窗自己的連線上看得到別的暫存資料表；變數在宣告它的那一批跑完時就沒了。</summary>
+    [Fact]
+    public void 在查詢視窗的連線上只放行暫存資料表()
+    {
+        Assert.NotNull(SqlRowCondition.TryParse("LoanNo IN (SELECT LoanNo FROM #picked)", out _, inQueryWindow: true));
+
+        Assert.Null(SqlRowCondition.TryParse("LoanNo = @loanNo", out var error, inQueryWindow: true));
+        Assert.Contains("@loanNo", error);
+        Assert.Null(SqlRowCondition.TryParse("LoanNo IN (SELECT a FROM OPENQUERY(LIBSQL02, 'x') AS r)", out _, inQueryWindow: true));
     }
 
     [Theory]

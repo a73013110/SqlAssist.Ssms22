@@ -1,5 +1,6 @@
 {
   "ScriptDeclaredNoColumns": "This name was declared by the script itself but its columns cannot be read from the current text.",
+  "TemporaryTableNoColumns": "The columns of this temporary table cannot be read from the current text. If it has been created, see the Data tab.",
   "NoConnection": "No connection available; connect to a database in the query window first.",
   "PartSeparator": "; ",
   "SystemNamed": "System-named",

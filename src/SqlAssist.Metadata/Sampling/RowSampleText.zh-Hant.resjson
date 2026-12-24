@@ -13,5 +13,10 @@
   // 有條件：只看過一部分的資料，但已經拿滿上限。
   "MatchesInPart": "符合條件的 {count:N0} 列，後面可能還有",
   // 有條件：只看過一部分的資料，而且沒拿滿。
-  "MatchesInSample": "只看過一部分資料，其中 {count:N0} 列符合"
+  "MatchesInSample": "只看過一部分資料，其中 {count:N0} 列符合",
+  // 以下是暫存資料表讀不到的原因；它只存在於查詢視窗自己的連線上。{name} 是資料表名稱（#Loan）。
+  "TableNotFound": "這個查詢視窗裡還沒有 {name}，或它已經卸除。先執行建立它的那一段，再試一次。",
+  // SHOWPLAN、NOEXEC、FMTONLY 是 SET 選項的名稱。
+  "NotExecuting": "這個查詢視窗設成不執行（SHOWPLAN、NOEXEC 或 FMTONLY），讀不到資料。",
+  "OpenTransaction": "這個查詢視窗有還沒結束的交易，先不套用條件：條件一出錯，SQL Server 會回復整個交易。提交或回復之後再試。"
 }

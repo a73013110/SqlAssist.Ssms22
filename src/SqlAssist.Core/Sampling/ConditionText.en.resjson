@@ -2,5 +2,6 @@
   "Invalid": "Invalid condition: {message}",
   "NotACondition": "Enter a single condition, such as Status = 'A'.",
   "RemoteSource": "OPENROWSET, OPENQUERY, and OPENDATASOURCE can't be used in the condition.",
-  "OtherSession": "The preview uses its own connection and can't see {name} from the query window."
+  "OtherSession": "The preview uses its own connection and can't see {name} from the query window.",
+  "VariableOutOfScope": "The variable {name} exists only in the batch that declares it. Enter the value instead."
 }
