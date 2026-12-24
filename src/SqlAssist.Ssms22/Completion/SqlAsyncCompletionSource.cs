@@ -16,6 +16,7 @@ using SqlAssist.Core.Completion;
 using SqlAssist.Core.Keywords;
 using SqlAssist.Core.Settings;
 using SqlAssist.Core.Snippets;
+using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Preview;
@@ -404,7 +405,7 @@ internal sealed class SqlAsyncCompletionSource : IAsyncCompletionSource
             NotificationOrigin.Typing, NotificationLevel.Debug,
             objectInfo.QualifiedName, ActiveSqlEditor.GetDocumentName(_textView));
         var detail = await _metadataService
-            .GetDetailAsync(objectInfo, token, NotificationOrigin.Typing)
+            .GetDetailAsync(objectInfo, SqlMetadataFreshness.Cached, token, NotificationOrigin.Typing)
             .ConfigureAwait(false);
 
         return SqlQuickInfoContentBuilder.WithMarks(

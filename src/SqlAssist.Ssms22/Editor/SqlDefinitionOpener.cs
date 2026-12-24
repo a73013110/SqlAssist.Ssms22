@@ -7,6 +7,7 @@ using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Editor;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Parsing;
+using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Connections;
@@ -183,7 +184,8 @@ internal sealed class SqlDefinitionOpener
         }
 
         var structure = await _metadataService
-            .GetStructureAsync(objectInfo, CancellationToken.None, NotificationOrigin.User)
+            .GetStructureAsync(
+                objectInfo, SqlMetadataFreshness.Current, CancellationToken.None, NotificationOrigin.User)
             .ConfigureAwait(false);
 
         if (structure is null)

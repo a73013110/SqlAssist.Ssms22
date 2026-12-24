@@ -398,7 +398,11 @@ ORDER BY c.column_id;";
     ///
     /// 資料行的說明不走這一條，它跟著 <see cref="Columns"/> 的
     /// <c>LEFT JOIN</c> 一起回來：那是同一列多取一欄，不是多一次來回。
-    /// 這一條問的是資料表本身（<c>minor_id = 0</c>），一列都沒有就是沒有說明。
+    /// 這一條問的是物件本身（<c>minor_id = 0</c>）。
+    ///
+    /// 從物件那一列接過去，沒有說明時仍有一列、值是 NULL；一列都沒有就是這個編號查無此物。
+    /// 快取的物件清單指著已經卸除重建的編號時，其餘每一條查詢都只回空的，分不出「沒有」與「換了編號」。
+    /// 用 <c>sys.all_objects</c> 是因為系統物件也問這一條。
     ///
     /// 只取 <c>MS_Description</c>。其餘擴充屬性一個都不會顯示在提示或預覽上，
     /// 撈回來只是讓每一次停留多付流量；要寫進指令碼的那一份仍由第四層的
@@ -406,11 +410,13 @@ ORDER BY c.column_id;";
     /// </remarks>
     public const string ObjectDescription = @"
 SELECT CONVERT(nvarchar(max), ep.value) AS object_description
-FROM sys.extended_properties AS ep
-WHERE ep.class = 1
-  AND ep.major_id = @objectId
-  AND ep.minor_id = 0
-  AND ep.name = 'MS_Description';";
+FROM sys.all_objects AS o
+LEFT JOIN sys.extended_properties AS ep
+    ON ep.class = 1
+    AND ep.major_id = o.object_id
+    AND ep.minor_id = 0
+    AND ep.name = 'MS_Description'
+WHERE o.object_id = @objectId;";
 
     /// <summary>
     /// 第四層：單一資料表的索引。

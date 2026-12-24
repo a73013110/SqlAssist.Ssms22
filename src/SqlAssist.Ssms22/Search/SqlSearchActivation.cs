@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.VisualStudio.Shell;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Search;
+using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Metadata.Search;
@@ -104,7 +105,8 @@ internal static partial class SqlSearchActivation
         // Task.Run 而不是直接 await：GetStructureAsync 在第一個 await 之前是同步跑的，
         // 留在 UI 執行緒上就是第四層查詢的準備工作卡住畫面。
         var structure = await Task
-            .Run(() => catalog.GetStructureAsync(objectInfo, CancellationToken.None, NotificationOrigin.User))
+            .Run(() => catalog.GetStructureAsync(
+                objectInfo, SqlMetadataFreshness.Current, CancellationToken.None, NotificationOrigin.User))
             .ConfigureAwait(false);
 
         if (structure is null)

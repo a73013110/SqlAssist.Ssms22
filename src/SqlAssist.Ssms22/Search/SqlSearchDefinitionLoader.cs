@@ -1,10 +1,10 @@
 using System;
 using System.Data.Common;
-using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Shell;
 using SqlAssist.Core.Notifications;
+using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Metadata.Search;
@@ -26,16 +26,22 @@ namespace SqlAssist.Ssms22.Search;
 /// 自己去問作用中查詢視窗的症狀是：使用者指名了別台伺服器，清單來自那一台，
 /// 預覽卻畫著查詢視窗那台同號的物件，而兩份看起來都很正常。
 /// 查不到就說查不到，<b>禁止</b>退回拿目前連線裡同名的物件回答。
+///
+/// 自己<b>不留</b>指令碼：重選不重查由目錄的快取負責，重排一次在背景只是幾毫秒。再記一份的話，
+/// 有效期、重新整理與指令碼設定都要各自再作廢它一次，漏掉的那一種就是畫著舊的定義。
 /// </remarks>
 internal sealed class SqlSearchDefinitionLoader
 {
     private readonly SqlSearchCatalogs _catalogs;
-    private readonly SqlSearchDefinitionCache _cache = new();
+
+    /// <summary>使用者按下重新整理的那一刻；沒按過時就是照快取。只在 UI 執行緒上讀寫。</summary>
+    private SqlMetadataFreshness _freshness = SqlMetadataFreshness.Cached;
 
     internal SqlSearchDefinitionLoader(SqlSearchCatalogs catalogs) =>
         _catalogs = catalogs ?? throw new ArgumentNullException(nameof(catalogs));
 
-    internal void Clear() => _cache.Clear();
+    /// <summary>在這之前讀過的定義都不算數。</summary>
+    internal void Refresh() => _freshness = SqlMetadataFreshness.Current;
 
     /// <summary>
     /// 取回這一筆指向的那個物件的完整定義。
@@ -50,15 +56,6 @@ internal sealed class SqlSearchDefinitionLoader
         if (target is null) throw new ArgumentNullException(nameof(target));
 
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
-
-        // object_id 只在它自己那個資料庫裡唯一；快取鍵少了資料庫名，跨資料庫的兩個物件
-        // 剛好同號時會互相冒充，而那份定義看起來完全正常。伺服器同理，而且更嚴重——
-        // 跨伺服器的同一個編號毫無關係。伺服器取<b>這一筆</b>的，不取現在範圍的：跟著查詢視窗時
-        // 範圍沒有自己的名字，換過視窗之後上一台那份會原封冒充。
-        var key = target.Origin.ServerName + "\u0001" + target.DatabaseName + "\u0001" +
-            target.ObjectId.ToString(CultureInfo.InvariantCulture);
-
-        if (_cache.TryGet(key, out var cached)) return new SqlSearchDefinitionText(cached, null);
 
         var objectInfo = new SqlObjectInfo(
             target.ObjectId, target.SchemaName, target.Name, target.Kind, target.DatabaseName);
@@ -76,6 +73,7 @@ internal sealed class SqlSearchDefinitionLoader
                 : SqlSearchText.NoServerForDefinition);
         }
 
+        var freshness = _freshness;
         SqlObjectStructure? structure;
 
         try
@@ -85,7 +83,7 @@ internal sealed class SqlSearchDefinitionLoader
             structure = await Task
                 .Run(
                     () => catalog.GetStructureAsync(
-                        objectInfo, cancellationToken, NotificationOrigin.Typing),
+                        objectInfo, freshness, cancellationToken, NotificationOrigin.Typing),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -117,7 +115,6 @@ internal sealed class SqlSearchDefinitionLoader
             .ConfigureAwait(false);
 
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
-        _cache.Add(key, script);
         return new SqlSearchDefinitionText(script, null);
     }
 }

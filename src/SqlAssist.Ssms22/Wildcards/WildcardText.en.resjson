@@ -1,5 +1,6 @@
 {
   "DerivedTable": "Derived table",
+  "ColumnsUnavailable": "Couldn't read the latest columns from the database, kept the original *",
   "Expanded": "Expanded wildcard to {count} columns",
   "TabHint": "Press Tab to expand all columns"
 }

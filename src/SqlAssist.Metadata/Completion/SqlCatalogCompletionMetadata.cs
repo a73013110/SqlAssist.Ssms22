@@ -153,8 +153,9 @@ public sealed class SqlCatalogCompletionMetadata : ISqlCompletionMetadata
     {
         var total = Stopwatch.StartNew();
 
-        if (await SqlResolvedTable.ResolveAsync(_resolveCatalog(), table, cancellationToken).ConfigureAwait(false)
-            is not { } resolved)
+        if (await SqlResolvedTable
+                .ResolveAsync(_resolveCatalog(), table, SqlMetadataFreshness.Cached, cancellationToken)
+                .ConfigureAwait(false) is not { } resolved)
         {
             return Nothing;
         }
@@ -235,15 +236,21 @@ public sealed class SqlCatalogCompletionMetadata : ISqlCompletionMetadata
                 .FindObjectsAsync(table.ObjectName, table.SchemaName, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (matches.Count == 0 || catalog.FindCachedDetail(matches[0].ObjectId) is not null)
+            if (matches.Count == 0)
             {
                 continue;
             }
 
             var timer = Stopwatch.StartNew();
-            await catalog
-                .GetDetailAsync(matches[0], cancellationToken, NotificationOrigin.Ambient)
-                .ConfigureAwait(false);
+            var warming = catalog.WarmDetailAsync(matches[0]);
+
+            // 已經是新鮮的，或別處正在載：沒有東西要等，也沒有東西要記。
+            if (warming.IsCompleted)
+            {
+                continue;
+            }
+
+            await warming.ConfigureAwait(false);
             _trace?.Invoke($"已預先載入 {matches[0].QualifiedName} 的欄位（{timer.ElapsedMilliseconds} ms）");
         }
     }
@@ -274,7 +281,7 @@ public sealed class SqlCatalogCompletionMetadata : ISqlCompletionMetadata
         }
 
         var detail = await catalog
-            .GetDetailAsync(matches[0], cancellationToken, NotificationOrigin.Typing)
+            .GetDetailAsync(matches[0], SqlMetadataFreshness.Cached, cancellationToken, NotificationOrigin.Typing)
             .ConfigureAwait(false);
 
         _reportTiming?.Invoke($"參數建議 {matches[0].QualifiedName}（第二層）", timer);

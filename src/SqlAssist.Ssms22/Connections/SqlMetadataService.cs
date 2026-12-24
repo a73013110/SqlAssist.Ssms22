@@ -30,7 +30,6 @@ namespace SqlAssist.Ssms22.Connections;
 internal sealed class SqlMetadataService : IDisposable
 {
     private readonly object _syncRoot = new();
-    private readonly HashSet<string> _warmingDetails = new(StringComparer.OrdinalIgnoreCase);
     private readonly IServiceProvider _serviceProvider;
     private readonly SqlCatalogCompletionMetadata _completion;
     private SqlMetadataCatalog? _catalog;
@@ -205,22 +204,6 @@ internal sealed class SqlMetadataService : IDisposable
         }
     }
 
-    /// <summary>現在連到哪個資料庫這件事需要重新確認。</summary>
-    /// <remarks>
-    /// 給按鍵路徑判斷「這一次能不能直接用快取回答」用，它自己不問 SSMS，
-    /// 只比一次字串與一次時間。
-    /// </remarks>
-    public bool NeedsConnectionConfirmation
-    {
-        get
-        {
-            lock (_syncRoot)
-            {
-                return !_disposed && IsConfirmationDue();
-            }
-        }
-    }
-
     /// <summary>
     /// 重新確認「現在連到哪個資料庫」，確認完才回來。
     /// </summary>
@@ -292,7 +275,8 @@ internal sealed class SqlMetadataService : IDisposable
     /// 是給建議清單看的。
     ///
     /// 回傳 null 與回傳空清單刻意分開：「查不到這個物件」必須讓呼叫端整個放棄，
-    /// 展開成少了幾個欄位的 SELECT 比什麼都不做糟糕得多。
+    /// 展開成少了幾個欄位的 SELECT 比什麼都不做糟糕得多。一律重讀也是同一條理由：
+    /// 快取裡那一份少的可能正是剛加的欄位。
     /// </remarks>
     public async Task<IReadOnlyList<string>?> GetColumnNamesAsync(
         SqlTableReference table,
@@ -300,26 +284,15 @@ internal sealed class SqlMetadataService : IDisposable
     {
         var timer = Stopwatch.StartNew();
 
-        if (await SqlResolvedTable.ResolveAsync(ResolveCatalog(), table, cancellationToken).ConfigureAwait(false)
-            is not { } resolved)
+        if (await SqlResolvedTable
+                .ResolveAsync(ResolveCatalog(), table, SqlMetadataFreshness.Current, cancellationToken)
+                .ConfigureAwait(false) is not { } resolved)
         {
             return null;
         }
 
         ReportIfSlow($"展開欄位 {resolved.Object.QualifiedName}（第二層）", timer);
         return ToColumnNames(resolved.Detail);
-    }
-
-    /// <summary>只看快取裡有沒有這個資料來源的欄位名稱；沒有就回傳 null，不觸發查詢。</summary>
-    /// <remarks>
-    /// 按下 Tab 的當下先問這裡：建議清單開過一次就已經把敘述裡的資料表預熱好了，
-    /// 命中快取時展開是同一個交易裡的一次編輯，看起來就像按鍵直接改了文字。
-    /// </remarks>
-    public IReadOnlyList<string>? PeekColumnNames(SqlTableReference table)
-    {
-        return SqlResolvedTable.TryPeek(PeekCatalog(), table, out var resolved)
-            ? ToColumnNames(resolved.Detail)
-            : null;
     }
 
     private static IReadOnlyList<string>? ToColumnNames(SqlObjectDetail? detail)
@@ -355,78 +328,24 @@ internal sealed class SqlMetadataService : IDisposable
         return snapshot is null || snapshot.IsEmpty ? null : snapshot;
     }
 
-    /// <summary>只看第二層快取裡有沒有這個物件的明細；沒有就回傳 null，不觸發查詢。</summary>
-    public SqlObjectDetail? PeekDetail(SqlObjectInfo objectInfo)
+    /// <summary>目前已快取的物件明細；沒有就回傳 null，不觸發查詢。</summary>
+    public SqlObjectDetail? PeekDetail(SqlObjectInfo objectInfo) =>
+        objectInfo is null ? null : ScopeTo(PeekCatalog(), objectInfo)?.FindCachedDetail(objectInfo.ObjectId);
+
+    /// <summary>與 <see cref="PeekDetail"/> 相同，但缺少或過期時排程背景預載。</summary>
+    /// <remarks>
+    /// 給滑鼠停留用：不等查詢，下一次停留就有新的。後面還會自己去查的呼叫端用 <see cref="PeekDetail"/>，
+    /// 否則同一份明細查兩次。重複的在途預載與失敗退避由 <see cref="SqlMetadataCatalog.WarmDetailAsync"/> 擋。
+    /// </remarks>
+    public SqlObjectDetail? PeekDetailAndWarm(SqlObjectInfo objectInfo)
     {
-        if (objectInfo is null)
+        if (objectInfo is null || _disposed || ScopeTo(PeekCatalog(), objectInfo) is not { } catalog)
         {
             return null;
         }
 
-        return ScopeTo(PeekCatalog(), objectInfo)?.FindCachedDetail(objectInfo.ObjectId);
-    }
-
-    /// <summary>
-    /// 在背景把單一物件的明細載入快取。
-    /// </summary>
-    /// <remarks>
-    /// 滑鼠停留提示只讀快取，沒命中就顯示標題並呼叫這裡；滑鼠移到下一個識別字再回來時
-    /// 就有內容了。同一個物件同時只會有一次載入在飛，否則滑鼠在同一個字上晃動
-    /// 就會連續丟出好幾次相同的查詢。
-    /// </remarks>
-    public void WarmDetail(SqlObjectInfo objectInfo)
-    {
-        if (objectInfo is null || _disposed)
-        {
-            return;
-        }
-
-        var catalog = ScopeTo(PeekCatalog(), objectInfo);
-
-        if (catalog is null || catalog.FindCachedDetail(objectInfo.ObjectId) is not null)
-        {
-            return;
-        }
-
-        // object_id 只在自己那個資料庫裡唯一，所以在途的鍵要帶上資料庫；
-        // 只用編號的話，兩個資料庫裡剛好同號的物件會互相把對方的預熱擋掉。
-        // 伺服器也要進鍵：object_id 跨到別台之後同號的物件毫無關係，
-        // 少了它會讓兩個不同物件的預熱互相抵銷成一次。
-        var warmingKey = objectInfo.ServerName + "|" +
-                         objectInfo.DatabaseName + "|" +
-                         objectInfo.ObjectId;
-
-        lock (_syncRoot)
-        {
-            if (!_warmingDetails.Add(warmingKey))
-            {
-                return;
-            }
-        }
-
-        // 呼叫端在按鍵路徑上，一定要先離開它的執行緒再開始查。
-        SqlAssistPlatformGuard.BeginProbe(
-            $"預先載入 {objectInfo.QualifiedName} 的結構",
-            () => Task.Run(async () =>
-            {
-                var timer = Stopwatch.StartNew();
-
-                try
-                {
-                    await catalog
-                        .GetDetailAsync(objectInfo, CancellationToken.None, NotificationOrigin.Ambient)
-                        .ConfigureAwait(false);
-                    SqlAssistDiagnostics.Write(
-                        $"已預先載入 {objectInfo.QualifiedName} 的結構（{timer.ElapsedMilliseconds} ms）");
-                }
-                finally
-                {
-                    lock (_syncRoot)
-                    {
-                        _warmingDetails.Remove(warmingKey);
-                    }
-                }
-            }));
+        SqlAssistPlatformGuard.BeginProbe("預先載入物件明細", () => catalog.WarmDetailAsync(objectInfo));
+        return catalog.FindCachedDetail(objectInfo.ObjectId);
     }
 
     /// <summary>
@@ -465,12 +384,14 @@ internal sealed class SqlMetadataService : IDisposable
     }
 
     /// <summary>載入單一物件的欄位、參數與定義。</summary>
+    /// <param name="freshness">能接受多舊的；會寫進編輯器或拿去執行的一律 <see cref="SqlMetadataFreshness.Current"/>。</param>
     /// <param name="origin">
     /// 誰觸發了這一次。同一條查詢在打字路徑與使用者按下去的命令上要有不同的降噪門檻，
     /// 而目錄那一層看不出差別——只有呼叫端知道。
     /// </param>
     public async Task<SqlObjectDetail?> GetDetailAsync(
         SqlObjectInfo objectInfo,
+        SqlMetadataFreshness freshness,
         CancellationToken cancellationToken,
         NotificationOrigin origin)
     {
@@ -481,7 +402,7 @@ internal sealed class SqlMetadataService : IDisposable
             return null;
         }
 
-        return await catalog.GetDetailAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false);
+        return await catalog.GetDetailAsync(objectInfo, freshness, cancellationToken, origin).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -490,18 +411,21 @@ internal sealed class SqlMetadataService : IDisposable
     /// <remarks>
     /// 只有結構面板會走到這裡，允許等資料庫；連線還沒解析出來時也願意問一次 SSMS。
     /// </remarks>
+    /// <param name="freshness"><inheritdoc cref="GetDetailAsync" path="/param[@name='freshness']"/></param>
     /// <param name="origin"><inheritdoc cref="GetDetailAsync" path="/param[@name='origin']"/></param>
     public Task<SqlObjectStructure?> GetStructureAsync(
         SqlObjectInfo objectInfo,
+        SqlMetadataFreshness freshness,
         CancellationToken cancellationToken,
         NotificationOrigin origin) =>
-        GetStructureAsync(ResolveCatalog(), objectInfo, cancellationToken, origin);
+        GetStructureAsync(ResolveCatalog(), objectInfo, freshness, cancellationToken, origin);
 
-    /// <inheritdoc cref="GetStructureAsync(SqlObjectInfo, CancellationToken, NotificationOrigin)"/>
+    /// <inheritdoc cref="GetStructureAsync(SqlObjectInfo, SqlMetadataFreshness, CancellationToken, NotificationOrigin)"/>
     /// <param name="connection">物件所在那條連線的目錄；物件指名別的資料庫時由這裡換過去。</param>
     public static async Task<SqlObjectStructure?> GetStructureAsync(
         SqlMetadataCatalog? connection,
         SqlObjectInfo objectInfo,
+        SqlMetadataFreshness freshness,
         CancellationToken cancellationToken,
         NotificationOrigin origin)
     {
@@ -511,7 +435,7 @@ internal sealed class SqlMetadataService : IDisposable
         }
 
         var timer = Stopwatch.StartNew();
-        var structure = await catalog.GetStructureAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false);
+        var structure = await catalog.GetStructureAsync(objectInfo, freshness, cancellationToken, origin).ConfigureAwait(false);
         ReportIfSlow($"物件結構 {objectInfo.QualifiedName}（第四層）", timer);
         return structure;
     }

@@ -12,6 +12,8 @@
   "MergeKeyColumns": "{count} 個主索引鍵欄位",
   "MergeNoKey": "沒有主索引鍵，比對鍵留了佔位字",
   "ExecuteExpanded": "已展開 {name} 的 {count} 個參數",
+  // 展開一律重新讀資料庫；讀不到時不拿快取裡的舊內容頂替。
+  "ExpansionUnavailable": "讀不到資料庫上最新的內容，只插入名稱",
   "FunctionEmptyParentheses": "已補上 {name} 的空括號（沒有參數）",
   "FunctionArguments": "已補上 {name} 的 {count} 個引數",
   // 建議清單列尾例外標記的朗讀名稱，也是說明面板最上方的那一行（SqlIcons）。

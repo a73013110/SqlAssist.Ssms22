@@ -291,7 +291,7 @@ internal sealed class SqlSearchBrowser : UserControl, IDisposable
             _scope.Refresh();
             // 索引與定義一起丟：只丟索引的話，改過的預存程序在清單上換了位置，
             // 預覽卻還畫著改之前那一份，而畫面上看不出那個差別。
-            _preview.InvalidateDefinitions();
+            _preview.RefreshDefinitions();
             // 條件沒變，勾選照鍵留著；新結果套完之後才去掉已經不在的那幾筆。
             Changed(immediate: true, keepChecks: true);
         });

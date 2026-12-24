@@ -23,8 +23,8 @@ namespace SqlAssist.Metadata.Caching;
 /// </remarks>
 public sealed class SqlMetadataCatalog
 {
-    /// <summary>明細與結構快取各自的上限。</summary>
-    private const int MaximumCachedDetails = 256;
+    /// <summary>最多記幾個物件的明細與結構。</summary>
+    private const int MaximumCachedObjects = 256;
 
     /// <summary>載入失敗之後隔多久才願意再試一次。</summary>
     /// <remarks>
@@ -42,8 +42,7 @@ public sealed class SqlMetadataCatalog
 
     private readonly SemaphoreSlim _snapshotGate = new(1, 1);
     private readonly object _snapshotLock = new();
-    private readonly SqlObjectCache<SqlObjectDetail> _details = new(MaximumCachedDetails);
-    private readonly SqlObjectCache<SqlObjectStructure> _structures = new(MaximumCachedDetails);
+    private readonly SqlObjectCache _objects;
     private readonly ISqlConnectionSource _connectionSource;
     private readonly TimeSpan _lifetime;
     private readonly int _commandTimeoutSeconds;
@@ -85,6 +84,7 @@ public sealed class SqlMetadataCatalog
         _commandTimeoutSeconds = commandTimeoutSeconds;
         _failureBackoff = failureBackoff ?? DefaultFailureBackoff;
         _qualifier = qualifier ?? SqlCatalogQualifier.Local;
+        _objects = new SqlObjectCache(MaximumCachedObjects, _lifetime, _failureBackoff);
     }
 
     public string CacheKey => _connectionSource.CacheKey;
@@ -127,22 +127,17 @@ public sealed class SqlMetadataCatalog
             Volatile.Write(ref _failedAtTicks, 0);
         }
 
-        _details.Clear();
-        _structures.Clear();
+        _objects.Clear();
     }
 
     /// <summary>
-    /// 只清掉單一物件的第二、四層快取。
+    /// 只清掉單一物件的明細與結構。
     /// </summary>
     /// <remarks>
     /// 使用者在結構面板按重新整理時要的是「這一張表」，
     /// 沒有理由連整個資料庫的物件清單一起丟掉，那會讓下一次按鍵重新等一輪查詢。
     /// </remarks>
-    public void InvalidateObject(int objectId)
-    {
-        _details.Remove(objectId);
-        _structures.Remove(objectId);
-    }
+    public void InvalidateObject(int objectId) => _objects.Remove(objectId);
 
     /// <summary>第一層資料是否仍在有效期內。</summary>
     public bool IsSnapshotFresh => IsFresh(CachedSnapshot);
@@ -176,24 +171,33 @@ public sealed class SqlMetadataCatalog
 
         if (!cached.IsEmpty)
         {
-            _ = RefreshSnapshotInBackgroundAsync();
+            _ = IgnoreFailureAsync(WarmSnapshotAsync());
             return cached;
         }
 
+        // 前景載入永遠是打字打出來的：使用者按了鍵、清單要資料，才會走到這裡。
+        return await LoadSnapshotAsync(IsFresh, NotificationOrigin.Typing, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>等到一份 <paramref name="accepts"/> 收得下的第一層；失敗或退避期間交出手上那一份。</summary>
+    private async Task<SqlDatabaseSnapshot> LoadSnapshotAsync(
+        Func<SqlDatabaseSnapshot, bool> accepts,
+        NotificationOrigin origin,
+        CancellationToken cancellationToken)
+    {
         // 多個查詢視窗同時開啟時，只讓一條執行緒真的去查資料庫。
         await _snapshotGate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            if (IsFresh(CachedSnapshot) || IsInFailureBackoff())
+            if (accepts(CachedSnapshot) || IsInFailureBackoff())
             {
                 return CachedSnapshot;
             }
 
             var version = Volatile.Read(ref _snapshotVersion);
-            // 前景載入永遠是打字打出來的：使用者按了鍵、清單要資料，才會走到這裡。
             return await Task.Run(
-                    () => LoadAndPublishSnapshot(cancellationToken, version, NotificationOrigin.Typing),
+                    () => LoadAndPublishSnapshot(cancellationToken, version, origin),
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -413,15 +417,15 @@ public sealed class SqlMetadataCatalog
         }
     }
 
-    private async Task RefreshSnapshotInBackgroundAsync()
+    /// <summary>過期的已經先交出去，背景補的那一次沒有等待者；契約錯誤留給下次前景載入重現。</summary>
+    private static async Task IgnoreFailureAsync(Task refreshing)
     {
         try
         {
-            await WarmSnapshotAsync().ConfigureAwait(false);
+            await refreshing.ConfigureAwait(false);
         }
         catch
         {
-            // 舊快照更新沒有等待者；維持既有降級，契約錯誤留給下次前景載入重現。
         }
     }
 
@@ -643,19 +647,27 @@ public sealed class SqlMetadataCatalog
         }
     }
 
-    /// <summary>不觸發查詢，只看第二層快取裡有沒有。</summary>
-    public SqlObjectDetail? FindCachedDetail(int objectId) => _details.Find(objectId);
+    /// <summary>不觸發查詢，只看第二層快取裡有沒有；過期的也算，補新的走 <see cref="WarmDetailAsync"/>。</summary>
+    public SqlObjectDetail? FindCachedDetail(int objectId) => _objects.Find(objectId)?.Detail;
 
-    /// <summary>不觸發查詢，只看第四層快取裡有沒有。</summary>
-    public SqlObjectStructure? FindCachedStructure(int objectId) => _structures.Find(objectId);
+    /// <summary>不觸發查詢，只看第四層快取裡有沒有還在有效期內的。</summary>
+    /// <remarks>過期的不給：開預覽的人等得起，拿到舊的就不會再問一次。</remarks>
+    public SqlObjectStructure? FindCachedStructure(int objectId) =>
+        _objects.Find(objectId) is { } entry && _objects.IsFresh(entry) ? entry.Structure : null;
 
     /// <summary>取得單一物件的欄位、參數與定義；結果會被快取。</summary>
+    /// <remarks>
+    /// 用快取的那一種過期時<b>先回傳舊的、同時在背景更新</b>，理由與 <see cref="GetSnapshotAsync"/> 相同：
+    /// 這一支在按鍵路徑上。
+    /// </remarks>
     /// <returns>資料庫取不到時為 <c>null</c>；理由見 <see cref="TryLoad{T}"/>。</returns>
+    /// <param name="freshness">能接受多舊的；會寫進編輯器或拿去執行的一律 <see cref="SqlMetadataFreshness.Current"/>。</param>
     /// <param name="origin">
     /// 誰觸發了這一次；同一個查詢在打字路徑與使用者按下去的命令上該有不同的降噪門檻。
     /// </param>
     public async Task<SqlObjectDetail?> GetDetailAsync(
         SqlObjectInfo objectInfo,
+        SqlMetadataFreshness freshness,
         CancellationToken cancellationToken,
         NotificationOrigin origin)
     {
@@ -664,18 +676,109 @@ public sealed class SqlMetadataCatalog
             throw new ArgumentNullException(nameof(objectInfo));
         }
 
-        if (_details.Find(objectInfo.ObjectId) is { } hit)
+        if (_objects.Find(objectInfo.ObjectId) is { } hit && freshness.Accepts(hit.LoadedAt))
         {
             NoteCacheHit(origin, objectInfo.QualifiedName);
-            return hit;
+
+            if (!_objects.IsFresh(hit))
+            {
+                _ = IgnoreFailureAsync(WarmDetailAsync(objectInfo));
+            }
+
+            return hit.Detail;
         }
 
-        var version = _details.Version;
-        var detail = await LoadAsync(
-            NotificationCatalog.LoadingColumns, origin,
-            () => LoadDetail(objectInfo, cancellationToken), objectInfo.QualifiedName, cancellationToken).ConfigureAwait(false);
+        return await LoadDetailAsync(objectInfo, origin, cancellationToken).ConfigureAwait(false);
+    }
 
-        return detail is null ? null : _details.Store(objectInfo.ObjectId, detail, version);
+    /// <summary>非阻塞地預載單一物件的明細；新鮮、退避或已有預載在途時不另排工作。</summary>
+    /// <remarks>回傳本次啟動的工作供平台觀察例外；沒有啟動時是已完成的工作。</remarks>
+    public Task WarmDetailAsync(SqlObjectInfo objectInfo)
+    {
+        if (objectInfo is null)
+        {
+            throw new ArgumentNullException(nameof(objectInfo));
+        }
+
+        return _objects.TryClaim(objectInfo.ObjectId)
+            ? LoadDetailAsync(objectInfo, NotificationOrigin.Ambient, CancellationToken.None)
+            : Task.CompletedTask;
+    }
+
+    /// <summary>向資料庫讀一個物件的明細並記進快取；編號已經換過時改讀現在那一個。</summary>
+    private async Task<SqlObjectDetail?> LoadDetailAsync(
+        SqlObjectInfo objectInfo,
+        NotificationOrigin origin,
+        CancellationToken cancellationToken)
+    {
+        var ticket = _objects.Begin();
+        var loaded = await ReadAsync(objectInfo).ConfigureAwait(false);
+
+        // 迴圈而不是一次：手上的清單可能也過期，它指的那一個同樣已經卸除。
+        while (loaded is { Exists: false } &&
+               await FindSuccessorAsync(objectInfo, origin, cancellationToken).ConfigureAwait(false) is { } successor)
+        {
+            // 舊編號那一筆留著的話，手上還拿著舊物件的呼叫端會一直命中它。
+            _objects.Remove(objectInfo.ObjectId);
+            objectInfo = successor;
+            ticket = _objects.Begin();
+            loaded = await ReadAsync(objectInfo).ConfigureAwait(false);
+        }
+
+        if (loaded is null)
+        {
+            return null;
+        }
+
+        _objects.Store(loaded.Detail, ticket);
+        return loaded.Detail;
+
+        Task<LoadedDetail?> ReadAsync(SqlObjectInfo target) => LoadAsync(
+            NotificationCatalog.LoadingColumns, origin,
+            () => LoadDetail(target, cancellationToken), target.QualifiedName, cancellationToken);
+    }
+
+    /// <summary>
+    /// 這個編號已經查無此物時，同名同種類的物件現在是哪一個；沒有換過時為 null。
+    /// </summary>
+    /// <remarks>
+    /// <c>DROP</c> 之後重新 <c>CREATE</c> 是部署指令碼的常見寫法，名稱沒變而 <c>object_id</c> 換了。
+    /// 物件清單還記著舊編號，照著它問只會得到一個沒有內容的物件。清單過期正是它答不出來的原因，
+    /// 所以修的是清單本身——每一個讀清單的地方跟著一起對。
+    /// </remarks>
+    private async Task<SqlObjectInfo?> FindSuccessorAsync(
+        SqlObjectInfo objectInfo,
+        NotificationOrigin origin,
+        CancellationToken cancellationToken)
+    {
+        // 系統物件不會重建，也不在第一層清單裡。
+        if (SqlSystemSchemas.IsSystem(objectInfo.SchemaName))
+        {
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        if (Match(CachedSnapshot) is { } known)
+        {
+            return known;
+        }
+
+        return Match(await LoadSnapshotAsync(snapshot => snapshot.LoadedAt > now, origin, cancellationToken)
+            .ConfigureAwait(false));
+
+        SqlObjectInfo? Match(SqlDatabaseSnapshot snapshot)
+        {
+            foreach (var candidate in snapshot.Find(objectInfo.Name, objectInfo.SchemaName))
+            {
+                if (candidate.Kind == objectInfo.Kind)
+                {
+                    return candidate.ObjectId == objectInfo.ObjectId ? null : candidate;
+                }
+            }
+
+            return null;
+        }
     }
 
     /// <summary>
@@ -683,15 +786,18 @@ public sealed class SqlMetadataCatalog
     /// </summary>
     /// <remarks>
     /// 只有使用者主動打開結構面板時才會走到這裡，因此可以放心多查兩次；
-    /// 按鍵路徑上的 <see cref="GetDetailAsync"/> 不受影響。
+    /// 按鍵路徑上的 <see cref="GetDetailAsync"/> 不受影響。等得起也就是過期時直接重讀，
+    /// 不像那一支先交出舊的。
     /// </remarks>
     /// <returns>
     /// 第二層都取不到時為 <c>null</c>；理由見 <see cref="TryLoad{T}"/>。第二層拿到了
     /// 而第四層失敗時回傳一份標記為不完整的結構，不是 <c>null</c>——說明見下方。
     /// </returns>
+    /// <param name="freshness"><inheritdoc cref="GetDetailAsync" path="/param[@name='freshness']"/></param>
     /// <param name="origin"><inheritdoc cref="GetDetailAsync" path="/param[@name='origin']"/></param>
     public async Task<SqlObjectStructure?> GetStructureAsync(
         SqlObjectInfo objectInfo,
+        SqlMetadataFreshness freshness,
         CancellationToken cancellationToken,
         NotificationOrigin origin)
     {
@@ -700,38 +806,32 @@ public sealed class SqlMetadataCatalog
             throw new ArgumentNullException(nameof(objectInfo));
         }
 
-        if (_structures.Find(objectInfo.ObjectId) is { } hit)
+        var hit = _objects.Find(objectInfo.ObjectId);
+
+        if (hit is not null && !(_objects.IsFresh(hit) && freshness.Accepts(hit.LoadedAt)))
         {
-            NoteCacheHit(origin, objectInfo.QualifiedName);
-            return hit;
+            hit = null;
         }
 
-        var version = _structures.Version;
+        if (hit is not null)
+        {
+            NoteCacheHit(origin, objectInfo.QualifiedName);
+        }
 
-        if (await GetDetailAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false) is not { } detail)
+        if (hit?.Structure is { } cached)
+        {
+            return cached;
+        }
+
+        var detail = hit?.Detail ??
+            await LoadDetailAsync(objectInfo, origin, cancellationToken).ConfigureAwait(false);
+
+        if (detail is null)
         {
             return null;
         }
 
-        // 條件約束身上沒有自己的定義，它要的是父物件那一份結構；接上去之後
-        // 指令碼與預覽都走既有的那條路，這一層不另組任何一段 T-SQL。
-        if (objectInfo.Kind == SqlObjectKind.Constraint)
-        {
-            var parent = await LoadConstraintParentAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false);
-            return _structures.Store(objectInfo.ObjectId, new SqlObjectStructure(detail, parent: parent), version);
-        }
-
-        // 索引與外來鍵只有本身就是一張資料表的那幾類查得出東西。資料表值函式
-        // 這一輪也有資料行了，但它的指令碼來自定義本文，索引寫不進
-        // CREATE FUNCTION——為它多跑一次第四層查詢，換不到任何顯示得出來的分頁。
-        if (!objectInfo.Kind.IsTableShaped())
-        {
-            return _structures.Store(objectInfo.ObjectId, new SqlObjectStructure(detail), version);
-        }
-
-        var structure = await LoadAsync(
-            NotificationCatalog.LoadingIndexes, origin,
-            () => LoadStructure(detail, cancellationToken), objectInfo.QualifiedName, cancellationToken).ConfigureAwait(false);
+        var structure = await BuildStructureAsync(detail, freshness, cancellationToken, origin).ConfigureAwait(false);
 
         // 第四層失敗不回 null。回 null 的話呼叫端分不出「連不上」與「這一條查詢
         // 壞了」，而結構預覽對 null 只有一句「沒有可用的連線」——第二層明明已經
@@ -740,9 +840,39 @@ public sealed class SqlMetadataCatalog
         // 要拿去執行的指令碼由 CanBuildExecutableScript 擋下並說明原因。
         //
         // 這一份不進快取——失敗不進快取，否則連線恢復之後仍然拿到殘缺的那一份。
-        return structure is null
-            ? new SqlObjectStructure(detail, structureUnavailable: true)
-            : _structures.Store(objectInfo.ObjectId, structure, version);
+        if (structure is null)
+        {
+            return new SqlObjectStructure(detail, structureUnavailable: true);
+        }
+
+        _objects.Attach(structure);
+        return structure;
+    }
+
+    /// <summary>在一份明細上補齊第四層；問不到時為 null。</summary>
+    private async Task<SqlObjectStructure?> BuildStructureAsync(
+        SqlObjectDetail detail,
+        SqlMetadataFreshness freshness,
+        CancellationToken cancellationToken,
+        NotificationOrigin origin)
+    {
+        // 條件約束身上沒有自己的定義，它要的是父物件那一份結構；接上去之後
+        // 指令碼與預覽都走既有的那條路，這一層不另組任何一段 T-SQL。
+        if (detail.Object.Kind == SqlObjectKind.Constraint)
+        {
+            var parent = await LoadConstraintParentAsync(detail.Object, freshness, cancellationToken, origin)
+                .ConfigureAwait(false);
+            return new SqlObjectStructure(detail, parent: parent);
+        }
+
+        // 索引與外來鍵只有本身就是一張資料表的那幾類查得出東西。資料表值函式
+        // 這一輪也有資料行了，但它的指令碼來自定義本文，索引寫不進
+        // CREATE FUNCTION——為它多跑一次第四層查詢，換不到任何顯示得出來的分頁。
+        return detail.Object.Kind.IsTableShaped()
+            ? await LoadAsync(
+                NotificationCatalog.LoadingIndexes, origin,
+                () => LoadStructure(detail, cancellationToken), detail.Object.QualifiedName, cancellationToken).ConfigureAwait(false)
+            : new SqlObjectStructure(detail);
     }
 
     /// <summary>
@@ -762,6 +892,7 @@ public sealed class SqlMetadataCatalog
     /// </remarks>
     private async Task<SqlObjectStructure?> LoadConstraintParentAsync(
         SqlObjectInfo constraint,
+        SqlMetadataFreshness freshness,
         CancellationToken cancellationToken,
         NotificationOrigin origin)
     {
@@ -769,7 +900,7 @@ public sealed class SqlMetadataCatalog
 
         return parent is null
             ? null
-            : await GetStructureAsync(parent.Object, cancellationToken, origin).ConfigureAwait(false);
+            : await GetStructureAsync(parent.Object, freshness, cancellationToken, origin).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -875,6 +1006,8 @@ public sealed class SqlMetadataCatalog
 
     private SqlDatabaseSnapshot LoadSnapshot(CancellationToken cancellationToken)
     {
+        // 取的是出發的時刻：等待期間才建好的物件不在這一份裡。
+        var loadedAt = DateTimeOffset.UtcNow;
         using var connection = _connectionSource.OpenConnection();
 
         // 連結伺服器本身那一格（LibMirror.）要的只有資料庫清單。物件與結構描述
@@ -887,7 +1020,7 @@ public sealed class SqlMetadataCatalog
                 Array.Empty<SqlObjectInfo>(),
                 Array.Empty<string>(),
                 ReadDatabases(connection, cancellationToken),
-                DateTimeOffset.UtcNow);
+                loadedAt);
         }
 
         // 每一筆都記下自己是從哪台伺服器的哪個資料庫來的。object_id 只在單一
@@ -914,7 +1047,7 @@ public sealed class SqlMetadataCatalog
             objects,
             schemas,
             ReadDatabases(connection, cancellationToken),
-            DateTimeOffset.UtcNow,
+            loadedAt,
             _qualifier.IsRemote ? null : ReadLinkedServers(connection, cancellationToken));
     }
 
@@ -994,7 +1127,7 @@ public sealed class SqlMetadataCatalog
             .FindAll(info => info.Kind != SqlObjectKind.Unknown);
     }
 
-    private SqlObjectDetail LoadDetail(SqlObjectInfo objectInfo, CancellationToken cancellationToken)
+    private LoadedDetail LoadDetail(SqlObjectInfo objectInfo, CancellationToken cancellationToken)
     {
         var batch = new SqlMetadataBatch();
 
@@ -1007,7 +1140,7 @@ public sealed class SqlMetadataCatalog
 
         // 說明與資料行同一層：滑鼠停留提示只讀快取、不等查詢，併進第四層的話
         // 提示上只有「剛好開過結構」的物件才有說明，而畫面上看不出那個差別。
-        // 一列都沒有就是沒有掛說明；資料行的說明跟著 sys.columns 的 LEFT JOIN 一起回來。
+        // 一列都沒有就是這個編號查無此物；資料行的說明跟著 sys.columns 的 LEFT JOIN 一起回來。
         var description = batch.Add(SqlMetadataQueries.ObjectDescription, ReadFirstText);
 
         var parameters = new List<SqlParameterInfo>();
@@ -1025,8 +1158,24 @@ public sealed class SqlMetadataCatalog
 
         var (implementation, text) = definition();
 
-        return new SqlObjectDetail(
-            objectInfo, columns, parameters, text, description.Count > 0 ? description[0] : null, implementation);
+        return new LoadedDetail(
+            new SqlObjectDetail(
+                objectInfo, columns, parameters, text, description.Count > 0 ? description[0] : null, implementation),
+            exists: description.Count > 0);
+    }
+
+    /// <summary>讀回來的明細，以及那個編號此刻是不是真的有東西。</summary>
+    private sealed class LoadedDetail
+    {
+        public LoadedDetail(SqlObjectDetail detail, bool exists)
+        {
+            Detail = detail;
+            Exists = exists;
+        }
+
+        public SqlObjectDetail Detail { get; }
+
+        public bool Exists { get; }
     }
 
     /// <summary>把「這一種物件的定義從哪裡來」加進這一批；讀完之後再取結果。</summary>

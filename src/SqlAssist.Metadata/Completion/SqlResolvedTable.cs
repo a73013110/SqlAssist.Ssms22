@@ -32,9 +32,11 @@ public readonly struct SqlResolvedTable
 
     /// <summary>把資料來源解析成物件與欄位明細，允許查詢資料庫；查不到時回傳 null。</summary>
     /// <param name="catalog">目前這條連線的目錄；跨資料庫與跨伺服器的來源在這裡換過去。</param>
+    /// <param name="freshness">明細能接受多舊的。</param>
     public static async Task<SqlResolvedTable?> ResolveAsync(
         SqlMetadataCatalog? catalog,
         SqlTableReference? table,
+        SqlMetadataFreshness freshness,
         CancellationToken cancellationToken)
     {
         if (table is null || table.IsDerived)
@@ -62,7 +64,7 @@ public readonly struct SqlResolvedTable
 
         var cached = catalog.FindCachedDetail(matches[0].ObjectId) is not null;
         var detail = await catalog
-            .GetDetailAsync(matches[0], cancellationToken, NotificationOrigin.Typing)
+            .GetDetailAsync(matches[0], freshness, cancellationToken, NotificationOrigin.Typing)
             .ConfigureAwait(false);
         return new SqlResolvedTable(matches[0], detail, cached);
     }

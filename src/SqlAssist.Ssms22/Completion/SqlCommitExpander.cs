@@ -7,6 +7,7 @@ using SqlAssist.Core.Completion;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Settings;
+using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Editor;
@@ -333,24 +334,32 @@ internal sealed class SqlCommitExpander
         // $"展開{OperationName}" 每按一次 Tab 就配置一次，而這一列預設是關著的。
         SqlAssistPlatformGuard.Begin(
             NotificationCatalog.ExpandingStatement,
-            () => ExpandAsync(expansion, statementSpan, insertedName),
+            notification => ExpandAsync(notification, expansion, statementSpan, insertedName),
             NotificationKind.Editing, NotificationOrigin.User, NotificationLevel.Info,
             ActiveSqlEditor.GetDocumentName(_textView), expansion.Object.QualifiedName);
     }
 
+    /// <remarks>
+    /// 一律重讀，不看快取：展開的整句接著就會被執行，拿到上一版的定義等於替使用者把別人的修改蓋掉。
+    /// 讀不到就停在只插入名稱，並且說出來——安靜地拿舊的頂替，他分不出那是哪一版。
+    /// </remarks>
     private async Task ExpandAsync(
+        NotificationScope notification,
         ISqlCommitExpansion expansion,
         ITrackingSpan statementSpan,
         string insertedName)
     {
         var detail = expansion.KnownDetail ?? await _metadataService
-            .GetDetailAsync(expansion.Object, CancellationToken.None, NotificationOrigin.User)
+            .GetDetailAsync(
+                expansion.Object, SqlMetadataFreshness.Current, CancellationToken.None, NotificationOrigin.User)
             .ConfigureAwait(false);
 
         if (detail is null)
         {
             SqlAssistDiagnostics.WriteAlways(
                 $"取不到 {expansion.Object.QualifiedName} 的細節，維持只插入名稱");
+            notification.Fail();
+            notification.Report(CompletionText.ExpansionUnavailable);
             return;
         }
 

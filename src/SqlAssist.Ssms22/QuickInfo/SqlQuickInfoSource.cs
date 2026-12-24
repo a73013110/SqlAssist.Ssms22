@@ -153,12 +153,11 @@ internal sealed class SqlQuickInfoSource : IAsyncQuickInfoSource
                 SqlQuickInfoContentBuilder.BuildColumn(location.Object, column, openStructure));
         }
 
-        var detail = location.Detail ?? metadataService.PeekDetail(location.Object);
+        var detail = location.Detail ?? metadataService.PeekDetailAndWarm(location.Object);
 
         if (detail is null)
         {
-            // 快取沒有就這一輪只顯示標題，背景補上之後下一次停留就有內容。
-            metadataService.WarmDetail(location.Object);
+            // 快取沒有就這一輪只顯示標題；背景預載已經排了，下一次停留就有內容。
             return new QuickInfoItem(
                 applicableSpan,
                 SqlQuickInfoContentBuilder.BuildLoading(location.Object, openStructure));

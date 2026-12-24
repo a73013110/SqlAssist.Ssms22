@@ -213,7 +213,16 @@ internal static class SqlAssistPlatformGuard
         NotificationKind kind, NotificationOrigin origin, NotificationLevel level,
         string document, string subject = "")
     {
-        _ = AwaitAsync(operation, work, expected: false, document, kind, origin, level, subject);
+        Begin(operation, _ => work(), kind, origin, level, document, subject);
+    }
+
+    /// <inheritdoc cref="Begin(string, Func{Task}, NotificationKind, NotificationOrigin, NotificationLevel, string, string)"/>
+    /// <param name="work">拿得到自己那一則通知；沒有擲例外、但使用者要知道為什麼沒做成時寫在上面。</param>
+    public static void Begin([Localizable(false)] string operation, Func<NotificationScope, Task> work,
+        NotificationKind kind, NotificationOrigin origin, NotificationLevel level,
+        string document, string subject = "")
+    {
+        _ = AwaitAsync(operation, scope => work(scope!), expected: false, document, kind, origin, level, subject);
     }
 
     /// <inheritdoc cref="Begin(string, Func{Task}, NotificationKind, NotificationOrigin, NotificationLevel, string, string)"/>
@@ -233,7 +242,7 @@ internal static class SqlAssistPlatformGuard
     /// </remarks>
     public static void BeginProbe([Localizable(false)] string operation, Func<Task> work)
     {
-        _ = AwaitAsync(operation, work, expected: true);
+        _ = AwaitAsync(operation, _ => work(), expected: true);
     }
 
     /// <inheritdoc cref="BeginProbe(string, Func{Task})"/>
@@ -261,7 +270,7 @@ internal static class SqlAssistPlatformGuard
             TaskScheduler.Default);
     }
 
-    private static async Task AwaitAsync([Localizable(false)] string operation, Func<Task> work, bool expected, string document = "",
+    private static async Task AwaitAsync([Localizable(false)] string operation, Func<NotificationScope?, Task> work, bool expected, string document = "",
         NotificationKind kind = NotificationKind.Unclassified,
         NotificationOrigin origin = NotificationOrigin.Ambient,
         NotificationLevel level = NotificationLevel.Info,
@@ -274,7 +283,7 @@ internal static class SqlAssistPlatformGuard
             : NotificationCenter.Default.Begin(operation, kind, origin, level, subject, document);
         try
         {
-            await work().ConfigureAwait(false);
+            await work(notification).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

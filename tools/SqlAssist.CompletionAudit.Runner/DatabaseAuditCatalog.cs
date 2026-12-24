@@ -94,7 +94,9 @@ internal sealed class DatabaseAuditCatalog : IAuditCatalog
                     continue;
                 }
 
-                var detail = await _catalog.GetDetailAsync(match, cancellationToken, NotificationOrigin.Ambient).ConfigureAwait(false);
+                var detail = await _catalog
+                    .GetDetailAsync(match, SqlMetadataFreshness.Cached, cancellationToken, NotificationOrigin.Ambient)
+                    .ConfigureAwait(false);
 
                 foreach (var column in detail?.Columns ?? (IReadOnlyList<SqlColumnInfo>)Array.Empty<SqlColumnInfo>())
                 {

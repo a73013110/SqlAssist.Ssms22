@@ -79,7 +79,8 @@ internal static class SqlObjectLocator
 
         // 指令碼宣告的物件在候選人身上就帶著明細；再問中繼資料一次是白跑的查詢。
         var detail = candidate.ScriptDetail is null && candidate.NeedsColumn
-            ? await metadataService.GetDetailAsync(candidate.Object, cancellationToken, origin).ConfigureAwait(false)
+            ? await metadataService
+                .GetDetailAsync(candidate.Object, SqlMetadataFreshness.Cached, cancellationToken, origin).ConfigureAwait(false)
             : null;
         return lookup.Locate(candidate, detail);
     }
@@ -105,7 +106,8 @@ internal static class SqlObjectLocator
 
         // 一次一張的話，聯結五張表就要等五趟往返。
         var loaded = await Task.WhenAll(sources
-            .Select(source => metadataService.GetDetailAsync(source, cancellationToken, origin))).ConfigureAwait(false);
+            .Select(source => metadataService.GetDetailAsync(
+                source, SqlMetadataFreshness.Cached, cancellationToken, origin))).ConfigureAwait(false);
 
         // 物件實例來自同一份快照，比對用參考相等就夠。
         var details = new Dictionary<SqlObjectInfo, SqlObjectDetail>();
@@ -161,7 +163,7 @@ internal static class SqlObjectLocator
 
         var candidate = lookup.FindCandidate(
             snapshot,
-            owner => PeekOrWarm(metadataService, owner),
+            metadataService.PeekDetailAndWarm,
             metadataService.PeekSnapshot);
 
         if (candidate is null)
@@ -175,7 +177,7 @@ internal static class SqlObjectLocator
         }
 
         var detail = candidate.ScriptDetail is null && candidate.NeedsColumn
-            ? metadataService.PeekDetail(candidate.Object)
+            ? metadataService.PeekDetailAndWarm(candidate.Object)
             : null;
         return lookup.Locate(candidate, detail);
     }
@@ -255,23 +257,5 @@ internal static class SqlObjectLocator
         }
 
         return SqlMetadataCatalogRegistry.Default.ScopeTo(catalog, path.DatabaseName, path.ServerName);
-    }
-
-    /// <summary>
-    /// 未限定的欄位要比對來源明細，而 Hover 不等查詢。
-    /// </summary>
-    /// <remarks>
-    /// 快取沒有就排一次背景預載，下一次停留即可辨識——與物件明細缺席時同一套做法。
-    /// 預載本身會擋掉重複的在途查詢，滑鼠在同一個字上晃動不會變成連續查詢。
-    /// </remarks>
-    private static SqlObjectDetail? PeekOrWarm(SqlMetadataService metadataService, SqlObjectInfo owner)
-    {
-        if (metadataService.PeekDetail(owner) is { } detail)
-        {
-            return detail;
-        }
-
-        metadataService.WarmDetail(owner);
-        return null;
     }
 }

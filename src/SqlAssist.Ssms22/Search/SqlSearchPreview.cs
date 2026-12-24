@@ -151,12 +151,8 @@ internal sealed class SqlSearchPreview : UserControl, IDisposable
         _viewer.Dispose();
     }
 
-    /// <summary>使用者按了重新整理；記著的定義可能已經改過。</summary>
-    /// <remarks>
-    /// 換範圍<b>不</b>清：快取鍵是那一筆自己的伺服器、資料庫與編號（見
-    /// <see cref="SqlSearchDefinitionLoader"/>），別台同號的物件本來就對不上同一個鍵。
-    /// </remarks>
-    public void InvalidateDefinitions() => _loader.Clear();
+    /// <summary>使用者按了重新整理；讀過的定義可能已經改過。</summary>
+    public void RefreshDefinitions() => _loader.Refresh();
 
     public void Select(SqlSearchRow? row)
     {

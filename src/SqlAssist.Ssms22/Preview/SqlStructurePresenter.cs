@@ -309,7 +309,7 @@ internal sealed class SqlStructurePresenter : ISqlRowSampleHost, IDisposable
     {
         var cancellationToken = source.Token;
         var structure = await SqlMetadataService
-            .GetStructureAsync(connection, objectInfo, cancellationToken, _origin)
+            .GetStructureAsync(connection, objectInfo, SqlMetadataFreshness.Cached, cancellationToken, _origin)
             .ConfigureAwait(false);
 
         await _dispatcher.InvokeAsync(

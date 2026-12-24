@@ -29,7 +29,7 @@ public sealed class SqlMetadataBatchTests
         };
 
         var detail = await Create(source).GetDetailAsync(
-            new SqlObjectInfo(7, "dbo", "usp_Renew", SqlObjectKind.Procedure), CancellationToken.None, NotificationOrigin.User);
+            new SqlObjectInfo(7, "dbo", "usp_Renew", SqlObjectKind.Procedure), SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.User);
 
         Assert.NotNull(detail);
         Assert.Equal("續借", detail.Description);
@@ -45,7 +45,7 @@ public sealed class SqlMetadataBatchTests
         var source = new BatchSource { [SqlMetadataQueries.SynonymBase] = Rows(new object?[] { "[LibArchive].[dbo].[Loan]" }) };
 
         var detail = await Create(source).GetDetailAsync(
-            new SqlObjectInfo(8, "dbo", "syn_Loan", SqlObjectKind.Synonym), CancellationToken.None, NotificationOrigin.User);
+            new SqlObjectInfo(8, "dbo", "syn_Loan", SqlObjectKind.Synonym), SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.User);
 
         Assert.Contains("[LibArchive].[dbo].[Loan]", detail!.Definition);
         Assert.Single(source.Commands);
@@ -64,7 +64,7 @@ public sealed class SqlMetadataBatchTests
         };
 
         var structure = await Create(source).GetStructureAsync(
-            new SqlObjectInfo(9, "dbo", "Loan", SqlObjectKind.Table), CancellationToken.None, NotificationOrigin.User);
+            new SqlObjectInfo(9, "dbo", "Loan", SqlObjectKind.Table), SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.User);
 
         Assert.Equal("FK_Loan_Reader", Assert.Single(structure!.ForeignKeys).Name);
         Assert.Equal("CK_Loan_Days", Assert.Single(structure.CheckConstraints).Name);
@@ -84,9 +84,10 @@ public sealed class SqlMetadataBatchTests
             source, TimeSpan.FromMinutes(5), qualifier: SqlCatalogQualifier.ForLinkedServer("LibMirror", "Library"));
 
         await catalog.GetDetailAsync(
-            new SqlObjectInfo(7, "dbo", "usp_Renew", SqlObjectKind.Procedure), CancellationToken.None, NotificationOrigin.User);
+            new SqlObjectInfo(7, "dbo", "usp_Renew", SqlObjectKind.Procedure), SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.User);
 
-        var command = Assert.Single(source.Commands);
+        // 只看明細那一趟：改寫過的查詢對不上這裡的答案，物件因此查無此物，後面接著重讀清單。
+        var command = source.Commands[0];
         Assert.Equal(3, command.Text.Split("OPENQUERY(").Length - 1);
         Assert.DoesNotContain(SqlMetadataQueries.ObjectIdParameterName, command.Text);
         Assert.Null(command.ObjectId);
@@ -122,7 +123,11 @@ public sealed class SqlMetadataBatchTests
     /// <summary>照命令文字裡每一條查詢出現的順序回結果集；沒有指定內容的回空的一份。</summary>
     private sealed class BatchSource : ISqlConnectionSource, IEnumerable
     {
-        private readonly Dictionary<string, DataTable> _answers = new();
+        // 物件存在而沒有說明；一列都不回的話，目錄會當成編號換過而重讀物件清單。
+        private readonly Dictionary<string, DataTable> _answers = new()
+        {
+            [SqlMetadataQueries.ObjectDescription] = Rows(new object?[] { null })
+        };
 
         public List<(string Text, int? ObjectId)> Commands { get; } = new();
 

@@ -8,6 +8,7 @@ using SqlAssist.Core.Completion;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Parsing;
 using SqlAssist.Core.Statements;
+using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Connections;
 using SqlAssist.Ssms22.Editor;
@@ -246,7 +247,8 @@ internal sealed class SqlSignatureHelp
 
         var detail = location.Detail
             ?? await _metadataService
-                .GetDetailAsync(location.Object, CancellationToken.None, NotificationOrigin.Typing)
+                .GetDetailAsync(
+                    location.Object, SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.Typing)
                 .ConfigureAwait(false);
 
         if (detail is null || Build(detail) is not { } signature)

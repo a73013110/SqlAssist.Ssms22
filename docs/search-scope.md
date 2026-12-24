@@ -37,7 +37,7 @@
 
 範圍只在使用者換它的時候換，所以作廢重搜只有一條路（`ScopeChanged`）：目錄換了（由
 `SqlSearchProviders.UseConnection` 回答）就先清掉清單，否則這一台還在建索引的那幾秒，摘要寫著
-這一台，下面列的卻是上一台的物件。預覽的定義快取不跟著清：它的鍵是那一筆自己的伺服器、資料庫與編號。
+這一台，下面列的卻是上一台的物件。預覽讀過的定義不跟著清：它們記在那一筆自己的目錄裡。
 
 切換分頁（`ActiveSqlEditor.Changed`）與同一個分頁裡換連線（`SqlEditorConnectionWatcher.Changed`）
 **不動範圍**，只重算每一列「移至定義會不會開未連線的視窗」（見[結果導航](search-navigation.md)），

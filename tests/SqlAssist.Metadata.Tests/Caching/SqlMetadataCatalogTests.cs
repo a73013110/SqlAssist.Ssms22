@@ -41,7 +41,7 @@ public sealed class SqlMetadataCatalogTests
     {
         var catalog = CreateCatalog();
 
-        Assert.Null(await catalog.GetDetailAsync(AnyObject, CancellationToken.None, NotificationOrigin.Typing));
+        Assert.Null(await catalog.GetDetailAsync(AnyObject, SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.Typing));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class SqlMetadataCatalogTests
     {
         var catalog = CreateCatalog();
 
-        Assert.Null(await catalog.GetStructureAsync(AnyObject, CancellationToken.None, NotificationOrigin.Typing));
+        Assert.Null(await catalog.GetStructureAsync(AnyObject, SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.Typing));
     }
 
     /// <summary>
@@ -61,8 +61,8 @@ public sealed class SqlMetadataCatalogTests
         var source = new FailingConnectionSource();
         var catalog = new SqlMetadataCatalog(source, TimeSpan.FromMinutes(5));
 
-        await catalog.GetDetailAsync(AnyObject, CancellationToken.None, NotificationOrigin.Typing);
-        await catalog.GetDetailAsync(AnyObject, CancellationToken.None, NotificationOrigin.Typing);
+        await catalog.GetDetailAsync(AnyObject, SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.Typing);
+        await catalog.GetDetailAsync(AnyObject, SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.Typing);
 
         Assert.Null(catalog.FindCachedDetail(AnyObject.ObjectId));
         Assert.Equal(2, source.Attempts);
@@ -137,7 +137,7 @@ public sealed class SqlMetadataCatalogTests
         var catalog = CreateCatalog();
 
         await Assert.ThrowsAsync<ArgumentNullException>(
-            () => catalog.GetDetailAsync(null!, CancellationToken.None, NotificationOrigin.Typing));
+            () => catalog.GetDetailAsync(null!, SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.Typing));
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ public sealed class SqlMetadataCatalogTests
 
         try
         {
-            await CreateCatalog().GetDetailAsync(AnyObject, CancellationToken.None, NotificationOrigin.Typing);
+            await CreateCatalog().GetDetailAsync(AnyObject, SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.Typing);
         }
         finally
         {
@@ -185,7 +185,7 @@ public sealed class SqlMetadataCatalogTests
 
         try
         {
-            Assert.Null(await CreateCatalog().GetDetailAsync(AnyObject, CancellationToken.None, NotificationOrigin.Typing));
+            Assert.Null(await CreateCatalog().GetDetailAsync(AnyObject, SqlMetadataFreshness.Cached, CancellationToken.None, NotificationOrigin.Typing));
         }
         finally
         {

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -24,10 +25,9 @@ namespace SqlAssist.Ssms22.Wildcards;
 /// <see cref="SqlWildcardAnalyzer"/>，那一段只看文字，可以完整單元測試。
 /// 這裡只負責兩件編輯器才做得到的事：向中繼資料層要欄位名稱，以及把文字換掉。
 ///
-/// 欄位有沒有在快取裡決定走哪條路。命中就在按鍵的同一個回合裡改完，
-/// 使用者看到的是「按 Tab 就變了」；沒命中才去查資料庫，那一次 Tab 仍然算被
-/// 處理掉——不吞掉的話編輯器會先插入一個定位字元，等查詢回來時要展開的位置
-/// 早就被那個定位字元推走了。
+/// 名稱全寫在指令碼裡時在按鍵的同一個回合裡改完；要問資料庫的一律重讀，理由見
+/// <see cref="SqlAssist.Metadata.Caching.SqlMetadataFreshness"/>。那一次 Tab 仍然算被處理掉——
+/// 不吞掉的話編輯器會先插入一個定位字元，等查詢回來時要展開的位置早就被那個定位字元推走了。
 /// </remarks>
 internal sealed class SqlWildcardExpander
 {
@@ -100,13 +100,15 @@ internal sealed class SqlWildcardExpander
             new Span(target.Start, target.Length),
             SpanTrackingMode.EdgeExclusive);
 
-        // 連線換過時，快取裡那份欄位可能是另一個資料庫裡同名資料表的——展開寫
-        // 回去的是欄位名稱，貼進去之後畫面上看不出來。先換到背景把連線確認完，
-        // 慢一輪也不貼錯。
-        if (!_metadataService.NeedsConnectionConfirmation &&
-            TryResolveCached(target, settings) is { } columns)
+        // 名稱全寫在指令碼裡時沒有東西要等。資料庫裡的不走這條捷徑：寫回去的只有欄位名稱，
+        // 貼進去之後看不出那一份是過期的，或是換過連線之前另一個資料庫的。
+        if (!NeedsMetadata(target))
         {
-            Replace(span, columns, settings);
+            if (Compose(target, target.Sources.Select(source => source.Names).ToArray(), settings) is { Count: > 0 } known)
+            {
+                Replace(span, known, settings);
+            }
+
             return true;
         }
 
@@ -114,7 +116,7 @@ internal sealed class SqlWildcardExpander
         // 在原地開始等於按一次 Tab 就讓編輯器停格將近兩秒。
         SqlAssistPlatformGuard.Begin(
             NotificationCatalog.ExpandingWildcard,
-            () => Task.Run(() => ExpandAsync(target, span, settings)),
+            notification => Task.Run(() => ExpandAsync(notification, target, span, settings)),
             NotificationKind.Editing, NotificationOrigin.User, NotificationLevel.Info,
             ActiveSqlEditor.GetDocumentName(_textView));
         return true;
@@ -133,54 +135,48 @@ internal sealed class SqlWildcardExpander
         return false;
     }
 
-    /// <summary>只用快取湊出欄位清單；任何一個來源沒命中就整份放棄。</summary>
-    private IReadOnlyList<string>? TryResolveCached(SqlWildcardTarget target, SqlAssistSettings settings)
-    {
-        var columns = new List<string>();
-
-        foreach (var source in target.Sources)
-        {
-            var names = source.Kind == SqlColumnSourceKind.Names
-                ? source.Names
-                : _metadataService.PeekColumnNames(source.Table!);
-
-            if (names is null)
-            {
-                return null;
-            }
-
-            Append(columns, names, source, target, settings);
-        }
-
-        return columns.Count > 0 ? columns : null;
-    }
-
-    private async Task ExpandAsync(SqlWildcardTarget target, ITrackingSpan span, SqlAssistSettings settings)
+    private async Task ExpandAsync(
+        NotificationScope notification, SqlWildcardTarget target, ITrackingSpan span, SqlAssistSettings settings)
     {
         await _metadataService.ConfirmConnectionAsync().ConfigureAwait(false);
 
         // 各來源同時問：一張一張等的話，聯結幾張表就是幾趟往返，而使用者正看著那個 * 等。
-        var resolved = await Task.WhenAll(target.Sources.Select(GetNamesAsync)).ConfigureAwait(false);
+        var names = await Task.WhenAll(target.Sources.Select(GetNamesAsync)).ConfigureAwait(false);
+        var columns = Compose(target, names, settings);
+
+        if (columns.Count == 0)
+        {
+            notification.Fail();
+            notification.Report(WildcardText.ColumnsUnavailable);
+            return;
+        }
+
+        Replace(span, columns, settings);
+    }
+
+    /// <summary>把各來源的欄位接成一份清單；任何一個來源沒有名稱就整份放棄，回空的。</summary>
+    private static IReadOnlyList<string> Compose(
+        SqlWildcardTarget target,
+        IReadOnlyList<IReadOnlyList<string>?> names,
+        SqlAssistSettings settings)
+    {
         var columns = new List<string>();
 
-        for (var index = 0; index < resolved.Length; index++)
+        for (var index = 0; index < names.Count; index++)
         {
             var source = target.Sources[index];
 
-            if (resolved[index] is not { } names)
+            if (names[index] is not { } resolved)
             {
                 SqlAssistDiagnostics.WriteAlways(
                     $"取不到 {Describe(source)} 的欄位，維持原本的 *");
-                return;
+                return Array.Empty<string>();
             }
 
-            Append(columns, names, source, target, settings);
+            Append(columns, resolved, source, target, settings);
         }
 
-        if (columns.Count > 0)
-        {
-            Replace(span, columns, settings);
-        }
+        return columns;
     }
 
     private Task<IReadOnlyList<string>?> GetNamesAsync(SqlColumnSource source) =>

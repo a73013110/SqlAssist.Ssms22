@@ -16,7 +16,7 @@ Core 見[共用元件表](shared-components.md)，Ssms22 接線層見[平台共�
 | 指令碼宣告的資料來源換成物件明細（含宣告原文） | `Metadata/Model/SqlScriptTableDetail.cs` |
 | 拿名稱向這份指令碼換宣告（Hover、預覽、F12 共用，名稱決定種類） | `Metadata/Model/SqlScriptDeclarations.cs` |
 | 型別格式化 | `Metadata/Formatting/SqlTypeFormatter.cs` |
-| 中繼資料快取與失敗降級 | `Metadata/Caching/SqlMetadataCatalog.cs` |
+| 中繼資料快取與失敗降級；一次讀取能接受多舊 | `Metadata/Caching/SqlMetadataCatalog.cs`；`SqlMetadataFreshness.cs` |
 | 一個物件掛在誰身上（父物件、子物件的型別代碼、DEFAULT 的資料行） | `Metadata/Caching/SqlMetadataCatalog.GetParentAsync` |
 | 物件總管節點的 URN（節點路徑、候選順序與跳脫） | `Metadata/Model/SqlObjectExplorerUrn.cs` |
 | 搜尋索引的位元組預算、版本戳與失效 | `Metadata/Search/SqlCatalogSearchIndexCache.cs` |

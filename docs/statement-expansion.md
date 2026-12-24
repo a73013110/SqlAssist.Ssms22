@@ -57,7 +57,7 @@ EXEC dbo.usp_Loan_Renew @LoanId = 0,                     -- int
 ```
 
 五種展開只有「換成什麼」與「換掉哪一段」不一樣，「怎麼安全地換」是同一份：
-先把名稱插進去，用 `ITrackingSpan` 記住範圍，到背景取物件細節，回來確認原文
+先把名稱插進去，用 `ITrackingSpan` 記住範圍，到背景[重讀](metadata.md)物件細節，回來確認原文
 還在原處才替換。共用的那一份在 `Ssms22/Completion/SqlCommitExpander`，
 各自的「換成什麼」在 `SqlCommitExpansions`。各寫一份的下場是其中一份少了一道，
 而少的那一道會覆蓋使用者的輸入。

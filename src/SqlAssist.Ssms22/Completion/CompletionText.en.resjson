@@ -8,6 +8,7 @@
   "MergeKeyColumns": "primary key columns: {count}",
   "MergeNoKey": "no primary key, match keys left as placeholders",
   "ExecuteExpanded": "Expanded EXEC for {name} (parameters: {count})",
+  "ExpansionUnavailable": "Couldn't read the latest version from the database, inserted the name only",
   "FunctionEmptyParentheses": "Added empty parentheses for {name} (no parameters)",
   "FunctionArguments": "Added arguments for {name} (arguments: {count})",
   "MarkDestructive": "Destructive snippet: modifies or deletes data and objects",
