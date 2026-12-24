@@ -19,6 +19,7 @@
 | Tab／Shift+Tab／Enter 優先順序 | `Ssms22/Editor/SqlTabCommandHandler.cs` |
 | 殼層命令攔截與診斷 | `Ssms22/Editor/SqlShellCommandFilter.cs` |
 | 自製 Popup 握著鍵盤時把殼層命令換回按鍵交還 | `Ssms22/Editor/ShellKeyCapture.cs`、`ShellKeyMap.cs` |
+| 把一次按鍵重新丟進 WPF 輸入管線 | `Ssms22/Editor/KeyReplay.cs` |
 | ALTER／INSERT／MERGE／EXEC／函式引數的提交後改寫 | `Ssms22/Completion/SqlCommitExpander.cs` |
 | 平台邊界例外處理；使用者動作失敗要看得見的那一份 | `Ssms22/SqlAssistPlatformGuard.cs`；`SqlUserAction.cs` |
 | 交給系統開檔案、網址，在檔案總管選到檔案 | `Ssms22/SqlShellOpen.cs` |

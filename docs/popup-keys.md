@@ -19,10 +19,10 @@ Popup 實作 `IShellKeyTarget`，握住鍵盤時 `Begin`、放開或關閉時 `E
 - 對照的是**按鍵**不是行為：命令換回 `Key` 重新丟進 WPF 的輸入管線，修飾鍵仍是實體
   狀態，所以 Shift+Tab（`BACKTAB`）、Shift+↑（`*_EXT`）、Ctrl+←（`WORDPREV`）都對回
   同一個方向鍵，文字方塊與清單自己處理，不在這裡重寫一份鍵盤語意。
-- **通道與冒泡兩個階段都要發**：`InputManager.ProcessInput` 推一個 `KeyEventArgs`
-  只會發那一個事件。只發 `KeyDown` 時文字方塊的編輯鍵正常（那是 `KeyDown` 的類別
-  處理），但清單掛在 `PreviewKeyDown` 的 ↑↓／Enter／Esc 收不到——症狀是搜尋框裡那
-  三個鍵沒反應、↑↓ 要先點進清單才有用。
+- **只推通道階段，不自己補冒泡**（`Editor/KeyReplay`）：真正的按鍵也是推 `PreviewKeyDown`，沒有人
+  處理掉時由鍵盤裝置接著推 `KeyDown`。自己再補一次，沒被攔下的鍵就做兩遍——Backspace 刪兩個字、
+  方向鍵走兩格、Tab 跳過一個控制項；反過來只推 `KeyDown`，掛在 `PreviewKeyDown` 的
+  ↑↓／Enter／Esc 收不到。
 - 剪貼簿與復原（`Copy`／`Cut`／`Paste`／`SelectAll`／`Undo`／`Redo`）直接執行對應的
   `ApplicationCommands`，Ctrl+C 才會複製預覽而不是編輯器裡的選取。
 - 「執行查詢」只在條件列握著鍵盤時交還成 `F5`（`IShellKeyTarget.OwnsExecute`）：那裡按 `F5` 的人

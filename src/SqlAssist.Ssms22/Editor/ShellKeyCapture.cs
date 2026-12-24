@@ -45,7 +45,7 @@ internal interface IShellKeyTarget
 ///
 /// 包夾清單與結構預覽的搜尋框都是這種 Popup，因此收在一份：<c>SqlShellCommandFilter</c>
 /// 在轉傳前只付得起一次靜態欄位讀取，同一時間也只會有一個 Popup 握著鍵盤。
-/// 各寫一份的症狀是濾鏡上多一次讀取，而第二份漏掉 <c>QueryStatus</c> 的認領或通道階段。
+/// 各寫一份的症狀是濾鏡上多一次讀取，而第二份漏掉 <c>QueryStatus</c> 的認領。
 ///
 /// 只在 UI 執行緒上存取（命令派送本來就只發生在那裡），不必同步。
 /// </remarks>
@@ -76,7 +76,7 @@ internal static class ShellKeyCapture
     /// 把殼層命令換回按鍵，交給握著鍵盤的那一個。
     /// </summary>
     /// <remarks>
-    /// 這裡不逐個命令自己實作行為，而是換回對應的按鍵重新丟進 WPF 的輸入管線：
+    /// 這裡不逐個命令自己實作行為，而是換回對應的按鍵交給 <see cref="KeyReplay"/>：
     /// 修飾鍵仍是實體狀態，Shift+Tab、Shift+↑、Ctrl+← 之類就由文字方塊與清單自己
     /// 處理，不必在這裡重寫一份鍵盤語意，日後多接一個命令也只是多一列對照。
     ///
@@ -133,12 +133,7 @@ internal static class ShellKeyCapture
             return true;
         }
 
-        if (PresentationSource.FromVisual(target.Scope) is { } source &&
-            !Raise(source, Keyboard.PreviewKeyDownEvent, key!.Value))
-        {
-            Raise(source, Keyboard.KeyDownEvent, key.Value);
-        }
-
+        KeyReplay.Press(target.Scope, key!.Value);
         return true;
     }
 
@@ -157,23 +152,4 @@ internal static class ShellKeyCapture
 
     private static IShellKeyTarget? For(ITextView view) =>
         _active is { } target && ReferenceEquals(target.View, view) ? target : null;
-
-    /// <summary>
-    /// 補一次真正按鍵會有的通道與冒泡。
-    /// </summary>
-    /// <remarks>
-    /// <c>InputManager.ProcessInput</c> 推一個 <c>KeyEventArgs</c> 只會發<b>那一個</b>
-    /// 事件，不像真正的按鍵先通道再冒泡。只發 <c>KeyDown</c> 時，文字方塊的編輯鍵仍然
-    /// 正常（那些是 <c>KeyDown</c> 的類別處理），但掛在 <c>PreviewKeyDown</c> 的
-    /// ↑↓／Enter／Esc 完全收不到。因此兩個階段都補，並尊重通道階段的 <c>Handled</c>。
-    /// </remarks>
-    private static bool Raise(PresentationSource source, RoutedEvent routedEvent, Key key)
-    {
-        var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key)
-        {
-            RoutedEvent = routedEvent
-        };
-        InputManager.Current.ProcessInput(args);
-        return args.Handled;
-    }
 }
