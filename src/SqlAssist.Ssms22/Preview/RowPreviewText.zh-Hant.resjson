@@ -1,0 +1,45 @@
+{
+  // 結構預覽「資料」分頁：看資料表或檢視裡實際的資料列。
+  "Tab": "資料",
+  "HeaderValue": "值",
+  // 條件列：使用者打 WHERE 後面那一段。
+  "ConditionName": "條件",
+  "ConditionHint": "只看符合條件的資料，例如 Status = 'A'",
+  "ConditionToolTip": "WHERE 後面那一段；Enter 套用，Shift+Enter 換行",
+  "ApplyCondition": "套用條件並重新讀取（Enter）",
+  "ClearCondition": "清除條件",
+  "OpenQuery": "用這個條件開啟新的查詢視窗",
+  // 正在打的字像哪些資料行；整列的無障礙名稱。
+  "SuggestedColumns": "相符的資料行",
+  "SuggestionKeys": "Tab 帶入，↑↓ 選擇",
+  // 還沒查詢資料庫時，畫面中央的說明與按鈕。
+  "NotLoaded": "還沒讀取資料",
+  "NotLoadedDetail": "按下按鈕才會查詢資料庫。",
+  "Load": "讀取資料",
+  "Retry": "再試一次",
+  "Stop": "停止",
+  // 再隨機抽另一批資料列。
+  "DrawAgain": "換一批",
+  "SearchWhole": "搜尋整張表",
+  "ShowEmptyColumns": "顯示空欄（{count:N0}）",
+  "HideEmptyColumns": "收起空欄（{count:N0}）",
+  "NoRows": "沒有任何資料列",
+  "NoMatches": "沒有符合條件的資料",
+  "NoMatchesInSample": "看過的這一部分沒有符合的資料",
+  "NoMatchesInSampleDetail": "資料表很大，只看了其中一部分；要確定有沒有，得搜尋整張表。",
+  "TimedOut": "超過 {seconds} 秒還沒讀完，已停止。",
+  "SearchTimedOut": "搜尋超過 {seconds} 秒，已停止。條件加上有索引的資料行會快很多，也可以改到查詢視窗執行。",
+  "UncommittedNote": "讀取時不等其他交易，可能含有還沒提交的變更。",
+  // 資料格的右鍵選單。
+  "MenuOnlyThis": "只看這個值",
+  "MenuExclude": "排除這個值",
+  "MenuCannotFilter": "這一格不是完整的值，不能當成條件",
+  "MenuOpenRecord": "看這一筆",
+  // 直式的單筆檢視。
+  "RecordBack": "回到清單（Esc）",
+  "RecordPosition": "第 {index:N0} 筆，共 {count:N0} 筆",
+  "PreviousRecord": "上一筆",
+  "NextRecord": "下一筆",
+  // 復原堆疊與紀錄上的那一句；{name} 是資料表或檢視。
+  "QueryOpened": "開啟 {name} 的查詢"
+}

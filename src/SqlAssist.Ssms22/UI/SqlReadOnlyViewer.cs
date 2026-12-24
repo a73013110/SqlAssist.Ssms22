@@ -8,7 +8,6 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
 using SqlAssist.Core.Matching;
-using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Preview;
 
 namespace SqlAssist.Ssms22.UI;
@@ -40,12 +39,11 @@ internal sealed class SqlReadOnlyViewer : UserControl, IDisposable
             _viewer.IsInactiveSelectionHighlightEnabled = true;
         }
 
-        _theme = new SqlScriptTheme(ActiveSqlEditor.Current, _viewer);
+        _theme = new SqlScriptTheme(_viewer);
         _viewer.SetResourceReference(RichTextBox.SelectionBrushProperty, ScriptResource.Selection);
         Content = _viewer;
         // 不換行時這裡會有水平捲軸，而拖那條軌道是停靠面板裡唯一的左右捲動方式。
         SqlAssistChrome.ApplyShiftWheelPan(_viewer);
-        ActiveSqlEditor.Changed += OnEditorChanged;
         _viewer.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.C && e.KeyboardDevice.Modifiers == ModifierKeys.Control)
@@ -143,7 +141,5 @@ internal sealed class SqlReadOnlyViewer : UserControl, IDisposable
         }
         catch (Exception error) { ReportError?.Invoke(ChromeText.CopySqlFailed(error.Message)); }
     }
-    private void OnEditorChanged(object? sender, EventArgs args) =>
-        SqlAssistPlatformGuard.Run("更新SQL 唯讀預覽主題來源", () => _theme.SetView(ActiveSqlEditor.Current));
-    public void Dispose() { ActiveSqlEditor.Changed -= OnEditorChanged; _theme.Dispose(); }
+    public void Dispose() => _theme.Dispose();
 }

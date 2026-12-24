@@ -9,7 +9,6 @@ using SqlAssist.Core.Connections;
 using SqlAssist.Core.Localization;
 using SqlAssist.Core.SqlMemory;
 using SqlAssist.Ssms22.Connections;
-using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Preview;
 using SqlAssist.Ssms22.UI;
 
@@ -49,7 +48,7 @@ internal sealed class FavoriteEditorWindow : DialogWindow
         _package = package; _existing = existing; _sourceRevisionId = sourceRevisionId;
         _editor = new SqlTextEditor(sql);
         // 與唯讀預覽同一份外觀來源：跟著查詢視窗的字型與分類色，對話框開著時查詢視窗不會換。
-        _theme = new SqlScriptTheme(ActiveSqlEditor.Current, _editor);
+        _theme = new SqlScriptTheme(_editor);
         _theme.Updated += (_, _) => _editor.RefreshColors();
         SqlMemoryActions.ConfigureWindow(this, package,
             existing is null ? SqlMemoryViewText.AddToFavorites : FavoriteText.EditTitle(existing.Favorite.Name), 960, 700);

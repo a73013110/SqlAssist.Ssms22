@@ -183,6 +183,11 @@ internal static class SqlDataGridText
 
         public string? Read(DataGridColumn column, object row)
         {
+            if (column is SqlReaderColumn reader)
+            {
+                return reader.Read(row);
+            }
+
             if (!_paths.TryGetValue(column, out var path))
             {
                 // 徽章樣板以 SortMemberPath 指向同一份旗標的純文字版本。

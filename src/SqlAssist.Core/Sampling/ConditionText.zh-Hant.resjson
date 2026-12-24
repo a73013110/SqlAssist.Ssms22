@@ -1,0 +1,9 @@
+{
+  // 資料預覽的條件列：使用者打一段 WHERE 條件，寫法不對時顯示在輸入框下方。
+  // {message} 是 SQL 剖析器的訊息，通常是英文。
+  "Invalid": "條件寫法不對：{message}",
+  "NotACondition": "這裡只收一個條件，例如 Status = 'A'。",
+  "RemoteSource": "條件裡不能用 OPENROWSET、OPENQUERY 或 OPENDATASOURCE。",
+  // {name} 是變數（@id）或暫存資料表（#tmp）。
+  "OtherSession": "這裡用的是另一條連線，看不到查詢視窗裡的 {name}。"
+}

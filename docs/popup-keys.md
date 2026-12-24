@@ -1,7 +1,7 @@
 # Popup 的按鍵交還
 
 本頁只講自製 Popup 握著鍵盤時（[片段包夾](snippet-surround.md)清單、[結構預覽](preview-interaction.md)的
-搜尋框），按鍵為什麼會改到後面那份 SQL，以及怎麼接回來。
+搜尋框與[條件列](row-preview.md#條件列)），按鍵為什麼會改到後面那份 SQL，以及怎麼接回來。
 
 ## 殼層先把按鍵解析成命令
 
@@ -14,7 +14,7 @@
 攔截點因此在 `SqlShellCommandFilter`（插在查詢視窗命令鏈最前面）：有 Popup 握著鍵盤時把
 這些命令交回它。登記與派送只有 `Editor/ShellKeyCapture` 一份，對照表在 `ShellKeyMap`；
 Popup 實作 `IShellKeyTarget`，握住鍵盤時 `Begin`、放開或關閉時 `End`。包夾清單開著就登記，
-預覽只在搜尋框有焦點時登記——點回資料格或編輯器，按鍵就照常走。
+預覽只在搜尋框或條件列有焦點時登記——點回資料格或編輯器，按鍵就照常走。
 
 - 對照的是**按鍵**不是行為：命令換回 `Key` 重新丟進 WPF 的輸入管線，修飾鍵仍是實體
   狀態，所以 Shift+Tab（`BACKTAB`）、Shift+↑（`*_EXT`）、Ctrl+←（`WORDPREV`）都對回
@@ -25,6 +25,8 @@ Popup 實作 `IShellKeyTarget`，握住鍵盤時 `Begin`、放開或關閉時 `E
   三個鍵沒反應、↑↓ 要先點進清單才有用。
 - 剪貼簿與復原（`Copy`／`Cut`／`Paste`／`SelectAll`／`Undo`／`Redo`）直接執行對應的
   `ApplicationCommands`，Ctrl+C 才會複製預覽而不是編輯器裡的選取。
+- 「執行查詢」只在條件列握著鍵盤時交還成 `F5`（`IShellKeyTarget.OwnsExecute`）：那裡按 `F5` 的人
+  要跑的是條件，往下轉就是把後面那份 SQL 整份執行，而它可能正好停在一句 `DELETE`。
 - `QueryStatus` 也要認領：編輯器把某個命令回報成停用時（例如沒東西可復原），殼層
   連 `Exec` 都不會派送，那個鍵會安靜地消失。
 - 對照不到的命令不攔，往下轉給 SSMS。對照得到卻發現焦點已經被搶回編輯器時，先把
@@ -41,7 +43,7 @@ Popup 實作 `IShellKeyTarget`，握住鍵盤時 `Begin`、放開或關閉時 `E
 自己的選取，症狀是要按兩次才關得掉清單。現代管線的 `EscapeKeyCommandArgs` 收得到
 那一次，所以 `SqlAssistCompletionCommandHandler` 也接一條（`ShellKeyCapture.TryCancel`），
 並且排在建議清單與結構預覽前面。兩條路都交給同一個 `IShellKeyTarget.Cancel`：包夾清單是
-關閉（重複進來由 `_closed` 擋掉），預覽搜尋框是有字先清字、沒字才關預覽。
+關閉（重複進來由 `_closed` 擋掉），預覽是一次收一層，次序見[預覽互動](preview-interaction.md#操作)。
 
 ## 內容留在 Popup，不換成獨立視窗
 

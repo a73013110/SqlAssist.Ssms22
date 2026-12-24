@@ -152,6 +152,14 @@ internal static partial class SqlAssistChrome
     /// </param>
     public static Border CreateInputBar(SqlIcon icon, TextBox input, Button trailing, params FrameworkElement[] extra)
     {
+        RemoveFieldFrame(input);
+        return CreateInputBar(icon, (FrameworkElement)input, trailing, extra);
+    }
+
+    /// <inheritdoc cref="CreateInputBar(SqlIcon, TextBox, Button, FrameworkElement[])"/>
+    /// <param name="input">自己不畫外框的輸入元件；一般的 <see cref="TextBox"/> 走另一個多載。</param>
+    public static Border CreateInputBar(SqlIcon icon, FrameworkElement input, Button trailing, params FrameworkElement[] extra)
+    {
         var panel = new DockPanel();
         var glyph = CreateIcon(icon); glyph.Margin = new Thickness(8, 0, 4, 0);
         DockPanel.SetDock(glyph, Dock.Left); panel.Children.Add(glyph);
@@ -161,11 +169,6 @@ internal static partial class SqlAssistChrome
         {
             DockPanel.SetDock(extra[index], Dock.Right); panel.Children.Add(extra[index]);
         }
-        // 保留原生編輯語意，但外框只畫一次；鍵盤焦點由整條搜尋列呈現。
-        var host = new FrameworkElementFactory(typeof(ScrollViewer)) { Name = "PART_ContentHost" };
-        input.Template = new ControlTemplate(typeof(TextBox)) { VisualTree = host };
-        input.Padding = new Thickness(4); input.BorderThickness = new Thickness(0);
-        input.VerticalContentAlignment = VerticalAlignment.Center;
         panel.Children.Add(input);
         var border = new Border { Child = panel, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), MinHeight = 30 };
         var style = new Style(typeof(Border));
@@ -175,6 +178,17 @@ internal static partial class SqlAssistChrome
         focus.Setters.Add(ThemeResourceSet.Setter(Border.BorderBrushProperty, ThemeBrush.AccentBorder));
         style.Triggers.Add(focus); border.Style = style;
         return border;
+    }
+
+    /// <summary>
+    /// 拿掉輸入欄自己的外框，由外面那一層畫；保留原生編輯語意，鍵盤焦點也由外面那一層呈現。
+    /// </summary>
+    public static void RemoveFieldFrame(TextBox input)
+    {
+        var host = new FrameworkElementFactory(typeof(ScrollViewer)) { Name = "PART_ContentHost" };
+        input.Template = new ControlTemplate(typeof(TextBox)) { VisualTree = host };
+        input.Padding = new Thickness(4); input.BorderThickness = new Thickness(0);
+        input.VerticalContentAlignment = VerticalAlignment.Center;
     }
 
     /// <summary>

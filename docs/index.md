@@ -46,7 +46,7 @@
 |INSERT 欄位、EXEC 參數、預留值|[展開內容](statement-values.md)|
 |自訂函式括號、引數預留值|[函式呼叫](function-call-insertion.md)|
 |關鍵字產生器、位置旗標|[關鍵字](completion-keywords.md)|
-|召回稽核|[召回稽核](completion-audit.md)|
+|召回稽核|[稽核](completion-audit.md)|
 |SET 選項、子句片語、WITH 選項清單|[片語](completion-phrases.md)／[產生器](phrase-generator.md)／[清單](phrase-lists.md)|
 |子句回溯、語句界線|[子句邊界](completion-boundaries.md)|
 |不開清單、軟選、別名、物件過濾|[名稱位置](completion-name-slots.md)|
@@ -62,7 +62,7 @@
 |SELECT *、Wildcards、Tab 展開|[星號展開](wildcard-expansion.md)|
 |Pairing、括號、引號|[自動配對](auto-pairing.md)|
 |BEGIN／END、CASE、高亮|[區塊配對](block-matching.md)／[配色](block-colors.md)／[驗收](block-matching-validation.md)|
-|QuickInfo、暫存表／變數／CTE|[結構預覽](structure-preview.md)／[宣告](script-declared-objects.md)|
+|QuickInfo、資料分頁、暫存表／變數／CTE|[結構預覽](structure-preview.md)／[資料](row-preview.md)／[宣告](script-declared-objects.md)|
 |定位、焦點、收起、釘住、縮放、進出場|[視窗](preview-window.md)／[互動](preview-interaction.md)／[外觀](preview-surface.md)|
 |Chrome、配色、高對比|[UI 準則](ui-guidelines.md)／[骨架](ui-windows.md)／[主題](themes.md)／[對話框](ui-dialogs.md)|
 |通知來源、提醒、合併、統計|[通知提示](notifications.md)／[文案](notifications-messages.md)|
@@ -78,8 +78,8 @@
 |USE、連結伺服器、OPENQUERY、舊版、權限|[連線](metadata-connection.md)／[遠端](metadata-remote.md)／[相容](metadata-compatibility.md)|
 |介面語言、翻譯、`.resjson`、SQLTXT|[在地化](localization.md)／[術語表](localization-glossary.md)|
 |建置／測試、UTF-8／LF／BOM|[開發](development.md)／[編碼](text-encoding.md)|
-|版號、發布、安裝／移除|[發布](release.md)|
-|F5 偵錯、Deploy、MEF 快取、診斷紀錄|[偵錯](debugging.md)|
+|版號、發布、安裝|[發布](release.md)|
+|F5 偵錯、MEF 快取、診斷紀錄|[偵錯](debugging.md)|
 |AI 工作流程、RTK|[AI](ai-workflow.md)／[RTK](ai-rtk.md)|
 |README 圖片、GIF|[圖片](images/README.md)／[提示詞](images/prompts.md)|
 |VitePress、Pages|[網站發布](website.md)|

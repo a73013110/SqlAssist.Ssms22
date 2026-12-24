@@ -11,6 +11,16 @@ namespace SqlAssist.Ssms22.UI;
 /// <summary>由 <see cref="SqlRowCommand"/> 建出來的按鈕：列上的圖示鈕與工具列按鈕；快捷選單在 <c>SqlAssistChrome.Menus.cs</c>。</summary>
 internal static partial class SqlAssistChrome
 {
+    /// <summary>快捷選單的一個命令。</summary>
+    /// <param name="click">例外由呼叫端的使用者動作邊界接住；選單自己不吞也不回報。</param>
+    public static MenuItem CreateMenuItem(string header, Action click, SqlIcon? icon = null, string? toolTip = null)
+    {
+        var item = new MenuItem { Header = header, ToolTip = toolTip };
+        if (icon is { } glyph) item.Icon = CreateIcon(glyph);
+        item.Click += (_, _) => click();
+        return item;
+    }
+
     /// <summary>
     /// 預覽或面板工具列上的一顆列操作；名稱、提示與可用性繫結在 <c>DataContext</c> 那一列上，與清單列讀同一組屬性。
     /// </summary>

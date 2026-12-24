@@ -1,0 +1,17 @@
+{
+  // 資料預覽的儲存格：Always Encrypted 的欄位有值，但沒有金鑰看不到內容。
+  "Encrypted": "已加密",
+  // 以下說明畫面上這一批資料列是怎麼來的；{count} 是畫面上的列數，{total} 是整張表的估計列數。
+  "AllRows": "全部 {count:N0} 列",
+  "FirstRows": "最前面 {count:N0} 列，不一定看得出平常的樣子",
+  "RandomRows": "隨機取樣 {count:N0} 列，整張約 {total:N0} 列",
+  "RandomRowsOnly": "隨機取樣 {count:N0} 列",
+  // 有條件：整張找過，全部都在這裡。
+  "MatchesAll": "符合條件的共 {count:N0} 列",
+  // 有條件：整張找，拿滿上限就停。
+  "MatchesFirst": "符合條件的前 {count:N0} 列，後面可能還有",
+  // 有條件：只看過一部分的資料，但已經拿滿上限。
+  "MatchesInPart": "符合條件的 {count:N0} 列，後面可能還有",
+  // 有條件：只看過一部分的資料，而且沒拿滿。
+  "MatchesInSample": "只看過一部分資料，其中 {count:N0} 列符合"
+}

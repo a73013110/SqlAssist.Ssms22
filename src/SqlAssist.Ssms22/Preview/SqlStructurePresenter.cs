@@ -3,8 +3,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using SqlAssist.Core.Notifications;
+using SqlAssist.Core.Sampling;
+using SqlAssist.Metadata.Caching;
+using SqlAssist.Metadata.Formatting;
 using SqlAssist.Metadata.Model;
+using SqlAssist.Metadata.Sampling;
 using SqlAssist.Ssms22.Connections;
+using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.Preview;
@@ -20,7 +25,7 @@ namespace SqlAssist.Ssms22.Preview;
 /// 索引與外來鍵稍後補上；兩層都沒有就先畫標題，等節流計時器到期才查資料庫。
 /// 使用者按著方向鍵一路往下時，中途的每一項都不會送出查詢。
 /// </remarks>
-internal sealed class SqlStructurePresenter : IDisposable
+internal sealed class SqlStructurePresenter : ISqlRowSampleHost, IDisposable
 {
     /// <summary>
     /// 換了物件之後多久才真的去查資料庫。
@@ -31,6 +36,7 @@ internal sealed class SqlStructurePresenter : IDisposable
     /// </remarks>
     private const int QueryDebounceMilliseconds = 150;
 
+    private readonly IServiceProvider _serviceProvider;
     private readonly SqlStructurePanel _panel;
     private readonly Dispatcher _dispatcher;
     private readonly NotificationOrigin _origin;
@@ -44,12 +50,15 @@ internal sealed class SqlStructurePresenter : IDisposable
     /// <param name="origin">浮動預覽是打字途中順手看的（Typing），工具視窗是使用者要的（User）。</param>
     /// <param name="documentName">通知上寫的「在哪裡發生」：浮動預覽是查詢視窗，工具視窗是它自己。</param>
     public SqlStructurePresenter(
+        IServiceProvider serviceProvider,
         SqlStructurePanel panel,
         Dispatcher dispatcher,
         NotificationOrigin origin,
         Func<string> documentName)
     {
+        _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
         _panel = panel ?? throw new ArgumentNullException(nameof(panel));
+        _panel.RowSampleHost = this;
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _origin = origin;
         _documentName = documentName ?? throw new ArgumentNullException(nameof(documentName));
@@ -89,6 +98,7 @@ internal sealed class SqlStructurePresenter : IDisposable
         Stop();
         Subject = subject;
         Service = service;
+        subject.Connection ??= service?.PeekCurrentConnection();
         IsReady = Draw(subject, service);
         return true;
     }
@@ -114,6 +124,62 @@ internal sealed class SqlStructurePresenter : IDisposable
         _generation++;
         _queryTimer.Cancel();
         _loading?.Cancel();
+        _panel.StopLoadingRows();
+    }
+
+    /// <remarks>
+    /// 與結構載入分開走：那一條是打字途中順手看的，這一條是使用者按下去要的，也由畫面自己決定
+    /// 什麼時候不要了。失敗寫進結果交給畫面說，不讓它停在「讀取中」。
+    /// </remarks>
+    async Task<SqlRowSampleResult?> ISqlRowSampleHost.LoadAsync(SqlRowSampleRequest request, CancellationToken cancellationToken)
+    {
+        if (Subject?.Connection?.Catalog is not { } connection)
+        {
+            return null;
+        }
+
+        using var notification = NotificationCenter.Default.Begin(
+            NotificationCatalog.LoadingRowSample, NotificationKind.Preview, NotificationOrigin.User, NotificationLevel.Info,
+            request.Source.Object.QualifiedName, _documentName());
+
+        try
+        {
+            var result = await SqlMetadataService.LoadRowSampleAsync(connection, request, cancellationToken).ConfigureAwait(false);
+            if (result?.Sample is null) notification.Fail();
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            notification.Cancel();
+            throw;
+        }
+        catch (Exception exception)
+        {
+            SqlAssistDiagnostics.WriteAlways($"讀取資料樣本失敗：{exception}");
+            notification.Fail();
+            return SqlRowSampleResult.Failed(SqlRowSampleFailureKind.Server, exception.Message);
+        }
+    }
+
+    /// <remarks>
+    /// 新視窗沿用的是作用中查詢視窗的連線，那時它可能已經在另一台或另一個資料庫上。不是同一台就開
+    /// 未連線的；只要不是正好在同一個資料庫，名稱就寫上資料庫，免得查到別處同名的另一張表。
+    /// </remarks>
+    string? ISqlRowSampleHost.OpenQuery(SqlObjectInfo target, SqlRowCondition condition)
+    {
+        var connection = Subject?.Connection;
+        var active = SqlWindowConnections.ReadActive(_serviceProvider);
+        var unconnected = !SqlCatalogSelection.IsSameServer(connection?.Server, active?.Server);
+        var home = target.DatabaseName ?? connection?.Catalog.ConnectionSource.DatabaseName;
+        var database = !unconnected && string.Equals(home, active?.Database, StringComparison.OrdinalIgnoreCase) ? null : home;
+
+        return SqlDefinitionScript.WriteToNewWindow(
+            _serviceProvider,
+            new SqlObjectScriptText(SqlRowQueryScript.Build(target, database, condition, Environment.NewLine), 0),
+            target.QualifiedName,
+            RowPreviewText.QueryOpened(target.QualifiedName),
+            _documentName(),
+            unconnected);
     }
 
     /// <summary>畫出手上已有的；回傳內容是否已經畫得出來。</summary>
@@ -163,14 +229,16 @@ internal sealed class SqlStructurePresenter : IDisposable
             return false;
         }
 
-        if (service.PeekStructure(objectInfo) is { } structure)
+        var catalog = SqlMetadataCatalogRegistry.Default.ScopeTo(subject.Connection?.Catalog, objectInfo);
+
+        if (catalog?.FindCachedStructure(objectInfo.ObjectId) is { } structure)
         {
             _panel.Populate(structure);
             return true;
         }
 
         _panel.SetTarget(objectInfo);
-        var detail = service.PeekDetail(objectInfo);
+        var detail = catalog?.FindCachedDetail(objectInfo.ObjectId);
         if (detail is not null)
         {
             _panel.PopulatePartial(detail);
@@ -184,13 +252,14 @@ internal sealed class SqlStructurePresenter : IDisposable
 
     private void BeginQuery()
     {
-        if (Subject is { Object: { } target } && Service is { } service)
+        if (Subject is { Object: { } target } subject && Service is { } service)
         {
-            BeginLoad(target, service);
+            subject.Connection ??= service.ResolveCurrentConnection();
+            BeginLoad(target, service, subject.Connection?.Catalog);
         }
     }
 
-    private void BeginLoad(SqlObjectInfo objectInfo, SqlMetadataService service)
+    private void BeginLoad(SqlObjectInfo objectInfo, SqlMetadataService service, SqlMetadataCatalog? connection)
     {
         _loading?.Cancel();
         _loading?.Dispose();
@@ -201,7 +270,7 @@ internal sealed class SqlStructurePresenter : IDisposable
         // 取消一律當成正常結束：換了物件或收起了視窗，什麼都不用做。
         SqlAssistPlatformGuard.Begin(
             NotificationCatalog.LoadingStructurePreview,
-            () => LoadAsync(objectInfo, service, source, generation),
+            () => LoadAsync(objectInfo, service, connection, source, generation),
             NotificationKind.Preview, _origin, NotificationLevel.Info,
             _documentName(), objectInfo.QualifiedName);
     }
@@ -209,12 +278,13 @@ internal sealed class SqlStructurePresenter : IDisposable
     private async Task LoadAsync(
         SqlObjectInfo objectInfo,
         SqlMetadataService service,
+        SqlMetadataCatalog? connection,
         CancellationTokenSource source,
         long generation)
     {
         var cancellationToken = source.Token;
-        var structure = await service
-            .GetStructureAsync(objectInfo, cancellationToken, _origin)
+        var structure = await SqlMetadataService
+            .GetStructureAsync(connection, objectInfo, cancellationToken, _origin)
             .ConfigureAwait(false);
 
         await _dispatcher.InvokeAsync(

@@ -17,6 +17,7 @@ using SqlAssist.Core.Matching;
 using SqlAssist.Core.Notifications;
 using SqlAssist.Core.Snippets;
 using SqlAssist.Metadata.Model;
+using SqlAssist.Metadata.Sampling;
 using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.Settings;
 using SqlAssist.Ssms22.UI;
@@ -186,6 +187,13 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// <summary>資料格分頁，順序就是畫面上的順序。</summary>
     private readonly GridTab[] _gridTabs;
 
+    private readonly SqlTabHeader _rowsHeader;
+    private readonly TabItem _rowsTab;
+    private readonly SqlRowSampleView _rowSample;
+
+    /// <summary>條件列的著色資源；它不碰 SSMS 服務，由這裡掛上。</summary>
+    private readonly SqlScriptTheme _conditionTheme;
+
     private readonly TabItem _scriptTab;
     private readonly SqlTabHeader _scriptHeader;
     private readonly SqlReadOnlyViewer _script;
@@ -196,6 +204,9 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     private readonly Button _clearSearch;
     private readonly ToggleButton _wrap;
     private readonly DelayedAction _searchDelay;
+
+    /// <summary>最近一個握著鍵盤的輸入框，以及它所在的那一塊。</summary>
+    private (UIElement Scope, IInputElement Input) _keyInput;
 
     /// <summary>目前套用的字級；相同就不重建樣式。</summary>
     private double _fontSize;
@@ -260,7 +271,9 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
         // NULL、PK、IDENTITY 三個文字欄收成一欄膠囊，插在型別後面。
         // 它與文字欄一樣可收：一張全部可為 NULL、又沒有主索引鍵的表一個徽章都沒有。
-        _grids.InsertFlags(columns, 3);
+        _grids.InsertTemplate(
+            columns, 3, PreviewText.HeaderFlags, nameof(ColumnRow.Flags),
+            metrics => PreviewChrome.CreateFlagsCellTemplate(nameof(ColumnRow.FlagList), metrics));
 
         var indexes = _grids.Create(
             (PreviewText.HeaderIndex, nameof(IndexRow.Name)),
@@ -364,13 +377,27 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         }
 
         _tabs.Items.Add(_scriptTab);
+
+        // 緊接在欄位後面：看完有哪些欄位，下一個問題就是裡面都放些什麼。
+        _rowSample = new SqlRowSampleView(
+            _grids, SqlRowSampleHistory.Shared, action => SqlAssistPlatformGuard.Run("操作資料預覽", action))
+        {
+            Report = ShowStatus
+        };
+        _rowSample.RowsChanged += (_, grid) => OnRowsChanged(grid);
+        _rowsHeader = new SqlTabHeader(RowPreviewText.Tab, SqlIcon.Preview);
+        _rowsTab = SqlAssistChrome.CreateTab(_rowsHeader, _rowSample);
+        _rowsTab.Visibility = Visibility.Collapsed;
+        _tabs.Items.Insert(1, _rowsTab);
+        _conditionTheme = new SqlScriptTheme(_rowSample.ConditionBar.ScriptHost);
+        _conditionTheme.Updated += (_, _) => _rowSample.ConditionBar.RefreshColors();
+
         _tabs.SelectionChanged += OnTabSelectionChanged;
 
         _search = SqlAssistChrome.CreateTextBox(ToolMetrics);
         _search.ToolTip = PreviewText.SearchToolTip;
         AutomationProperties.SetName(_search, PreviewText.SearchName);
         _search.TextChanged += (_, _) => SqlAssistPlatformGuard.Run("輸入結構預覽搜尋", OnSearchTextChanged);
-        _search.IsKeyboardFocusWithinChanged += (_, _) => SqlAssistPlatformGuard.Run("交接預覽搜尋的按鍵", OnSearchFocusChanged);
 
         _clearSearch = SqlAssistChrome.CreateIconButton(SqlIcon.Clear, CommonText.ClearSearch);
         _clearSearch.IsEnabled = false;
@@ -379,6 +406,12 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
         _searchBar = SqlAssistChrome.CreateInputBar(SqlIcon.Search, _search, _clearSearch);
         _searchBar.Width = SearchWidth;
+
+        _keyInput = (_searchBar, _search);
+        foreach (var scope in new UIElement[] { _searchBar, _rowSample.ConditionBar })
+        {
+            scope.IsKeyboardFocusWithinChanged += (_, _) => SqlAssistPlatformGuard.Run("交接預覽輸入框的按鍵", UpdateKeyCapture);
+        }
 
         _searchDelay = new DelayedAction(
             Dispatcher, SqlAssistChrome.Debounce.Search, "套用結構預覽搜尋", ApplySearch, DispatcherPriority.Input);
@@ -486,9 +519,11 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     // 只有浮動預覽會登記到 ShellKeyCapture，而它一定有編輯器；停靠的那一份殼層照工具視窗派送按鍵。
     ITextView IShellKeyTarget.View => _textView ?? throw new InvalidOperationException();
 
-    UIElement IShellKeyTarget.Scope => _searchBar;
+    UIElement IShellKeyTarget.Scope => _keyInput.Scope;
 
-    IInputElement IShellKeyTarget.FocusTarget => _search;
+    IInputElement IShellKeyTarget.FocusTarget => _keyInput.Input;
+
+    bool IShellKeyTarget.OwnsExecute => ReferenceEquals(_keyInput.Input, _rowSample.ConditionBar.Input);
 
     void IShellKeyTarget.Cancel() => HandleEscape();
 
@@ -514,6 +549,15 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
     /// <summary>搜尋框；Ctrl+F 與打開工具視窗時焦點落在這裡。</summary>
     public UIElement SearchInput => _search;
+
+    /// <summary>「資料」分頁的連線與開窗；由握有中繼資料服務的那一層接上。</summary>
+    public ISqlRowSampleHost? RowSampleHost
+    {
+        set => _rowSample.Host = value;
+    }
+
+    /// <summary>換主體或收起時，不再等還沒回來的資料列。</summary>
+    public void StopLoadingRows() => _rowSample.Stop();
 
     /// <summary>頁尾那一句；宿主的操作結果（例如重設尺寸）也寫在這裡，不另開一條訊息。</summary>
     public void ShowStatus(string text) => _status.Text = text;
@@ -589,6 +633,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _scriptText = document.Sql;
         _scriptHeader.Label = document.SqlLabel;
         _scriptTab.Visibility = SqlAssistChrome.VisibleWhen(document.Sql.Length > 0);
+        _rowsTab.Visibility = Visibility.Collapsed;
 
         for (var index = 0; index < _referenceTabs.Count || index < document.References.Count; index++)
         {
@@ -707,6 +752,9 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         }
 
         _scriptTab.Visibility = SqlAssistChrome.VisibleWhen(!structure.IsStructurePending);
+        _rowsTab.Visibility = SqlAssistChrome.VisibleWhen(
+            structure.Columns.Count > 0 && SqlRowSampleSource.Supports(structure.Object));
+        _rowSample.SetStructure(_rowsTab.Visibility == Visibility.Visible ? structure : null);
 
         if (_tabs.SelectedItem is not TabItem selected || selected.Visibility != Visibility.Visible)
         {
@@ -761,7 +809,12 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         }
 
         PopulateSelectedTab();
-        _scriptNavigation.Visibility = SqlAssistChrome.VisibleWhen(ReferenceEquals(_tabs.SelectedItem, _scriptTab));
+
+        // 換物件也會填這一頁，那時不查；只有真的切過來才算使用者要看。
+        if (ReferenceEquals(_tabs.SelectedItem, _rowsTab))
+        {
+            _rowSample.Open();
+        }
     }
 
     /// <summary>
@@ -795,6 +848,10 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             if (ReferenceEquals(tab, _scriptTab))
             {
                 ShowScript();
+            }
+            else if (ReferenceEquals(tab, _rowsTab))
+            {
+                _rowSample.Present();
             }
             else if (FindGridTab(tab) is { } grid && _structure is { } structure)
             {
@@ -875,8 +932,34 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             tab.Header.ShowTotal(null);
         }
 
+        _rowSample.SetStructure(null);
+        _rowsHeader.ShowTotal(null);
         _scriptHeader.ShowTotal(null);
         _scriptMatches.Clear();
+    }
+
+    /// <summary>「資料」分頁換了一批列或換了看得見的欄：上一批的索引與命中不能再用。</summary>
+    private void OnRowsChanged(DataGrid grid)
+    {
+        _searchIndexes.Remove(grid);
+        _hits.Remove(grid);
+        ApplyFilter(grid);
+        ShowRowHits();
+    }
+
+    /// <summary>「資料」分頁的數字只有命中數：總數是取樣上限，寫在分頁上會被當成資料表的列數。</summary>
+    private void ShowRowHits()
+    {
+        var grid = _rowSample.VisibleGrid;
+
+        if (_rowSample.HasRows && grid.ItemsSource is { } rows && FindHits(grid, rows) is { } hits)
+        {
+            _rowsHeader.ShowHits(hits.Count);
+        }
+        else
+        {
+            _rowsHeader.ShowTotal(null);
+        }
     }
 
     /// <summary>
@@ -926,21 +1009,34 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     }
 
     /// <summary>
-    /// 搜尋框握著鍵盤的期間，殼層解析成編輯器命令的按鍵交還給它。
+    /// 輸入框握著鍵盤的期間，殼層解析成編輯器命令的按鍵交還給它。
     /// </summary>
     /// <remarks>
     /// Backspace、Delete、方向鍵與 Enter 在「文字編輯器」範圍都有繫結，殼層照作用中的
     /// 查詢視窗把它們送進命令鏈；不接回來的話，在搜尋框裡按 Backspace 刪的是後面那份 SQL。
+    ///
+    /// 每次都照現在的焦點重算，不看是哪一個輸入框通知的：焦點從一個輸入框換到另一個時會各通知
+    /// 一次，照通知的那一個決定，先拿到的可能被後放開的清掉。
     /// </remarks>
-    private void OnSearchFocusChanged()
+    private void UpdateKeyCapture()
     {
-        if (_search.IsKeyboardFocusWithin && _textView is not null)
+        if (_searchBar.IsKeyboardFocusWithin)
         {
-            ShellKeyCapture.Begin(this);
+            _keyInput = (_searchBar, _search);
+        }
+        else if (_rowSample.ConditionBar.IsKeyboardFocusWithin)
+        {
+            _keyInput = (_rowSample.ConditionBar, _rowSample.ConditionBar.Input);
         }
         else
         {
             ShellKeyCapture.End(this);
+            return;
+        }
+
+        if (_textView is not null)
+        {
+            ShellKeyCapture.Begin(this);
         }
     }
 
@@ -1083,6 +1179,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             }
         }
 
+        ShowRowHits();
+
         if (_scriptTab.Visibility == Visibility.Visible)
         {
             _scriptHeader.ShowHits(ScriptHits().Count);
@@ -1104,6 +1202,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             tab.Header.ShowTotal(tab.Grid.ItemsSource is ICollection<ReferenceRow> rows ? rows.Count : null);
         }
 
+        _rowsHeader.ShowTotal(null);
         _scriptHeader.ShowTotal(null);
     }
 
@@ -1113,7 +1212,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
         _script.SetWrap(wrap);
     }
 
-    /// <summary>Esc：搜尋框裡有字時先清字，第二次才關視窗。</summary>
+    /// <summary>Esc 一次收一層：搜尋字、資料分頁裡開著的建議或單筆，都沒有了才關視窗。</summary>
     private void HandleEscape()
     {
         if (_search.IsKeyboardFocusWithin && _search.Text.Length > 0)
@@ -1122,8 +1221,19 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             return;
         }
 
+        if (ReferenceEquals(_tabs.SelectedItem, _rowsTab) && _rowSample.HandleEscape())
+        {
+            return;
+        }
+
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>目前分頁上的那一張資料格；指令碼分頁沒有。</summary>
+    private DataGrid? SelectedGrid =>
+        ReferenceEquals(_tabs.SelectedItem, _rowsTab)
+            ? _rowSample.VisibleGrid
+            : (_tabs.SelectedItem as TabItem)?.Content as DataGrid;
 
     /// <summary>
     /// 複製目前分頁的選取內容。
@@ -1134,12 +1244,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// </remarks>
     public void CopySelection()
     {
-        if (_tabs.SelectedItem is not TabItem tab)
-        {
-            return;
-        }
-
-        if (ReferenceEquals(tab, _scriptTab))
+        if (ReferenceEquals(_tabs.SelectedItem, _scriptTab))
         {
             var selected = _script.SelectedSql;
             Copy(
@@ -1148,7 +1253,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             return;
         }
 
-        if (tab.Content is DataGrid grid)
+        if (SelectedGrid is { } grid)
         {
             var text = SqlDataGridText.Build(grid, selectedOnly: true);
 
@@ -1184,7 +1289,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     {
         if (_document is { } document)
         {
-            if (_tabs.SelectedItem is TabItem { Content: DataGrid })
+            if (SelectedGrid is not null)
             {
                 CopyGridAll();
                 return;
@@ -1201,7 +1306,7 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
 
     private void CopyGridAll()
     {
-        if (_tabs.SelectedItem is TabItem { Content: DataGrid grid })
+        if (SelectedGrid is { } grid)
         {
             Copy(SqlDataGridText.Build(grid, selectedOnly: false), PreviewText.CopiedWholeGrid);
         }
@@ -1243,17 +1348,9 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     /// <summary>目前分頁有沒有選取的內容；決定 Ctrl+C 該不該由預覽接手。</summary>
     public bool HasSelection()
     {
-        if (_tabs.SelectedItem is not TabItem tab)
-        {
-            return false;
-        }
-
-        if (ReferenceEquals(tab, _scriptTab))
-        {
-            return _script.HasSelection;
-        }
-
-        return tab.Content is DataGrid grid && grid.SelectedCells.Count > 0;
+        return ReferenceEquals(_tabs.SelectedItem, _scriptTab)
+            ? _script.HasSelection
+            : SelectedGrid is { SelectedCells.Count: > 0 };
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs eventArgs)
@@ -1282,7 +1379,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
             return;
         }
 
-        if (eventArgs.Key == Key.C && (modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        if (!_rowSample.ConditionBar.IsKeyboardFocusWithin &&
+            eventArgs.Key == Key.C && (modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
             eventArgs.Handled = true;
             CopySelection();
@@ -1321,6 +1419,8 @@ internal sealed class SqlStructurePanel : UserControl, IShellKeyTarget, IDisposa
     {
         _searchDelay.Cancel();
         ShellKeyCapture.End(this);
+        _rowSample.Dispose();
+        _conditionTheme.Dispose();
         _script.Dispose();
     }
 }

@@ -35,7 +35,8 @@ public sealed class SqlStructureToolWindow : SqlToolWindowPane
     {
         var panel = new SqlStructurePanel(textView: null) { StatusInset = 14 };
         SqlAssistSurface.FocusOnFind(panel, "結構工具窗搜尋快捷鍵", () => panel.SearchInput);
-        _presenter = new SqlStructurePresenter(panel, panel.Dispatcher, NotificationOrigin.User, () => PreviewText.ToolWindowCaption);
+        _presenter = new SqlStructurePresenter(
+            package, panel, panel.Dispatcher, NotificationOrigin.User, () => PreviewText.ToolWindowCaption);
         Render(panel);
         return panel;
     }

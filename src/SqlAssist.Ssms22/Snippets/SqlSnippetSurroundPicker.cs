@@ -117,6 +117,8 @@ internal sealed class SqlSnippetSurroundPicker : IShellKeyTarget
 
     IInputElement IShellKeyTarget.FocusTarget => _panel.SearchBox;
 
+    bool IShellKeyTarget.OwnsExecute => false;
+
     void IShellKeyTarget.Cancel() => Close(restoreFocus: true);
 
     private void Open(SnapshotPoint anchor)

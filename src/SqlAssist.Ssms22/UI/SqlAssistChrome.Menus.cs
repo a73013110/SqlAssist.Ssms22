@@ -18,15 +18,6 @@ internal static partial class SqlAssistChrome
         return menu;
     }
 
-    /// <param name="click">例外由呼叫端的使用者動作邊界接住；選單自己不吞也不回報。</param>
-    public static MenuItem CreateMenuItem(string header, Action click, SqlIcon? icon = null, string? toolTip = null)
-    {
-        var item = new MenuItem { Header = header, ToolTip = toolTip };
-        if (icon is { } glyph) item.Icon = CreateIcon(glyph);
-        item.Click += (_, _) => click();
-        return item;
-    }
-
     /// <summary>
     /// 清單列的快捷選單：與列上那一排、預覽工具列同一份命令、同一個順序。
     /// </summary>

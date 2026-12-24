@@ -1,6 +1,7 @@
 using System;
 using SqlAssist.Core.Keywords;
 using SqlAssist.Core.Snippets;
+using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Model;
 
 namespace SqlAssist.Ssms22.Preview;
@@ -32,6 +33,16 @@ internal sealed class SqlPreviewSubject
 
     /// <summary>要向中繼資料要結構的資料庫物件；內建說明為 null。</summary>
     public SqlObjectInfo? Object { get; }
+
+    /// <summary>
+    /// 打開的那一刻，這個物件所在的連線：目錄與伺服器名稱；還不知道時為 null。
+    /// </summary>
+    /// <remarks>
+    /// 跟著主體走而不是每次向查詢視窗問：釘住或停靠的預覽會一直開著，那個視窗這段時間可能已經
+    /// <c>USE</c> 到別的資料庫、換了伺服器。拿當下的連線去讀，讀到的是別處同名的另一張表，
+    /// 而畫面上看不出來。留的是目錄不是連線來源，理由見 <see cref="SqlMetadataCatalogRegistry"/>。
+    /// </remarks>
+    public (SqlMetadataCatalog Catalog, string Server)? Connection { get; set; }
 
     /// <summary>
     /// 隨組件發布的內建名稱說明；資料庫物件為 null。
@@ -83,6 +94,7 @@ internal sealed class SqlPreviewSubject
         // 片段清單不可變、存檔時整份換新（SqlSnippetLibrary），同一筆就是同一個參考；
         // 改過內容的那一筆是新的參考，正好要重畫。
         return IsSameObject(left.Object, right.Object) &&
+               IsSameConnection(left.Connection?.Catalog, right.Connection?.Catalog) &&
                IsSameDoc(left.BuiltIn, right.BuiltIn) &&
                ReferenceEquals(left.Snippet, right.Snippet);
     }
@@ -106,6 +118,16 @@ internal sealed class SqlPreviewSubject
               left.ObjectId == right.ObjectId &&
               (left.ObjectId != 0 ||
                string.Equals(left.Name, right.Name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// 兩次是不是在同一個資料庫上；有一邊還不知道時當成同一個。
+    /// </summary>
+    /// <remarks>
+    /// 還原出來的副本與正本的 <c>object_id</c> 完全相同，只比編號的症狀是 <c>USE</c> 到副本之後
+    /// 再選同一張表，畫面與讀出來的資料都還是正本的。
+    /// </remarks>
+    private static bool IsSameConnection(SqlMetadataCatalog? left, SqlMetadataCatalog? right) =>
+        left is null || right is null || string.Equals(left.CacheKey, right.CacheKey, StringComparison.Ordinal);
 
     /// <summary>
     /// 兩份說明指的是不是同一個內建名稱。

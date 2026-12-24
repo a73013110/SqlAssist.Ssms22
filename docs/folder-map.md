@@ -18,6 +18,7 @@
 | `Statements/` | INSERT／MERGE／EXEC／函式展開與預留值 |
 | `Wildcards/` | `SELECT *` 的判斷與展開後的排版 |
 | `Settings/` | 設定 POCO、moniker、數值範圍與讀取 |
+| `Sampling/` | 資料分頁的純邏輯：條件剖析與欄名建議、挑出有代表性的列 |
 | `Scripting/` | 指令碼選項、三組風格與它們的序列化、換行與註解的寫法 |
 | `Diagnostics/` | 版本、健康檢查與匿名診斷摘要 |
 | `Json/` | 最小 JSON 讀寫（Snippet 檔與註冊檔測試用） |
@@ -36,6 +37,7 @@
 | `Formatting/` | 型別、欄位呈現，以及重建物件定義的排版與批次樣板 |
 | `Analysis/` | 結構健檢的規則與分析器 |
 | `ResultGrid/` | 格線模型、值轉字面值、`#temp` 與 `IN` |
+| `Sampling/` | 資料分頁：讀法的計畫、查詢、欄位的呈現與條件 |
 | `Search/` | 目錄物件與 Agent 作業的搜尋來源、搜尋索引與它的快取 |
 | `Dictionary/` | 資料字典：資料表與資料行說明的載入、同名比較、過濾、貼上與寫回；結構描述匯出（Excel、Markdown） |
 | `Completion/` | 建議清單的資料庫那一份：物件、欄位與參數轉成建議項，資料表來源的解析 |

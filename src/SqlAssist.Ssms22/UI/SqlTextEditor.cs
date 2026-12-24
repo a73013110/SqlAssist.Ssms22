@@ -30,17 +30,33 @@ internal sealed class SqlTextEditor : UserControl
     private bool? _colorize;
     private bool _dirty = true;
 
-    public SqlTextEditor(string sql)
+    /// <param name="maximumLines">
+    /// 給了就是嵌在一條輸入列裡的一小段 SQL：外框與底色由那一條畫，太長就折行，長到這麼多行為止，
+    /// Tab 用來離開而不是縮排。0 是占滿一塊版面的整份 SQL。
+    /// </param>
+    public SqlTextEditor(string sql, int maximumLines = 0)
     {
         _state = new SqlTextEditState(sql);
         _text.AcceptsReturn = true;
-        _text.AcceptsTab = true;
         _text.IsUndoEnabled = true;
-        _text.TextWrapping = TextWrapping.NoWrap;
-        _text.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
         _text.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+
+        if (maximumLines > 0)
+        {
+            SqlAssistChrome.RemoveFieldFrame(_text);
+            _text.TextWrapping = TextWrapping.Wrap;
+            _text.MaxLines = maximumLines;
+            _text.Background = Brushes.Transparent;
+        }
+        else
+        {
+            _text.AcceptsTab = true;
+            _text.TextWrapping = TextWrapping.NoWrap;
+            _text.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+            _text.SetResourceReference(BackgroundProperty, ScriptResource.Background);
+        }
+
         _text.Text = sql;
-        _text.SetResourceReference(BackgroundProperty, ScriptResource.Background);
         _text.SetResourceReference(FontFamilyProperty, ScriptResource.FontFamily);
         _text.SetResourceReference(FontSizeProperty, ScriptResource.FontSize);
         _text.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, ScriptResource.Foreground);
@@ -69,6 +85,9 @@ internal sealed class SqlTextEditor : UserControl
         _text.LayoutUpdated += (_, _) => { if (_dirty) Redraw(); };
         _layer.DpiChanged += (_, _) => Invalidate();
     }
+
+    /// <summary>底下的輸入框：焦點、游標與按鍵；換文字也走它，復原才接得上。</summary>
+    public TextBox Input => _text;
 
     public string Text => _state.Text;
     public bool IsModified => _state.IsModified;

@@ -14,7 +14,8 @@
 - **禁止**把值拼進要送出的 SQL。值走 `SqlQuerySession` 的參數；識別字不能參數化，一律用
   `SqlIdentifier.Quote`；只能寫字面值的地方（`OPENQUERY` 的引數、交給使用者的指令碼）用
   `SqlStringLiteral.Quote`，自己寫 `Replace("'", "''")` 就是多一份會漏的。名稱寫進註解走
-  `SqlScriptComment`：名稱可以含換行，第二行會離開註解變成可以執行的 SQL。
+  `SqlScriptComment`：名稱可以含換行，第二行會離開註解變成可以執行的 SQL。使用者打的 SQL
+  片段只收剖析得過的那一種，見[資料分頁](row-preview.md#條件列)。
   不引入 Dapper：需要的只有加參數與逐列讀，而這一層只依賴 `System.Data`。
 
 - **禁止**在資料不齊時輸出半份可以執行的東西。種類問

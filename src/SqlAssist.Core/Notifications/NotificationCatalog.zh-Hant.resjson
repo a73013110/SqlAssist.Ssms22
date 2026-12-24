@@ -58,6 +58,9 @@
   "PreparingObjectHintDone": "已準備物件提示",
   "LoadingStructurePreview": "載入結構預覽",
   "LoadingStructurePreviewDone": "已載入結構預覽",
+  // 結構預覽「資料」分頁讀一小批資料列。
+  "LoadingRowSample": "讀取資料樣本",
+  "LoadingRowSampleDone": "已讀取資料樣本",
   "RefreshingPreviewSelection": "更新預覽選取",
   "RefreshingPreviewSelectionDone": "已更新預覽選取",
   "GeneratingObjectScript": "產生物件指令碼",

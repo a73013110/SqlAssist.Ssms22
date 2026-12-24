@@ -1090,7 +1090,8 @@ internal static partial class SqlAssistChrome
         style.Setters.Add(new Setter(Control.FontFamilyProperty, InterfaceFont));
         style.Setters.Add(new Setter(Control.FontSizeProperty, metrics.ColumnHeader));
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 0, 10, 0)));
-        style.Setters.Add(new Setter(FrameworkElement.HeightProperty, metrics.RowHeight + 2));
+        // 下限而不是固定高度：有的抬頭在名稱下面還有一行說明。
+        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, metrics.RowHeight + 2));
         style.Setters.Add(new Setter(
             Control.HorizontalContentAlignmentProperty, alignment));
         if (tooltip is not null)

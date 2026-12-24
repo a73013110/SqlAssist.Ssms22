@@ -363,6 +363,8 @@ internal sealed class SqlPreviewSelection : IDisposable
         _expandWhenSettled = false;
         _isSettledWithContent = subject is not null;
 
+        if (subject is not null) subject.Connection ??= service.PeekCurrentConnection();
+
         // 平台一次換選取會通知好幾輪，多數輪次解析出來的是同一個東西；
         // 同一個就留著原本那一份，畫面才認得出「已經是它了」而不重畫。
         if (!SqlPreviewSubject.IsSame(Subject, subject) || !ReferenceEquals(Service, service))

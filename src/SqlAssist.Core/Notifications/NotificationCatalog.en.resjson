@@ -47,6 +47,8 @@
   "PreparingObjectHintDone": "Prepared object hint",
   "LoadingStructurePreview": "Loading structure preview",
   "LoadingStructurePreviewDone": "Loaded structure preview",
+  "LoadingRowSample": "Loading sample rows",
+  "LoadingRowSampleDone": "Loaded sample rows",
   "RefreshingPreviewSelection": "Refreshing preview selection",
   "RefreshingPreviewSelectionDone": "Refreshed preview selection",
   "GeneratingObjectScript": "Generating object script",

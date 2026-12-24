@@ -13,6 +13,7 @@ using SqlAssist.Metadata.Caching;
 using SqlAssist.Metadata.Completion;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Metadata.Querying;
+using SqlAssist.Metadata.Sampling;
 using SqlAssist.Ssms22.Settings;
 
 namespace SqlAssist.Ssms22.Connections;
@@ -141,6 +142,13 @@ internal sealed class SqlMetadataService : IDisposable
         {
             return PeekCatalog() is { } catalog ? (catalog, _catalogServer) : null;
         }
+    }
+
+    /// <summary>與 <see cref="PeekCurrentConnection"/> 相同，但還沒解析出來時願意問一次 SSMS。</summary>
+    public (SqlMetadataCatalog Catalog, string Server)? ResolveCurrentConnection()
+    {
+        ResolveCatalog();
+        return PeekCurrentConnection();
     }
 
     /// <summary>清空所有資料庫的快取，並讓每個編輯器重新確認自己連到哪裡。</summary>
@@ -476,17 +484,6 @@ internal sealed class SqlMetadataService : IDisposable
         return await catalog.GetDetailAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false);
     }
 
-    /// <summary>只看第四層快取裡有沒有這個物件的結構；沒有就回傳 null，不觸發查詢。</summary>
-    public SqlObjectStructure? PeekStructure(SqlObjectInfo objectInfo)
-    {
-        if (objectInfo is null)
-        {
-            return null;
-        }
-
-        return ScopeTo(PeekCatalog(), objectInfo)?.FindCachedStructure(objectInfo.ObjectId);
-    }
-
     /// <summary>
     /// 載入單一物件的完整結構，含索引與外來鍵。
     /// </summary>
@@ -494,14 +491,21 @@ internal sealed class SqlMetadataService : IDisposable
     /// 只有結構面板會走到這裡，允許等資料庫；連線還沒解析出來時也願意問一次 SSMS。
     /// </remarks>
     /// <param name="origin"><inheritdoc cref="GetDetailAsync" path="/param[@name='origin']"/></param>
-    public async Task<SqlObjectStructure?> GetStructureAsync(
+    public Task<SqlObjectStructure?> GetStructureAsync(
+        SqlObjectInfo objectInfo,
+        CancellationToken cancellationToken,
+        NotificationOrigin origin) =>
+        GetStructureAsync(ResolveCatalog(), objectInfo, cancellationToken, origin);
+
+    /// <inheritdoc cref="GetStructureAsync(SqlObjectInfo, CancellationToken, NotificationOrigin)"/>
+    /// <param name="connection">物件所在那條連線的目錄；物件指名別的資料庫時由這裡換過去。</param>
+    public static async Task<SqlObjectStructure?> GetStructureAsync(
+        SqlMetadataCatalog? connection,
         SqlObjectInfo objectInfo,
         CancellationToken cancellationToken,
         NotificationOrigin origin)
     {
-        var catalog = ScopeTo(ResolveCatalog(), objectInfo);
-
-        if (catalog is null || objectInfo is null)
+        if (objectInfo is null || ScopeTo(connection, objectInfo) is not { } catalog)
         {
             return null;
         }
@@ -510,6 +514,25 @@ internal sealed class SqlMetadataService : IDisposable
         var structure = await catalog.GetStructureAsync(objectInfo, cancellationToken, origin).ConfigureAwait(false);
         ReportIfSlow($"物件結構 {objectInfo.QualifiedName}（第四層）", timer);
         return structure;
+    }
+
+    /// <summary>
+    /// 讀一小批實際的資料列；沒有可用的連線時為 null。
+    /// </summary>
+    /// <remarks>不進快取：資料隨時在變，要留幾份、留多久由畫面決定。</remarks>
+    /// <param name="connection">讀出這份結構的那條連線；不是查詢視窗現在的那一條。</param>
+    public static async Task<SqlRowSampleResult?> LoadRowSampleAsync(
+        SqlMetadataCatalog? connection, SqlRowSampleRequest request, CancellationToken cancellationToken)
+    {
+        if (ScopeTo(connection, request.Source.Object) is not { } catalog)
+        {
+            return null;
+        }
+
+        var source = catalog.ConnectionSource;
+        return await Task
+            .Run(() => SqlRowSampleLoader.Load(source, request, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public void Dispose()

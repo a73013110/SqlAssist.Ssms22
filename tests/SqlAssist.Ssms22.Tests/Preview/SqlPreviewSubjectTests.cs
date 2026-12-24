@@ -3,6 +3,7 @@ using SqlAssist.Core.Keywords;
 using SqlAssist.Core.Snippets;
 using SqlAssist.Metadata.Model;
 using SqlAssist.Ssms22.Preview;
+using SqlAssist.Ssms22.Tests.Connections;
 using Xunit;
 
 namespace SqlAssist.Ssms22.Tests.Preview;
@@ -29,6 +30,31 @@ public sealed class SqlPreviewSubjectTests
     {
         Assert.True(SqlPreviewSubject.IsSame(Object(42, "Loan"), Object(42, "Loan")));
         Assert.False(SqlPreviewSubject.IsSame(Object(42, "Loan"), Object(43, "Copy")));
+    }
+
+    /// <summary>
+    /// 編號相同、資料庫不同就不是同一個。
+    /// </summary>
+    /// <remarks>
+    /// 還原出來的副本與正本編號完全相同；認成同一個的症狀是 <c>USE</c> 過去之後看到的還是正本的資料。
+    /// 連線還沒解析出來的那一輪不算換人，否則畫面會閃一下。
+    /// </remarks>
+    [Fact]
+    public void 同一個編號在另一個資料庫不算同一個()
+    {
+        var original = On("LibMain", "LIBSQL01");
+
+        Assert.True(SqlPreviewSubject.IsSame(original, On("LibMain", "LIBSQL01")));
+        Assert.True(SqlPreviewSubject.IsSame(original, Object(42, "Loan")));
+        Assert.False(SqlPreviewSubject.IsSame(original, On("LibArchive", "LIBSQL01")));
+        Assert.False(SqlPreviewSubject.IsSame(original, On("LibMain", "LIBSQL02")));
+
+        static SqlPreviewSubject On(string database, string server)
+        {
+            var subject = Object(42, "Loan");
+            subject.Connection = (SqlTestCatalogs.Create(database, server), server);
+            return subject;
+        }
     }
 
     /// <summary>

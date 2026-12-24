@@ -403,9 +403,11 @@ internal static partial class SqlAssistChrome
         args.Handled = true;
     }
 
-    private static T? FindAncestor<T>(DependencyObject element) where T : DependencyObject
+    /// <summary>往外找最近的那一種元素，從自己開始；滑鼠事件的來源可能是文字裡的一段，不在視覺樹上。</summary>
+    public static T? FindAncestor<T>(DependencyObject? element) where T : DependencyObject
     {
-        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        for (var current = element; current is not null;
+             current = current is Visual ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
             if (current is T match) return match;
         return null;
     }

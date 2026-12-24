@@ -754,6 +754,7 @@ internal sealed class SqlStructurePreview
             surface.PinToggled += OnPinToggled;
             surface.DockRequested += OnDockRequested;
             _presenter = new SqlStructurePresenter(
+                _serviceProvider,
                 panel,
                 _view.VisualElement.Dispatcher,
                 NotificationOrigin.Typing,

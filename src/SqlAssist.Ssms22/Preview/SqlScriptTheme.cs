@@ -6,11 +6,12 @@ using Microsoft.VisualStudio.Language.StandardClassification;
 using Microsoft.VisualStudio.Text.Classification;
 using Microsoft.VisualStudio.Text.Editor;
 using Microsoft.VisualStudio.Text.Formatting;
+using SqlAssist.Ssms22.Editor;
 using SqlAssist.Ssms22.UI;
 
 namespace SqlAssist.Ssms22.Preview;
 
-/// <summary>指令碼外觀的生命週期與查詢視窗一致；文件只消費動態資源。</summary>
+/// <summary>指令碼的外觀，跟著作用中的查詢視窗走；文件只消費動態資源。</summary>
 internal sealed class SqlScriptTheme : IDisposable
 {
     private IWpfTextView? _view;
@@ -22,9 +23,9 @@ internal sealed class SqlScriptTheme : IDisposable
     private readonly ThemeRefreshQueue _refreshQueue;
 
     /// <param name="host">承載指令碼的控制項；資源掛在它身上，底色與前景跟著它。</param>
-    public SqlScriptTheme(IWpfTextView? view, Control host)
+    public SqlScriptTheme(Control host)
     {
-        _view = view;
+        _view = ActiveSqlEditor.Current;
         _host = host;
         _refreshQueue = new ThemeRefreshQueue(host.Dispatcher,
             () => SqlAssistPlatformGuard.Probe("更新指令碼外觀", () =>
@@ -40,10 +41,14 @@ internal sealed class SqlScriptTheme : IDisposable
         host.SetResourceReference(Control.ForegroundProperty, ScriptResource.Foreground);
         host.IsVisibleChanged += OnVisibilityChanged;
         VsThemeBrushes.Changed += OnAppearanceChanged;
-        if (view is not null) view.BackgroundBrushChanged += OnAppearanceChanged;
+        ActiveSqlEditor.Changed += OnEditorChanged;
+        if (_view is not null) _view.BackgroundBrushChanged += OnAppearanceChanged;
     }
 
-    public void SetView(IWpfTextView? view)
+    private void OnEditorChanged(object? sender, EventArgs args) =>
+        SqlAssistPlatformGuard.Run("更新指令碼外觀的來源", () => SetView(ActiveSqlEditor.Current));
+
+    private void SetView(IWpfTextView? view)
     {
         if (_disposed || ReferenceEquals(_view, view)) return;
         if (_view is not null) _view.BackgroundBrushChanged -= OnAppearanceChanged;
@@ -276,6 +281,7 @@ internal sealed class SqlScriptTheme : IDisposable
         _disposed = true;
         _refreshQueue.Dispose();
         VsThemeBrushes.Changed -= OnAppearanceChanged;
+        ActiveSqlEditor.Changed -= OnEditorChanged;
         if (_view is not null) _view.BackgroundBrushChanged -= OnAppearanceChanged;
         _host.IsVisibleChanged -= OnVisibilityChanged;
         if (_formatMap is not null)

@@ -1,0 +1,11 @@
+{
+  "Encrypted": "Encrypted",
+  "AllRows": "All rows: {count:N0}",
+  "FirstRows": "First rows: {count:N0}; they may not be typical of the table",
+  "RandomRows": "Random sample: {count:N0} of about {total:N0} rows",
+  "RandomRowsOnly": "Random sample: {count:N0} rows",
+  "MatchesAll": "Matching rows: {count:N0}",
+  "MatchesFirst": "First matching rows: {count:N0}; there may be more",
+  "MatchesInPart": "Matching rows: {count:N0}; there may be more",
+  "MatchesInSample": "Matching rows: {count:N0}; only part of the data was searched"
+}

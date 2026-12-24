@@ -35,6 +35,9 @@ internal sealed class SqlStructureGrids
         /// <summary>自由文字欄的寬度上限，以預設預覽寬度（620）估的。</summary>
         public const double TextWidth = 260;
 
+        /// <summary>抬頭第二行最寬到這裡，見 <see cref="CreateCaptionTemplate"/>。</summary>
+        public const double CaptionDetailWidth = 120;
+
         /// <summary>吃剩餘寬度的那一欄再窄也保留的寬度；再窄就一個詞都讀不完。</summary>
         public const double FillMinimumWidth = 160;
 
@@ -60,12 +63,29 @@ internal sealed class SqlStructureGrids
         /// <summary>吃剩餘寬度；一張表只給最長的那一欄。</summary>
         public bool Fill { get; }
 
+        /// <summary>抬頭上除了名稱還要寫的字；null 代表只有名稱。</summary>
+        public SqlGridHeader? Caption { get; init; }
+
+        /// <summary>
+        /// 複製、搜尋與空欄判斷讀的文字；null 代表照 <see cref="Path"/> 讀資料列的屬性。
+        /// </summary>
+        /// <remarks>欄數由資料決定時，資料列上沒有對應的屬性可以讀。</remarks>
+        public Func<object, string?>? Read { get; init; }
+
+        /// <summary>這個路徑為真的那一格畫成淡色：寫著字，但那不是資料。</summary>
+        public string? DimPath { get; init; }
+
+        /// <summary>不管換行開關，這一欄一律折行；一格就是一份要讀完的內容。</summary>
+        public bool AlwaysWrap { get; init; }
+
         /// <summary>會長到讀不完的那幾欄；換行開關只作用在它們身上。</summary>
         public bool IsFreeText => Fill || MaximumWidth > 0;
 
         public static implicit operator GridColumn((string Header, string Path) column) =>
             new(column.Header, column.Path);
     }
+
+    private static readonly DataTemplate s_captionTemplate = CreateCaptionTemplate();
 
     private readonly Func<ContextMenu> _createMenu;
 
@@ -75,7 +95,13 @@ internal sealed class SqlStructureGrids
     private readonly HashSet<DataGridColumn> _optionalColumns = new();
 
     /// <summary>會長到讀不完的那幾欄；換行開關只換它們的樣板。</summary>
-    private readonly List<DataGridTemplateColumn> _freeTextColumns = new();
+    private readonly Dictionary<DataGridColumn, GridColumn> _freeTextColumns = new();
+
+    /// <summary>樣板跟著字級走的欄；字級寫在樣板裡，只能整個換掉。</summary>
+    private readonly List<(DataGridTemplateColumn Column, Func<SqlAssistChrome.Metrics, DataTemplate> Template)> _scaled = new();
+
+    /// <summary>列高一律跟著內容長的資料格。</summary>
+    private readonly HashSet<DataGrid> _wrappedGrids = new();
 
     /// <summary>自由文字欄的兩種儲存格樣式；換行開關換的是這一份，不重建資料格。</summary>
     private readonly Style _line = CreateCellStyle(wrap: false);
@@ -85,8 +111,6 @@ internal sealed class SqlStructureGrids
     private SqlAssistChrome.Metrics _metrics = SqlAssistChrome.DefaultMetrics;
 
     private Style _headerStyle = SqlAssistChrome.CreateColumnHeaderStyle(SqlAssistChrome.DefaultMetrics);
-
-    private DataGridTemplateColumn? _flags;
 
     private bool _wrap;
 
@@ -119,49 +143,116 @@ internal sealed class SqlStructureGrids
         grid.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         grid.ContextMenu = _createMenu();
 
-        foreach (var column in columns)
-        {
-            var text = new DataGridTemplateColumn
-            {
-                Header = column.Header,
-                SortMemberPath = column.Path,
-                CellTemplate = CreateCellTemplate(column.Path, _wrap ? _wrapped : _line),
-                Width = column.Fill ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto
-            };
-
-            if (column.Fill)
-            {
-                text.MinWidth = GridColumn.FillMinimumWidth;
-            }
-            else if (column.MaximumWidth > 0)
-            {
-                text.MaxWidth = column.MaximumWidth;
-            }
-
-            if (column.IsFreeText)
-            {
-                _freeTextColumns.Add(text);
-            }
-
-            if (column.Optional)
-            {
-                _optionalColumns.Add(text);
-            }
-
-            grid.Columns.Add(text);
-        }
-
+        SetColumns(grid, columns);
         _all.Add(grid);
         ApplyMetrics(grid);
         return grid;
     }
 
-    private static DataTemplate CreateCellTemplate(string path, Style style)
+    /// <summary>換掉一張資料格的全部欄位；欄位由資料決定的那一張，每換一份資料就換一次。</summary>
+    public void SetColumns(DataGrid grid, IReadOnlyList<GridColumn> columns)
     {
-        var text = new FrameworkElementFactory(typeof(SqlHighlightText));
-        text.SetBinding(SqlHighlightText.SourceTextProperty, new Binding(path) { Mode = BindingMode.OneWay });
-        text.SetValue(FrameworkElement.StyleProperty, style);
-        return new DataTemplate { VisualTree = text };
+        foreach (var column in grid.Columns)
+        {
+            _optionalColumns.Remove(column);
+            _freeTextColumns.Remove(column);
+        }
+
+        grid.Columns.Clear();
+        _wrappedGrids.Remove(grid);
+
+        foreach (var column in columns)
+        {
+            grid.Columns.Add(CreateColumn(column));
+
+            if (column.AlwaysWrap)
+            {
+                _wrappedGrids.Add(grid);
+            }
+        }
+    }
+
+    private DataGridTemplateColumn CreateColumn(GridColumn column)
+    {
+        var text = column.Read is { } read ? new SqlReaderColumn(read) : new DataGridTemplateColumn();
+        text.Header = column.Caption ?? (object)column.Header;
+        text.SortMemberPath = column.Path;
+        text.CellTemplate = CreateCellTemplate(column);
+        text.Width = column.Fill ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto;
+
+        if (column.Caption is not null)
+        {
+            text.HeaderTemplate = s_captionTemplate;
+        }
+
+        if (column.Fill)
+        {
+            text.MinWidth = GridColumn.FillMinimumWidth;
+        }
+        else if (column.MaximumWidth > 0)
+        {
+            text.MaxWidth = column.MaximumWidth;
+        }
+
+        if (column.IsFreeText)
+        {
+            _freeTextColumns.Add(text, column);
+        }
+
+        if (column.Optional)
+        {
+            _optionalColumns.Add(text);
+        }
+
+        return text;
+    }
+
+    private DataTemplate CreateCellTemplate(GridColumn column)
+    {
+        var text = new FrameworkElementFactory(typeof(SqlHighlightText)) { Name = "text" };
+        text.SetBinding(SqlHighlightText.SourceTextProperty, new Binding(column.Path) { Mode = BindingMode.OneWay });
+        text.SetValue(FrameworkElement.StyleProperty, column.AlwaysWrap || (_wrap && column.IsFreeText) ? _wrapped : _line);
+        var template = new DataTemplate { VisualTree = text };
+
+        if (column.DimPath is { } dim)
+        {
+            var trigger = new DataTrigger { Binding = new Binding(dim) { Mode = BindingMode.OneWay }, Value = true };
+            trigger.Setters.Add(ThemeResourceSet.Setter(TextBlock.ForegroundProperty, ThemeBrush.DimForeground, "text"));
+            template.Triggers.Add(trigger);
+        }
+
+        return template;
+    }
+
+    /// <summary>
+    /// 兩行的抬頭：名稱，下面一行淡色說明。
+    /// </summary>
+    /// <remarks>
+    /// 說明設寬度上限：抬頭也參與欄寬計算，一句三十個字的說明會把只放一個代碼的欄位撐成半個視窗。
+    /// </remarks>
+    private static DataTemplate CreateCaptionTemplate()
+    {
+        var panel = new FrameworkElementFactory(typeof(StackPanel));
+        panel.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 4, 0, 4));
+        panel.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(SqlGridHeader.ToolTip)));
+
+        var name = new FrameworkElementFactory(typeof(TextBlock));
+        name.SetBinding(TextBlock.TextProperty, new Binding(nameof(SqlGridHeader.Name)));
+        name.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.ListForeground);
+        panel.AppendChild(name);
+
+        var detail = new FrameworkElementFactory(typeof(TextBlock)) { Name = "detail" };
+        detail.SetBinding(TextBlock.TextProperty, new Binding(nameof(SqlGridHeader.Detail)));
+        detail.SetResourceReference(TextBlock.ForegroundProperty, ThemeBrush.DimForeground);
+        detail.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        detail.SetValue(FrameworkElement.MaxWidthProperty, GridColumn.CaptionDetailWidth);
+        panel.AppendChild(detail);
+
+        var template = new DataTemplate { VisualTree = panel };
+        var single = new DataTrigger { Binding = new Binding(nameof(SqlGridHeader.Detail)), Value = null };
+        single.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed, "detail"));
+        template.Triggers.Add(single);
+        return template;
     }
 
     /// <summary>
@@ -190,24 +281,25 @@ internal sealed class SqlStructureGrids
     }
 
     /// <summary>
-    /// 插入把旗標畫成一列膠囊的欄。
+    /// 插入一欄不是文字的欄位，例如把旗標畫成一列膠囊；整欄都空時一樣收掉。
     /// </summary>
-    /// <remarks>
-    /// <see cref="DataGridColumn.SortMemberPath"/> 不是為了排序才設的——這一欄不是文字欄，
-    /// 複製時讀不到繫結路徑。複製的程式碼會退回這個路徑，因此它必須指向
-    /// 旗標的純文字版本。
-    /// </remarks>
-    public void InsertFlags(DataGrid grid, int index)
+    /// <param name="path">
+    /// 同一格的純文字版本。不是為了排序才要：這一欄讀不到繫結路徑，複製與搜尋都退回這裡。
+    /// </param>
+    /// <param name="template">照目前的字級建儲存格樣板。</param>
+    public void InsertTemplate(
+        DataGrid grid, int index, string header, string path, Func<SqlAssistChrome.Metrics, DataTemplate> template)
     {
-        _flags = new DataGridTemplateColumn
+        var column = new DataGridTemplateColumn
         {
-            Header = PreviewText.HeaderFlags,
-            SortMemberPath = nameof(SqlStructureRows.ColumnRow.Flags),
+            Header = header,
+            SortMemberPath = path,
+            CellTemplate = template(_metrics),
             Width = DataGridLength.Auto
         };
-        grid.Columns.Insert(index, _flags);
-        _optionalColumns.Add(_flags);
-        ApplyFlagsTemplate();
+        grid.Columns.Insert(index, column);
+        _optionalColumns.Add(column);
+        _scaled.Add((column, template));
     }
 
     /// <summary>
@@ -242,7 +334,7 @@ internal sealed class SqlStructureGrids
 
         foreach (var column in _freeTextColumns)
         {
-            column.CellTemplate = CreateCellTemplate(column.SortMemberPath, wrap ? _wrapped : _line);
+            ((DataGridTemplateColumn)column.Key).CellTemplate = CreateCellTemplate(column.Value);
         }
 
         foreach (var grid in _all)
@@ -262,14 +354,9 @@ internal sealed class SqlStructureGrids
             ApplyMetrics(grid);
         }
 
-        ApplyFlagsTemplate();
-    }
-
-    private void ApplyFlagsTemplate()
-    {
-        if (_flags is not null)
+        foreach (var (column, template) in _scaled)
         {
-            _flags.CellTemplate = PreviewChrome.CreateFlagsCellTemplate(nameof(SqlStructureRows.ColumnRow.FlagList), _metrics);
+            column.CellTemplate = template(metrics);
         }
     }
 
@@ -283,6 +370,6 @@ internal sealed class SqlStructureGrids
     private void ApplyRowHeight(DataGrid grid)
     {
         grid.MinRowHeight = _metrics.RowHeight;
-        grid.RowHeight = _wrap ? double.NaN : _metrics.RowHeight;
+        grid.RowHeight = _wrap || _wrappedGrids.Contains(grid) ? double.NaN : _metrics.RowHeight;
     }
 }

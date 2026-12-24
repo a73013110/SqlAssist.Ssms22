@@ -43,7 +43,7 @@ SSMS 新彩色主題使用 Fluent `ShellColors`；舊 `EnvironmentColors.ToolTip
 `Preview/SqlScriptTheme` 於第一次開啟指令碼分頁時才建立。**有查詢視窗時**使用那一個視窗的
 `IClassificationFormatMap` 及 `IWpfTextView.Background`，不是通用 `"text"` 分類——同一份設定在
 不同檢視上可以套不同的外觀類別，拿通用那一份會讓預覽與旁邊的查詢視窗顏色對不上。
-分類配色、編輯器底色及主題通知皆會使外觀失效；分頁不可見時延後到顯示前更新。
+分類配色、編輯器底色、主題通知與換了查詢視窗皆會使外觀失效；分頁不可見時延後到顯示前更新。
 
 **一個查詢視窗都沒有**（只連了資料庫）時退回 `"text"` 這個外觀類別。兩條路要到的是同一份
 Fonts and Colors 設定，所以之後打開查詢視窗不會換一套顏色。

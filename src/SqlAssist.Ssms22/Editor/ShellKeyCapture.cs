@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.VisualStudio.Text.Editor;
+using SqlAssist.Ssms22.SqlMemory;
 
 namespace SqlAssist.Ssms22.Editor;
 
@@ -18,6 +19,13 @@ internal interface IShellKeyTarget
 
     /// <summary>焦點被殼層搶回編輯器時要回到的那一個元素。</summary>
     IInputElement FocusTarget { get; }
+
+    /// <summary>「執行查詢」要不要交給它；它握著的那一格打的是要執行的東西時才是。</summary>
+    /// <remarks>
+    /// 在條件列打完條件按 F5 的人要跑的是這個條件；往下轉就是把後面那份 SQL 整份執行，那裡可能正好
+    /// 停在一句 <c>DELETE</c>。搜尋框不算：在那裡按 F5 的人要的仍然是查詢視窗。
+    /// </remarks>
+    bool OwnsExecute { get; }
 
     /// <summary>
     /// Esc 的第二條路：實測第一次 Esc 不一定會變成 <c>VSStd2K/CANCEL</c> 走進命令鏈，
@@ -90,7 +98,9 @@ internal static class ShellKeyCapture
         }
 
         var command = ShellKeyMap.MapCommand(group, commandId);
-        var key = command is null ? ShellKeyMap.MapKey(group, commandId) : null;
+        var key = command is not null ? null
+            : target.OwnsExecute && SqlExecuteCommandMap.Matches(group, commandId) ? Key.F5
+            : ShellKeyMap.MapKey(group, commandId);
         if (command is null && key is null)
         {
             return false;
