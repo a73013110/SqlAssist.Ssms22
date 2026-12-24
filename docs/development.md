@@ -1,6 +1,6 @@
 # 建置、測試與工具
 
-本頁包含環境需求、建置與測試、push 前的自動測試、SSMS 升版後的編譯診斷，以及工具腳本入口。
+本頁包含環境需求、建置與測試、push 前的檢查、SSMS 升版後的編譯診斷，以及工具腳本入口。
 文字檔格式的檢查見[文字與編碼](text-encoding.md)。
 
 ## 環境需求
@@ -31,7 +31,7 @@ src\SqlAssist.Ssms22\bin\x64\Release\net48\SqlAssist.Ssms22.vsix
 方案也包含 net48 的 `SqlAssist.Ssms22.Tests`，直接編譯產品的純 WPF 元件並在 STA
 執行主題回歸測試；不需要啟動 SSMS。實機驗收範圍見[主題連動](themes.md)。
 
-### push 前自動跑測試
+### push 前的檢查
 
 版本庫附了一個 `pre-push` hook。git 不會自動套用版控裡的 hook，clone 之後要手動
 指一次：
@@ -40,12 +40,15 @@ src\SqlAssist.Ssms22\bin\x64\Release\net48\SqlAssist.Ssms22.vsix
 git config core.hooksPath .githooks
 ```
 
-之後每次 `git push` 都會依序跑 `Check-TextFiles.ps1`、`Check-Docs.ps1` 與
-`Run-CoreTests.ps1`，任何一個失敗就擋下來。推送的 commit 只改到 `docs/`、`*.md`、
-`LICENSE`、`NOTICE`、`.github/` 或 `.claude/` 時略過單元測試。
-真的要略過時用 `git push --no-verify`。
+之後每次 `git push` 都會依序跑 `Check-TextFiles.ps1` 與 `Check-Docs.ps1`，任何一個失敗就擋下來。
+單元測試不在這裡跑：改完程式自己執行 `Run-CoreTests.ps1`，發布時 `Publish-Release.ps1` 會再跑一次。
 
 UTF-8／LF 規則與 PowerShell 子程序編碼見[文字檔與編碼](text-encoding.md)。
+
+### 測試卡住
+
+`Run-CoreTests.ps1` 超過 `-Timeout`（預設 `5m`，不含建置）就中止並回報失敗。摘要不會說卡在哪一個測試，
+直接執行沒跑完的那個測試程式，加上 `--long-running 10` 就會列出來。
 
 ### SSMS 更新後突然編譯失敗
 
@@ -85,7 +88,7 @@ SSMS 的安裝路徑、擴充的 Identity Id 與「已安裝的 SqlAssist 在哪
 
 | 腳本 | 做什麼 |
 |---|---|
-| `Run-CoreTests.ps1` | 以方案為目標跑單元測試（執行器由 `global.json` 指定） |
+| `Run-CoreTests.ps1` | 以方案為目標跑單元測試（執行器由 `global.json` 指定），逾時就中止 |
 | `Build-Extension.ps1` | 建置並產出 VSIX |
 | `Install-Extension.ps1` | 以官方 VSIXInstaller 安裝 |
 | `Uninstall-Extension.ps1` | 解除安裝（保留使用者設定與紀錄） |
